@@ -1,9 +1,12 @@
 .git/**
 .gitignore
 .github/**
-images/icon.svg
 *.vsix
 node_modules/**
 package-lock.json
 CLAUDE.md
 **/*.tmp
+media/icons/**
+media/codicons/**
+images/readme-banner.png
+scripts/**

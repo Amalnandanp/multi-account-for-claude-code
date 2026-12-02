@@ -1,14 +1,14 @@
 {
   "name": "multi-account-for-claude-code",
-  "displayName": "Multi-Account for Claude Code",
-  "description": "Switch the Claude Code extension and terminal between multiple Claude accounts (work, personal, ...) in one click.",
-  "version": "1.8.0",
+  "displayName": "Account Switcher for Claude",
+  "description": "Switch between Claude accounts and see session and weekly usage, right inside VS Code.",
+  "version": "2.1.0",
   "publisher": "your-publisher-id",
   "license": "MIT",
   "icon": "images/icon.png",
   "galleryBanner": {
-    "color": "#2B2A27",
-    "theme": "dark"
+    "color": "#F7F3EE",
+    "theme": "light"
   },
   "repository": {
     "type": "git",
@@ -23,10 +23,11 @@
   "keywords": [
     "claude",
     "claude code",
-    "account",
-    "switcher",
+    "accounts",
+    "account switcher",
+    "usage",
     "multi-account",
-    "profile",
+    "productivity",
     "anthropic"
   ],
   "main": "./src/extension.js",
@@ -38,45 +39,57 @@
       {
         "command": "claudeMultiAccount.switch",
         "title": "Switch Account",
-        "category": "Claude Multi-Account",
+        "category": "Account Switcher",
         "icon": "$(arrow-swap)"
       },
       {
         "command": "claudeMultiAccount.add",
         "title": "Add Account",
-        "category": "Claude Multi-Account",
+        "category": "Account Switcher",
         "icon": "$(add)"
       },
       {
         "command": "claudeMultiAccount.refresh",
         "title": "Refresh",
-        "category": "Claude Multi-Account",
+        "category": "Account Switcher",
         "icon": "$(refresh)"
       },
       {
         "command": "claudeMultiAccount.pin",
         "title": "Pin Current Account to This Project",
-        "category": "Claude Multi-Account",
+        "category": "Account Switcher",
         "icon": "$(pin)"
       },
       {
         "command": "claudeMultiAccount.unpin",
         "title": "Unpin This Project",
-        "category": "Claude Multi-Account",
+        "category": "Account Switcher",
         "icon": "$(pinned)"
       },
       {
         "command": "claudeMultiAccount.openConfig",
         "title": "Open Accounts File",
-        "category": "Claude Multi-Account"
+        "category": "Account Switcher"
+      },
+      {
+        "command": "claudeMultiAccount.manage",
+        "title": "Manage Accounts",
+        "category": "Account Switcher",
+        "icon": "$(settings)"
+      },
+      {
+        "command": "claudeMultiAccount.settings",
+        "title": "Open Settings",
+        "category": "Account Switcher",
+        "icon": "$(settings-gear)"
       }
     ],
     "viewsContainers": {
       "activitybar": [
         {
           "id": "claudeMultiAccount",
-          "title": "Claude Accounts",
-          "icon": "images/activitybar.svg"
+          "title": "Account Switcher for Claude",
+          "icon": "images/activity-bar.svg"
         }
       ]
     },
@@ -102,24 +115,29 @@
           "group": "navigation@1"
         },
         {
+          "command": "claudeMultiAccount.refresh",
+          "when": "view == claudeMultiAccount.accounts",
+          "group": "navigation@2"
+        },
+        {
           "command": "claudeMultiAccount.pin",
           "when": "view == claudeMultiAccount.accounts && workspaceFolderCount > 0 && !claudeMultiAccount.pinned",
-          "group": "navigation@2"
+          "group": "1_project@1"
         },
         {
           "command": "claudeMultiAccount.unpin",
           "when": "view == claudeMultiAccount.accounts && claudeMultiAccount.pinned",
-          "group": "navigation@2"
-        },
-        {
-          "command": "claudeMultiAccount.refresh",
-          "when": "view == claudeMultiAccount.accounts",
-          "group": "navigation@3"
+          "group": "1_project@1"
         },
         {
           "command": "claudeMultiAccount.openConfig",
           "when": "view == claudeMultiAccount.accounts",
-          "group": "more"
+          "group": "2_more@1"
+        },
+        {
+          "command": "claudeMultiAccount.settings",
+          "when": "view == claudeMultiAccount.accounts",
+          "group": "2_more@2"
         },
         {
           "command": "claudeMultiAccount.refresh",
@@ -135,7 +153,7 @@
       ]
     },
     "configuration": {
-      "title": "Multi-Account for Claude Code",
+      "title": "Account Switcher for Claude",
       "properties": {
         "claudeMultiAccount.reloadAfterSwitch": {
           "type": "string",
@@ -166,16 +184,29 @@
       }
     },
     "icons": {
-      "multi-account-logo": {
-        "description": "Multi-Account for Claude Code logo",
+      "account-switcher-accounts": {
+        "description": "Account Switcher for Claude",
         "default": {
           "fontPath": "images/glyphs.woff",
           "fontCharacter": "\\E000"
         }
       }
-    }
+    },
+    "colors": [
+      {
+        "id": "accountSwitcher.statusWarning",
+        "description": "Status bar text when a Claude usage limit is at 80% or more.",
+        "defaults": {
+          "dark": "#D6CCEB",
+          "light": "#5E4F80",
+          "highContrast": "#D6CCEB",
+          "highContrastLight": "#5E4F80"
+        }
+      }
+    ]
   },
   "scripts": {
+    "icons": "node scripts/build-icons.js",
     "package": "vsce package",
     "publish": "vsce publish",
     "audit": "npm audit --omit=optional"

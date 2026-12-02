@@ -1,230 +1,557 @@
-/* Uses only VS Code theme tokens, so the panel matches every theme like a built-in view. */
+/* Account Switcher sidebar. Layout and colour follow the Figma design: one lilac hue for the product UI,
+   neutral cards, a status pill to activate, outline plan badges. Surfaces and text come from VS Code
+   theme tokens where they exist, so the views sit well in any theme; hex values are the extension's own accents. */
+:root {
+  --bg: var(--vscode-sideBar-background, var(--vscode-editor-background));
+  --ink: var(--vscode-foreground);
+  --muted: var(--vscode-descriptionForeground);
+  --faint: color-mix(in srgb, var(--vscode-foreground) 45%, transparent);
+  --line: color-mix(in srgb, var(--vscode-foreground) 12%, transparent);
+  --line-strong: color-mix(in srgb, var(--vscode-foreground) 22%, transparent);
+  --card: color-mix(in srgb, var(--vscode-foreground) 4%, var(--bg));
+  --field: color-mix(in srgb, var(--vscode-foreground) 7%, var(--bg));
+  --soft: color-mix(in srgb, var(--vscode-foreground) 10%, transparent);
+
+  /* Lilac scale (dark theme values). */
+  --lilac: #b9a7d9;          /* lilac-500: button, active border, checkbox, focus */
+  --lilac-text: #d6cceb;     /* lilac-300: accent / warning text */
+  --lilac-fill: #2e2c36;     /* soft fill on hover */
+  --active-card: color-mix(in srgb, var(--lilac) 9%, var(--bg));
+  --primary-bg: var(--lilac);
+  --primary-fg: #2a2438;     /* lilac-900: text on lilac */
+  --pill-line: #45424f;
+
+  /* Status colours: green for success / active, pale red for errors. */
+  --ok-bg: #cdebd8;
+  --ok-fg: #1f4d33;
+  --toast-bg: #1f2a23;
+  --toast-line: #2f4a38;
+  --toast-fg: #a8ddb9;
+  --error: #f2b8b5;
+
+  /* Avatars (monochrome) and plan badges (outline). */
+  --av-bg: #e6e3ec;
+  --av-fg: #1e1a28;
+  --av-alt-bg: #2e2c36;
+  --av-alt-line: #45424f;
+  --av-alt-fg: #e6e3ec;
+  --badge-line: #cfcad9;
+  --badge-fg: #eceaf1;
+  --badge-bg: transparent;
+}
+body.vscode-light {
+  --card: #ffffff;
+  --lilac: #9c88c4;          /* lilac-600 */
+  --lilac-text: #5e4f80;     /* lilac-800 */
+  --lilac-fill: #f2eefa;
+  --active-card: #f2eefa;
+  --primary-bg: #2a2833;
+  --primary-fg: #f7f3ee;
+  --pill-line: #ddd6e6;
+  --line: #e7e1da;
+  --ok-bg: #ddf1e4;
+  --ok-fg: #2e6b45;
+  --toast-bg: #e6f4ea;
+  --toast-line: #b5dec4;
+  --toast-fg: #2e6b45;
+  --error: #b3402f;
+  --av-bg: #2a2833;
+  --av-fg: #f7f3ee;
+  --av-alt-bg: #ece6f8;
+  --av-alt-line: #ddd6e6;
+  --av-alt-fg: #2a2833;
+  --badge-line: #4a4656;
+  --badge-fg: #2a2833;
+  --badge-bg: #ffffff;
+}
+body.vscode-high-contrast, body.vscode-high-contrast-light {
+  --line: var(--vscode-contrastBorder);
+  --line-strong: var(--vscode-contrastActiveBorder, var(--vscode-contrastBorder));
+}
+
 * { box-sizing: border-box; min-width: 0; }
 body {
   margin: 0;
-  padding: 0 0 12px;
-  color: var(--vscode-foreground);
+  padding: 0 0 16px;
+  color: var(--ink);
   font-family: var(--vscode-font-family);
-  font-size: var(--vscode-font-size);
-  line-height: 1.4;
+  font-size: 12px;
+  line-height: 1.35;
 }
 button, input, select { font: inherit; color: inherit; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.muted { color: var(--muted); }
+/* VS Code paints its own focusBorder (orange in some themes) on focus; keep the ring lilac and only for keyboard focus. */
+:focus { outline-color: var(--lilac); }
+:focus:not(:focus-visible) { outline: none; }
+:focus-visible { outline: 1px solid var(--lilac); outline-offset: 1px; }
 
-/* ---------- account list ---------- */
-.list { list-style: none; margin: 0; padding: 0; }
-.acct { border-bottom: 1px solid var(--vscode-sideBarSectionHeader-border, transparent); }
-.row {
+/* ---------- icons ---------- */
+.i { display: inline-flex; flex: none; width: 16px; height: 16px; }
+.i svg { width: 100%; height: 100%; }
+.i.sm { width: 14px; height: 14px; }
+.i.xs { width: 12px; height: 12px; }
+.spin svg { animation: spin 0.9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin svg { animation: none; } }
+
+/* ---------- list ---------- */
+.list { list-style: none; margin: 0; padding: 4px 16px 0; display: grid; gap: 8px; }
+
+/* ---------- account card ---------- */
+.card {
   position: relative;
   display: grid;
-  grid-template-columns: 16px minmax(0, 1fr);
-  gap: 8px;
-  align-items: start;
-  padding: 8px 8px 8px 12px;
-}
-.acct:hover .row { background: var(--vscode-list-hoverBackground); }
-.acct.active .row { background: var(--vscode-list-inactiveSelectionBackground); }
-.status { margin-top: 2px; color: var(--vscode-descriptionForeground); }
-.active .status { color: var(--vscode-charts-green); }
-.dup .status { color: var(--vscode-errorForeground); }
-.signedout .status { color: var(--vscode-editorWarning-foreground); }
-
-.line1 { display: flex; align-items: center; gap: 6px; min-height: 20px; }
-.name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tag {
-  flex: none;
-  padding: 0 6px;
-  border-radius: 2px;
-  font-size: 11px;
-  line-height: 16px;
-  background: var(--vscode-badge-background);
-  color: var(--vscode-badge-foreground);
-}
-.pin { flex: none; font-size: 12px !important; color: var(--vscode-descriptionForeground); }
-.sub {
-  display: flex;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  gap: 12px;
   align-items: center;
-  gap: 5px;
-  color: var(--vscode-descriptionForeground);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
 }
-.sub > .codicon { flex: none; font-size: 13px; opacity: .85; }
-.sub-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sub.warn { color: var(--vscode-editorWarning-foreground); }
+.card:hover, .card:focus-within { border-color: var(--line-strong); }
+.card.active { border-color: var(--lilac); background: var(--active-card); }
+.card.editing { border-color: var(--lilac); }
+.card.bad, .card.confirm { border-color: var(--error); }
+.card.editing, .card.confirm { grid-template-columns: 32px minmax(0, 1fr); align-items: start; }
 
-/* Row actions: shown on hover or keyboard focus, like the built-in tree views. They float over
-   the end of the name line instead of reserving a column, so email and organization use the full width. */
-.actions {
-  position: absolute;
-  top: 6px;
-  right: 6px;
-  display: flex;
-  gap: 2px;
-  padding-left: 4px;
-  opacity: 0;
-  background: linear-gradient(var(--vscode-list-hoverBackground), var(--vscode-list-hoverBackground)), var(--vscode-sideBar-background);
+.avatar {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--av-alt-bg);
+  border: 1px solid var(--av-alt-line);
+  color: var(--av-alt-fg);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .02em;
+  user-select: none;
 }
-.acct.active .actions {
-  background: linear-gradient(var(--vscode-list-inactiveSelectionBackground), var(--vscode-list-inactiveSelectionBackground)), var(--vscode-sideBar-background);
-}
-.acct:hover .actions, .acct:focus-within .actions { opacity: 1; }
-.actions:not(:focus-within) { pointer-events: none; }
-.acct:hover .actions { pointer-events: auto; }
-@media (hover: none) { .actions { position: static; opacity: 1; pointer-events: auto; grid-column: 2; background: none; padding: 0; } }
-.icon-btn {
+.card.active .avatar, .avatar.solid { background: var(--av-bg); border-color: var(--av-bg); color: var(--av-fg); }
+.card.signedout .avatar { opacity: .7; }
+.avatar.sm { width: 24px; height: 24px; font-size: 8.5px; }
+
+.body { display: grid; gap: 4px; }
+.top { display: flex; align-items: center; gap: 8px; min-height: 20px; }
+.name { font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.spacer { flex: 1; }
+.pin { color: var(--muted); }
+
+.sub { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); min-width: 0; }
+.sub .i { opacity: .9; }
+.sub-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sub.warn { color: var(--error); }
+
+/* Plan badge: outline, one colour per theme. */
+.badge {
+  flex: none;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
+  gap: 4px;
+  height: 19px;
+  padding: 2px 7px 2px 6px;
+  border: 1px solid var(--badge-line);
+  border-radius: 10px;
+  background: var(--badge-bg);
+  color: var(--badge-fg);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+}
+.badge.plain { padding: 2px 7px; }
+
+/* ---------- status column: hover actions above the status pill ---------- */
+.status-col { display: flex; flex-direction: column; align-items: flex-end; align-self: stretch; gap: 4px; }
+.status-col .pill { margin-top: auto; }
+.actions { display: flex; gap: 0; visibility: hidden; }
+.card:hover .actions, .card:focus-within .actions { visibility: visible; }
+@media (hover: none) { .actions { visibility: visible; } }
+
+.icon-btn {
+  display: inline-grid;
+  place-items: center;
   width: 22px;
   height: 22px;
   padding: 0;
   border: 0;
-  border-radius: 4px;
+  border-radius: 5px;
   background: transparent;
-  color: var(--vscode-icon-foreground);
+  color: var(--muted);
   cursor: pointer;
 }
-.icon-btn:hover { background: var(--vscode-toolbar-hoverBackground); }
-.icon-btn.danger:hover { color: var(--vscode-errorForeground); }
-:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+.icon-btn .i { width: 14px; height: 14px; }
+.icon-btn:hover, .icon-btn[aria-expanded="true"] { background: var(--soft); color: var(--ink); }
+.icon-btn.danger:hover { background: color-mix(in srgb, var(--error) 22%, transparent); color: var(--error); }
+.icon-btn:disabled { opacity: .45; cursor: default; background: transparent; }
+.icon-btn.more { display: none; }
 
-/* ---------- panels under a row ---------- */
-.panel { padding: 0 12px 12px 36px; }
-.notice { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: 6px; align-items: start; margin: 0 0 8px; }
-.notice > .codicon { margin-top: 2px; }
-.notice.ok > .codicon { color: var(--vscode-charts-green); }
-.notice .icon-btn { margin-top: -2px; }
-.notice.error > .codicon { color: var(--vscode-errorForeground); }
-.notice p { margin: 0; }
-.muted { color: var(--vscode-descriptionForeground); }
-.btns { display: flex; flex-wrap: wrap; gap: 6px; }
-
-/* ---------- forms ---------- */
-form { display: grid; gap: 8px; }
-.field { display: grid; gap: 3px; }
-.field label { font-size: 12px; color: var(--vscode-descriptionForeground); }
-.field label .opt { opacity: .8; }
-input, select {
-  width: 100%;
-  height: 26px;
-  padding: 2px 6px;
-  border: 1px solid var(--vscode-input-border, var(--vscode-dropdown-border, transparent));
-  border-radius: 2px;
-  background: var(--vscode-input-background);
-  color: var(--vscode-input-foreground);
+/* Icon button names, drawn in CSS so they survive re-renders (the native title tooltip does not). */
+.icon-btn[data-tip] { position: relative; }
+.icon-btn[data-tip]:hover::after, .icon-btn[data-tip]:focus-visible::after {
+  content: attr(data-tip);
+  position: absolute;
+  z-index: 3;
+  top: calc(100% + 4px);
+  right: 0;
+  padding: 3px 8px;
+  border: 1px solid var(--vscode-editorHoverWidget-border, var(--line-strong));
+  border-radius: 4px;
+  background: var(--vscode-editorHoverWidget-background);
+  color: var(--vscode-editorHoverWidget-foreground);
+  box-shadow: 0 4px 12px var(--vscode-widget-shadow, rgba(0, 0, 0, .3));
+  font-size: 10px;
+  line-height: 16px;
+  white-space: nowrap;
+  pointer-events: none;
 }
-select { background: var(--vscode-dropdown-background); color: var(--vscode-dropdown-foreground); }
-input::placeholder { color: var(--vscode-input-placeholderForeground); }
-input:focus, select:focus { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
-input[aria-invalid="true"] { border-color: var(--vscode-inputValidation-errorBorder); }
-.err { margin: 0; font-size: 12px; color: var(--vscode-errorForeground); }
-.err:empty { display: none; }
+.icon-btn[aria-expanded="true"]::after { display: none; }
 
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 10px 0 8px;
+  border: 1px solid var(--pill-line);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.pill .dot { width: 6px; height: 6px; border-radius: 50%; border: 1px solid currentColor; }
+.pill.active, .pill.switched { border-color: var(--ok-bg); background: var(--ok-bg); color: var(--ok-fg); }
+.pill.active .dot { background: currentColor; }
+button.pill { cursor: pointer; }
+.card:hover button.pill.inactive, button.pill.inactive:hover, button.pill.inactive:focus-visible {
+  border-color: var(--lilac);
+  background: var(--lilac-fill);
+  color: var(--ink);
+}
+.pill:disabled { cursor: default; opacity: .6; }
+
+/* Narrow sidebar: the icons fold into one "more" button; the same menu opens on right-click. */
+body.narrow .card .actions { display: none; }
+body.narrow .card .icon-btn.more { display: inline-grid; visibility: hidden; }
+body.narrow .card:hover .icon-btn.more, body.narrow .card:focus-within .icon-btn.more { visibility: visible; }
+
+.menu {
+  position: fixed;
+  z-index: 10;
+  min-width: 200px;
+  padding: 5px;
+  border: 1px solid var(--vscode-menu-border, var(--line-strong));
+  border-radius: 8px;
+  background: var(--vscode-menu-background, var(--vscode-editorWidget-background));
+  color: var(--vscode-menu-foreground, var(--ink));
+  box-shadow: 0 8px 24px var(--vscode-widget-shadow, rgba(0, 0, 0, .35));
+}
+.menu button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+}
+.menu button:hover, .menu button:focus-visible {
+  outline: none;
+  background: var(--vscode-menu-selectionBackground, var(--soft));
+  color: var(--vscode-menu-selectionForeground, inherit);
+}
+.menu hr { margin: 0; border: 0; border-top: 1px solid var(--line); }
+.menu .danger { color: var(--error); }
+
+/* ---------- rename ---------- */
+.edit { display: grid; gap: 6px; }
+.edit-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 4px; align-items: center; }
+.field-input {
+  width: 100%;
+  height: 30px;
+  padding: 4px 8px;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--field);
+  color: var(--ink);
+  font-weight: 600;
+}
+.field-input:focus { outline: none; border-color: var(--lilac); }
+.field-input[aria-invalid="true"] { border-color: var(--error); }
+.edit .ok { width: 26px; height: 26px; }
+.edit .ok:not(:disabled) { background: var(--ok-bg); color: var(--ok-fg); }
+.hint { margin: 0; font-size: 10px; line-height: 16px; color: var(--muted); }
+.hint.err { color: var(--error); }
+
+/* ---------- confirm remove ---------- */
+.confirm-body { display: grid; gap: 8px; }
+.confirm-body .title { font-size: 12px; font-weight: 600; }
+.confirm-body p { margin: 0; font-size: 10px; line-height: 16px; color: var(--muted); }
+/* Remove and Cancel: the same compact size as the status pill. */
+.confirm-body .btn { height: 22px; padding: 0 10px; gap: 4px; border-radius: 4px; font-size: 10px; line-height: 1; }
+.confirm-body .btn .i { width: 12px; height: 12px; }
+
+/* ---------- checkboxes ---------- */
+.check-row { display: inline-flex; align-items: center; gap: 8px; font-size: 11px; font-weight: 500; cursor: pointer; }
+.check-row input {
+  appearance: none;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  background: var(--field);
+  cursor: pointer;
+}
+.check-row input:checked { border-color: var(--primary-bg); background: var(--primary-bg); }
+.check-row input:checked::after {
+  content: '';
+  width: 8px;
+  height: 4px;
+  margin-top: -2px;
+  border-left: 1.5px solid var(--primary-fg);
+  border-bottom: 1.5px solid var(--primary-fg);
+  transform: rotate(-45deg);
+}
+.check-row input:focus { outline: none; }
+.check-row input:focus-visible { outline: 1px solid var(--lilac); outline-offset: 2px; }
+.check-row input:not(:checked):hover { border-color: var(--lilac); }
+.check-row.small { font-size: 10px; color: var(--muted); }
+
+/* Info icon with a wrapping tooltip (about 236 px wide). */
+.add .row-line { position: relative; }
+.info { position: static; display: inline-flex; color: var(--muted); cursor: help; }
+.info:focus-visible { outline: 1px solid var(--lilac); border-radius: 50%; }
+.info .tipbox {
+  position: absolute;
+  z-index: 5;
+  bottom: calc(100% + 6px);
+  left: 0;
+  display: none;
+  width: 236px;
+  max-width: calc(100% - 8px);
+  box-sizing: border-box;
+  padding: 6px 10px;
+  border: 1px solid var(--vscode-editorHoverWidget-border, var(--line-strong));
+  border-radius: 6px;
+  background: var(--vscode-editorHoverWidget-background, var(--card));
+  color: var(--vscode-editorHoverWidget-foreground, var(--ink));
+  box-shadow: 0 4px 12px var(--vscode-widget-shadow, rgba(0, 0, 0, .3));
+  font-size: 10px;
+  font-weight: 400;
+  line-height: 16px;
+  white-space: normal;
+  cursor: default;
+}
+.info:hover .tipbox, .info:focus-visible .tipbox { display: block; }
+
+/* ---------- buttons ---------- */
+.btns { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  height: 26px;
-  padding: 0 12px;
-  border: 1px solid var(--vscode-button-border, transparent);
-  border-radius: 2px;
-  background: var(--vscode-button-background);
-  color: var(--vscode-button-foreground);
+  padding: 6px 12px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: var(--primary-bg);
+  color: var(--primary-fg);
+  font-size: 11px;
+  font-weight: 600;
   cursor: pointer;
 }
-.btn:hover { background: var(--vscode-button-hoverBackground); }
-.btn.secondary { background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground); }
-.btn.secondary:hover { background: var(--vscode-button-secondaryHoverBackground); }
-.btn:disabled { opacity: .5; cursor: default; }
-
-.rename { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 2px; align-items: center; }
-.rename .err { grid-column: 1 / -1; }
+.btn:hover:not(:disabled) { filter: brightness(1.06); }
+.btn:disabled { cursor: default; background: var(--soft); color: var(--faint); }
+.btn.ghost { background: transparent; border-color: var(--line-strong); color: var(--ink); font-weight: 500; }
+.btn.ghost:hover { background: var(--soft); filter: none; }
+.btn.remove { background: var(--error); color: #2a1513; }
+body.vscode-light .btn.remove { color: #ffffff; }
+.btn.wide { width: 100%; padding: 8px 12px; font-size: 12px; }
+.link { padding: 0; border: 0; background: none; color: var(--lilac-text); font-size: inherit; font-weight: 500; cursor: pointer; }
+.link:hover { text-decoration: underline; }
+.text-btn { padding: 0; border: 0; background: none; color: var(--muted); font-size: 11px; font-weight: 500; cursor: pointer; }
+.text-btn:hover { color: var(--ink); }
 
 /* ---------- add account ---------- */
-.add { padding: 12px; }
-.add .btn.wide { width: 100%; }
-.add h2 { margin: 0 0 8px; font-size: 13px; font-weight: 600; }
-.add .hint { margin: 8px 0 0; font-size: 12px; color: var(--vscode-descriptionForeground); }
-.link {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--vscode-textLink-foreground);
-  font-size: inherit;
-  cursor: pointer;
+.add { padding: 8px 16px 0; display: grid; gap: 10px; }
+.add .row-line { display: flex; align-items: center; gap: 6px; }
+.add h2 { margin: 0; font-size: 11px; font-weight: 600; }
+form { display: grid; gap: 10px; }
+.field { display: grid; gap: 4px; }
+.field label { font-size: 11px; color: var(--muted); }
+.field label .opt { opacity: .8; }
+.field input, .field select, .sign-form input, .sign-form select {
+  width: 100%;
+  height: 30px;
+  padding: 4px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--field);
+  color: var(--ink);
 }
-.link:hover { color: var(--vscode-textLink-activeForeground); text-decoration: underline; }
+.field input:focus, .field select:focus, .sign-form input:focus { outline: none; border-color: var(--lilac); }
+.field input[aria-invalid="true"] { border-color: var(--error); }
+.err { margin: 0; font-size: 10px; line-height: 16px; color: var(--error); }
+.err:empty { display: none; }
 
-@media (prefers-reduced-motion: reduce) { .codicon-modifier-spin { animation: none; } }
-
-/* ---------- usage view ---------- */
-.sum-line { display: flex; align-items: center; gap: 6px; min-height: 20px; }
-.usage-head { display: grid; padding: 10px 12px 0; }
-.usage { display: grid; gap: 14px; padding: 12px 12px 14px; }
-.usage > p { margin: 0; }
-.limit { display: grid; gap: 4px; }
-.limit-head { display: flex; justify-content: space-between; gap: 8px; }
-.limit-name { font-weight: 600; }
-.limit-pct { flex: none; font-variant-numeric: tabular-nums; }
-.track {
-  height: 6px;
-  border-radius: 3px;
-  overflow: hidden;
-  background: color-mix(in srgb, var(--vscode-foreground) 14%, transparent);
-}
-.fill { height: 100%; border-radius: 3px; background: var(--vscode-progressBar-background); }
-.fill.mid { background: var(--vscode-editorWarning-foreground); }
-.fill.high { background: var(--vscode-errorForeground); }
-.limit-reset { font-size: 12px; color: var(--vscode-descriptionForeground); }
-.limit.stale .track, .limit.stale .limit-pct { opacity: .45; }
-.updated { display: flex; gap: 6px; align-items: start; font-size: 12px; color: var(--vscode-descriptionForeground); }
-.updated .codicon { font-size: 12px; margin-top: 2px; }
-.updated.old { color: var(--vscode-editorWarning-foreground); }
-.empty { margin: 0; padding: 12px; }
-
-/* ---------- sign-in in progress ---------- */
-.login { display: grid; gap: 8px; }
-.login p { margin: 0; }
-.url-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  gap: 2px;
+/* ---------- toast ---------- */
+.toast {
+  display: flex;
   align-items: center;
-  padding: 2px 2px 2px 6px;
-  border: 1px solid var(--vscode-input-border, var(--vscode-widget-border, transparent));
-  border-radius: 2px;
-  background: var(--vscode-input-background);
+  gap: 8px;
+  margin: 0 16px 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--toast-line);
+  border-radius: 8px;
+  background: var(--toast-bg);
+  color: var(--toast-fg);
+  font-size: 11px;
+  animation: fade 0.25s ease-out;
+}
+.toast .icon-btn { color: inherit; }
+.toast p { margin: 0; flex: 1; }
+@keyframes fade { from { opacity: 0; transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
+
+/* ---------- sign-in card ---------- */
+.signin {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--lilac);
+  border-radius: 10px;
+  background: var(--card);
+}
+.signin.error { border-color: var(--error); }
+.signin .head { display: flex; align-items: center; gap: 8px; }
+.signin .head .name { font-size: 12px; }
+.signin .head > .i { color: var(--muted); }
+.signin.error .head > .i { color: var(--error); }
+.step { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--muted); }
+.num {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--soft);
+  color: var(--ink);
+  font-size: 10px;
+  font-weight: 600;
+}
+.url-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 4px 3px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--field);
 }
 .url {
+  flex: 1;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-family: var(--vscode-editor-font-family);
-  font-size: 12px;
-  color: var(--vscode-textLink-foreground);
+  font-size: 10px;
+  color: var(--lilac-text);
 }
-.code-form { gap: 4px; }
-.code-form label { font-size: 12px; color: var(--vscode-descriptionForeground); }
-.code-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
-.code-row input { font-family: var(--vscode-editor-font-family); }
+.code-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.code-row input {
+  width: 100%;
+  height: 32px;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--field);
+  color: var(--ink);
+  font-family: var(--vscode-editor-font-family);
+  font-size: 11px;
+}
+.code-row input:not(:placeholder-shown), .code-row input:focus { outline: none; border: 1.5px solid var(--lilac); }
+.signin.error .code-row input { border: 1.5px solid var(--error); }
+.code-row .btn { height: 32px; padding: 0 14px; }
+.code-row .btn:not(:disabled) { background: var(--lilac); color: #2a2438; }
+body.vscode-light .code-row .btn:not(:disabled) { color: #ffffff; }
+.code-row .btn.busy { opacity: .85; }
+.signin .msg { margin: 0; font-size: 10px; line-height: 16px; color: var(--error); }
+.foot { display: flex; align-items: center; gap: 8px; }
+.foot .note { margin-left: auto; font-size: 10px; color: var(--faint); font-variant-numeric: tabular-nums; }
+
+/* Not signed in: the sign-in options sit inside the card. */
+.sign-form { display: grid; gap: 8px; margin-top: 6px; }
+.sign-form .row { display: grid; gap: 4px; }
+.sign-form label { font-size: 11px; color: var(--muted); }
 
 /* ---------- missing dependency banner ---------- */
 .banner {
   display: grid;
   grid-template-columns: 16px minmax(0, 1fr);
   gap: 8px;
-  margin: 8px;
-  padding: 8px;
-  border: 1px solid var(--vscode-inputValidation-warningBorder);
-  border-radius: 2px;
-  background: var(--vscode-inputValidation-warningBackground);
+  margin: 8px 16px;
+  padding: 10px;
+  border: 1px solid var(--lilac);
+  border-radius: 10px;
+  background: var(--card);
+  font-size: 11px;
 }
-.banner.error { border-color: var(--vscode-inputValidation-errorBorder); background: var(--vscode-inputValidation-errorBackground); }
-.banner > .codicon { margin-top: 2px; }
-.banner.error > .codicon { color: var(--vscode-errorForeground); }
-.banner.warn > .codicon { color: var(--vscode-editorWarning-foreground); }
+.banner.error { border-color: var(--error); }
+.banner > .i { color: var(--error); }
 .banner p { margin: 0 0 8px; }
 .banner code { font-family: var(--vscode-editor-font-family); }
+
+/* ---------- usage view ---------- */
+.usage { display: grid; gap: 18px; padding: 10px 16px 16px; }
+.who { display: flex; align-items: center; gap: 10px; }
+.who .name { font-size: 11px; }
+.meter { position: relative; display: grid; border-radius: 4px; }
+.meter-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.meter-name { font-size: 11px; font-weight: 600; }
+.pct { flex: none; font-size: 20px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+.pct.high { color: var(--lilac-text); }
+.track { height: 6px; border-radius: 3px; overflow: hidden; background: var(--soft); }
+.fill { height: 100%; border-radius: 3px; background: var(--lilac); }
+.fill.high { background: var(--lilac-text); }
+.caption { margin-top: 4px; font-size: 10px; color: var(--muted); }
+.meter.stale .track, .meter.stale .pct { opacity: .45; }
+.updated { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 10px; color: var(--muted); }
+.updated.old { color: var(--error); }
+.empty { margin: 0; padding: 12px 16px; color: var(--muted); }
+
+/* Hover card with what is left of a limit; also shown on keyboard focus. */
+.tip {
+  position: absolute;
+  z-index: 2;
+  top: calc(100% + 4px);
+  right: 0;
+  display: none;
+  max-width: 260px;
+  padding: 6px 10px;
+  border: 1px solid var(--vscode-editorHoverWidget-border, var(--line-strong));
+  border-radius: 6px;
+  background: var(--vscode-editorHoverWidget-background);
+  color: var(--vscode-editorHoverWidget-foreground);
+  box-shadow: 0 4px 12px var(--vscode-widget-shadow, rgba(0, 0, 0, .3));
+  font-size: 10px;
+  line-height: 16px;
+}
+.tip .strong { font-weight: 600; }
+.meter:hover .tip, .meter:focus-visible .tip { display: block; }
+
+/* Sign-in form under a signed-out card spans the whole card. */
+.card-extra { grid-column: 1 / -1; min-width: 0; }

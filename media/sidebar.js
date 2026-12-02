@@ -1,18 +1,26 @@
 // Accounts sidebar. Renders the state sent by src/extension.js and sends user actions back.
+// Layout follows the Account Switcher design: account cards, a sign-in card while adding,
+// inline rename and remove, and a menu on right-click (or "more" in a narrow sidebar).
 (function () {
   'use strict';
   const vscode = acquireVsCodeApi();
   const app = document.getElementById('app');
+  const ICONS = window.ICONS || {};
 
   let state = { accounts: [], pinned: false };
-  const ui = Object.assign({ renaming: '', addOpen: false, folderEdited: false, errors: {} }, vscode.getState() || {});
+  const ui = Object.assign({ renaming: '', confirming: '', addOpen: false, folderEdited: false, errors: {} }, vscode.getState() || {});
+  // The detailed add form has no entry point any more; never restore it from a saved view state.
+  ui.addOpen = false;
   ui.errors = {};
+  ui.confirming = '';
+  ui.menu = null;
 
   const esc = (v) =>
     String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-  const icon = (name, extra = '') => `<span class="codicon codicon-${name} ${extra}" aria-hidden="true"></span>`;
-  const iconBtn = (action, id, name, label, cls = '') =>
-    `<button type="button" class="icon-btn ${cls}" data-action="${action}" data-id="${esc(id)}" title="${esc(label)}" aria-label="${esc(label)}">${icon(name)}</button>`;
+  const icon = (name, cls = '') =>
+    `<span class="i ${cls}" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none">${ICONS[name] || ''}</svg></span>`;
+  const iconBtn = (action, id, name, label, cls = '', extra = '') =>
+    `<button type="button" class="icon-btn ${cls}" data-action="${action}" data-id="${esc(id)}" data-tip="${esc(label)}" aria-label="${esc(label)}" ${extra}>${icon(name)}</button>`;
   const err = (form, field) => {
     const e = ui.errors[form];
     return e && e.field === field ? esc(e.message) : '';
@@ -24,6 +32,7 @@
     const k = email.trim().toLowerCase();
     return state.accounts.find((a) => a.id !== exceptId && a.signedIn && a.email.toLowerCase() === k);
   };
+  const byId = (id) => state.accounts.find((a) => a.id === id);
   const methodSelect = (id) => `
     <select id="${id}">
       <option value="claudeai">Claude subscription (Pro, Max, Team, Enterprise)</option>
@@ -31,182 +40,291 @@
       <option value="sso">Single sign-on (SSO)</option>
     </select>`;
 
-  // ---------- rendering ----------
+  /** Two letters: the first letters of the first two words, or the first two letters of a single word. */
+  const initials = (label) => {
+    const words = String(label).trim().split(/\s+/).map((w) => w.match(/[\p{L}\p{N}]/gu) || []).filter((w) => w.length);
+    if (!words.length) return '?';
+    const pair = words.length > 1 ? [words[0][0], words[1][0]] : words[0].slice(0, 2);
+    return pair.join('').toUpperCase();
+  };
+  /** Monochrome avatars: solid for the active account, outlined for the others. */
+  const avatar = (a, cls = '') => `<span class="avatar ${a.active ? 'solid' : ''} ${cls}" aria-hidden="true">${esc(initials(a.label))}</span>`;
+  const PLAN_ICONS = { free: 'plan-free', pro: 'plan-pro', max: 'plan-max', ultra: 'plan-ultra', team: 'plan-team', enterprise: 'plan-enterprise' };
+  const planBadge = (plan) => {
+    if (!plan) return '';
+    const name = PLAN_ICONS[plan.toLowerCase()];
+    const glyph = name && ICONS[name] ? icon(name, 'xs') : '';
+    return `<span class="badge ${glyph ? '' : 'plain'}">${glyph}${esc(plan)}</span>`;
+  };
 
-  function statusIcon(a) {
-    if (a.pending) return icon('loading', 'codicon-modifier-spin');
-    if (a.duplicateOf) return icon('error');
-    if (a.active) return icon('pass-filled');
-    if (!a.signedIn) return icon('circle-large-outline');
-    return icon('account');
+  /** Rename problems are caught while typing, so Save is only enabled for a usable name. */
+  function nameProblem(id, value) {
+    const v = value.trim();
+    if (!v) return 'Enter a name.';
+    if (v.length > 40) return 'Use 40 characters or fewer.';
+    if (state.accounts.some((a) => a.id !== id && a.label.toLowerCase() === v.toLowerCase())) return `You already have an account named ${v}.`;
+    return '';
   }
 
-  function statusText(a) {
-    if (a.duplicateOf) return 'Duplicate';
-    if (a.active) return state.pinned ? 'Active, pinned to this project' : 'Active';
-    return a.signedIn ? 'Signed in' : 'Not signed in';
+  // ---------- account card ----------
+
+  function actionList(a) {
+    const list = [['startRename', 'rename', 'Rename']];
+    if (a.active && a.signedIn) list.push(['signOut', 'sign-out', 'Sign out']);
+    list.push(['confirmRemove', 'trash', 'Remove account', 'danger']);
+    return list;
+  }
+
+  /** The ⋯ menu: activate, rename, open the folder, remove. */
+  function menuList(a) {
+    const list = [];
+    if (!a.active && !a.duplicateOf && a.signedIn) list.push(['use', 'switch', 'Activate this account']);
+    list.push(['startRename', 'rename', 'Rename']);
+    list.push(['reveal', 'folder', 'Open config folder']);
+    if (a.active && a.signedIn) list.push(['signOut', 'sign-out', 'Sign out']);
+    list.push(['confirmRemove', 'trash', 'Remove…', 'danger']);
+    return list;
   }
 
   function actions(a) {
     if (a.pending) return '';
-    const b = [];
-    if (!a.active && !a.duplicateOf) b.push(iconBtn('use', a.id, 'check', `Use ${a.label}`));
-    b.push(iconBtn('startRename', a.id, 'edit', `Rename ${a.label}`));
-    if (a.signedIn) b.push(iconBtn('signOut', a.id, 'sign-out', `Sign out of ${a.label}`));
-    b.push(iconBtn('reveal', a.id, 'folder-opened', `Open folder ${a.folder}`));
-    if (!a.active) b.push(iconBtn('remove', a.id, 'trash', `Remove ${a.label}`, 'danger'));
-    return `<div class="actions" role="toolbar" aria-label="Actions for ${esc(a.label)}">${b.join('')}</div>`;
+    const buttons = actionList(a)
+      .map(([action, name, label, cls]) => iconBtn(action, a.id, name, label, cls || ''))
+      .join('');
+    const open = ui.menu && ui.menu.id === a.id;
+    return `
+      <div class="actions" role="toolbar" aria-label="Actions for ${esc(a.label)}">${buttons}</div>
+      ${iconBtn('menu', a.id, 'more', 'More actions', 'more', `aria-haspopup="menu" aria-expanded="${open}"`)}`;
   }
 
-  function header(a) {
-    if (ui.renaming === a.id) {
-      const form = `rename:${a.id}`;
-      return `
-        <form class="rename" data-form="rename" data-id="${esc(a.id)}">
-          <label class="sr" for="rn-${esc(a.id)}">Account name</label>
-          <input id="rn-${esc(a.id)}" value="${esc(a.label)}" maxlength="40" ${invalid(form, 'label')} autocomplete="off">
-          ${iconBtn('saveRename', a.id, 'check', 'Save name')}
-          ${iconBtn('cancelRename', a.id, 'close', 'Cancel')}
-          <p class="err" role="alert">${err(form, 'label')}</p>
-        </form>`;
-    }
-    const pin = a.active && state.pinned ? icon('pinned', 'pin') : '';
-    const plan = a.plan ? `<span class="tag">${esc(a.plan)}</span>` : '';
-    return `<div class="line1"><span class="name" title="${esc(a.folder)}">${esc(a.label)}</span>${plan}${pin}</div>`;
+  /** The status pill is the only control on the card that activates an account. */
+  function pill(a) {
+    if (a.pending === 'logout') return `<span class="pill">${icon('spinner', 'xs spin')}Signing out</span>`;
+    if (ui.switched === a.id) return `<span class="pill switched" role="status">${icon('check', 'xs')}Switched</span>`;
+    if (a.active) return `<span class="pill active" title="${state.pinned ? 'Active, pinned to this project' : 'Active account'}"><span class="dot"></span>Active</span>`;
+    if (a.duplicateOf || !a.signedIn) return `<span class="pill inactive"><span class="dot"></span>Inactive</span>`;
+    return `<button type="button" class="pill inactive" data-action="use" data-id="${esc(a.id)}" title="Activate ${esc(a.label)}"><span class="dot"></span>Inactive</button>`;
+  }
+
+  function statusCol(a) {
+    return `<div class="status-col">${actions(a)}${pill(a)}</div>`;
   }
 
   function details(a) {
-    if (ui.renaming === a.id) return '';
-    if (!a.signedIn) return `<div class="sub warn">Not signed in</div>`;
-    const line = (name, text, label) =>
-      `<div class="sub" title="${esc(label)}: ${esc(text)}">${icon(name)}<span class="sub-text">${esc(text)}</span></div>`;
-    return line('mail', a.email, 'Email') + (a.org ? line('organization', a.org, 'Organization') : '');
+    const line = (name, text, label, cls = '') =>
+      `<div class="sub ${cls}" title="${esc(label)}">${icon(name, 'sm')}<span class="sub-text">${esc(text)}</span></div>`;
+    if (a.duplicateOf) return line('alert', `Same email as ${a.duplicateOf}`, `${a.email} is already connected as ${a.duplicateOf}`, 'warn');
+    if (!a.signedIn) return line('account', 'Not signed in', 'This account is not signed in', 'warn');
+    const parts = [line('mail', a.email, `Email: ${a.email}`)];
+    if (a.org) parts.push(line('organization', a.org, `Organization: ${a.org}`));
+    return parts.join('');
   }
 
-  function notice(a) {
-    if (!a.notice || a.pending) return '';
-    const error = a.notice.kind === 'error';
-    return `
-      <div class="notice ${error ? 'error' : 'ok'}" role="${error ? 'alert' : 'status'}">
-        ${icon(error ? 'error' : 'pass')}
-        <p>${esc(a.notice.text)}</p>
-        ${iconBtn('dismiss', a.id, 'close', 'Dismiss')}
-      </div>`;
+  function cardNotice(a) {
+    if (!a.notice || a.notice.kind !== 'error') return '';
+    return `<div class="sub warn" role="alert">${icon('alert', 'sm')}<span>${esc(a.notice.text)}</span>
+      <button type="button" class="text-btn" data-action="dismiss" data-id="${esc(a.id)}">Dismiss</button></div>`;
   }
 
-  function panel(a) {
-    const body = panelBody(a);
-    const n = notice(a);
-    return body || n ? `<div class="panel">${n}${body}</div>` : '';
-  }
-
-  /** Sign-in in progress: the link the CLI printed, with open and copy, and a box for the code. */
-  function loginPanel(a) {
+  /** Inline sign-in for an account that is not signed in, with the optional email and method. */
+  function signInForm(a) {
+    if (a.signedIn || a.duplicateOf || a.pending) return '';
+    const form = `signin:${a.id}`;
     const id = esc(a.id);
-    const cancel = `<button type="button" class="btn secondary" data-action="cancel" data-id="${id}">Cancel</button>`;
-    if (!a.loginUrl) {
-      return `<div class="login"><p class="muted">${icon('loading', 'codicon-modifier-spin')} Starting sign-in…</p><div class="btns">${cancel}</div></div>`;
-    }
-    const form = `code:${a.id}`;
-    const copied = ui.copied === a.id;
-    const codeArea = a.codeSent
-      ? `<p class="muted">${icon('loading', 'codicon-modifier-spin')} Checking the code…</p>`
-      : `
-        <form class="code-form" data-form="code" data-id="${id}">
-          <label for="code-${id}">If the browser shows a code, paste it here</label>
-          <div class="code-row">
-            <input id="code-${id}" autocomplete="off" spellcheck="false" placeholder="Paste code" ${invalid(form, 'code')}>
-            <button type="submit" class="btn">Continue</button>
-          </div>
-          <p class="err" role="alert">${err(form, 'code') || esc(a.loginError)}</p>
-        </form>`;
     return `
-      <div class="login">
-        <p>Sign in in the browser window that opened. ${a.isNew ? 'The account is added and named when you finish.' : 'This updates by itself when you finish.'}</p>
-        <div class="url-row">
-          <span class="url" title="${esc(a.loginUrl)}">${esc(a.loginUrl.replace(/^https:\/\//, ''))}</span>
-          ${iconBtn('openUrl', a.id, 'link-external', 'Open sign-in page again')}
-          ${iconBtn('copyUrl', a.id, copied ? 'check' : 'copy', copied ? 'Link copied' : 'Copy sign-in link')}
+      <form class="sign-form" data-form="signin" data-id="${id}">
+        <div class="row">
+          <label for="si-email-${id}">Email <span class="opt">(optional)</span></label>
+          <input id="si-email-${id}" type="email" placeholder="name@example.com" autocomplete="email" ${invalid(form, 'email')}>
+          <p class="err" role="alert">${err(form, 'email')}</p>
         </div>
-        ${codeArea}
-        <div class="btns">${cancel}</div>
-      </div>`;
+        <div class="row">
+          <label for="si-method-${id}">Sign in with</label>
+          ${methodSelect(`si-method-${id}`)}
+        </div>
+        <div class="btns"><button type="submit" class="btn accent" ${cliReady() ? '' : 'disabled'}>${icon('account')}Sign in</button></div>
+      </form>`;
   }
+
+  function duplicateActions(a) {
+    if (!a.duplicateOf || a.pending) return '';
+    return `<div class="btns">
+      <button type="button" class="btn ghost" data-action="signOut" data-id="${esc(a.id)}">${icon('sign-out')}Sign out</button>
+    </div>`;
+  }
+
+  function renameCard(a) {
+    const id = esc(a.id);
+    const problem = ui.errors[`rename:${a.id}`] ? ui.errors[`rename:${a.id}`].message : '';
+    return `
+      <li class="card editing ${problem ? 'bad' : ''}" data-id="${id}">
+        ${avatar(a)}
+        <form class="edit" data-form="rename" data-id="${id}">
+          <div class="edit-row">
+            <label class="sr" for="rn-${id}">Account name</label>
+            <input id="rn-${id}" class="field-input" value="${esc(a.label)}" maxlength="60" autocomplete="off" spellcheck="false" ${problem ? 'aria-invalid="true"' : ''} aria-describedby="rn-hint-${id}">
+            ${iconBtn('saveRename', a.id, 'check', 'Save name', 'ok', problem ? 'disabled' : '')}
+            ${iconBtn('cancelRename', a.id, 'close', 'Cancel')}
+          </div>
+          <p id="rn-hint-${id}" class="hint ${problem ? 'err' : ''}" role="${problem ? 'alert' : 'note'}">${problem ? esc(problem) : 'Enter to save · Esc to cancel'}</p>
+          ${a.signedIn ? `<div class="sub">${icon('mail', 'sm')}<span class="sub-text">${esc(a.email)}</span></div>` : ''}
+        </form>
+      </li>`;
+  }
+
+  function confirmCard(a) {
+    const id = esc(a.id);
+    let text;
+    let buttons;
+    if (a.active) {
+      text = 'This is the account Claude is using now. Switch to another account first, then remove this one.';
+      buttons = `<button type="button" class="btn ghost" data-action="cancelRemove" data-id="${id}">Cancel</button>`;
+    } else {
+      text = a.isDefault
+        ? `Forgets this account in VS Code. Claude Code's own login in ${a.folder} is kept, and your Claude account and chats are not deleted.`
+        : a.signedIn
+          ? 'Signs out and forgets this account in VS Code. Your Claude account and chats are not deleted.'
+          : 'Forgets this account in VS Code. Your Claude account and chats are not deleted.';
+      const folder = a.deletable
+        ? `<label class="check-row"><input type="checkbox" id="rm-folder-${id}" checked> Also move ${esc(a.folder)} to the Trash</label>`
+        : '';
+      buttons = `${folder}<div class="btns">
+        <button type="button" class="btn remove" data-action="remove" data-id="${id}">${icon('trash')}Remove</button>
+        <button type="button" class="btn ghost" data-action="cancelRemove" data-id="${id}">Cancel</button></div>`;
+    }
+    return `
+      <li class="card confirm" data-id="${id}" role="group" aria-label="Remove ${esc(a.label)}?">
+        ${avatar(a)}
+        <div class="confirm-body">
+          <div class="title">Remove ${esc(a.label)}?</div>
+          <p>${esc(text)}</p>
+          ${buttons}
+        </div>
+      </li>`;
+  }
+
+  function accountCard(a) {
+    if (a.pending === 'login') return signInCard(a);
+    if (ui.renaming === a.id) return renameCard(a);
+    if (ui.confirming === a.id) return confirmCard(a);
+    const cls = ['card', a.active && 'active', !a.signedIn && 'signedout', a.duplicateOf && 'bad'].filter(Boolean).join(' ');
+    const status = a.duplicateOf ? 'duplicate' : a.active ? (state.pinned ? 'active, pinned to this project' : 'active') : a.signedIn ? 'signed in' : 'not signed in';
+    return `
+      <li class="${cls}" data-id="${esc(a.id)}" tabindex="-1" aria-label="${esc(a.label)}, ${esc(status)}">
+        ${avatar(a)}
+        <div class="body">
+          <div class="top">
+            <span class="name" title="${esc(a.label)} · ${esc(a.folder)}">${esc(a.label)}</span>
+            ${planBadge(a.plan)}
+            ${a.active && state.pinned ? `<span class="pin" title="Pinned to this project">${icon('pin', 'sm')}</span>` : ''}
+          </div>
+          ${details(a)}
+          ${cardNotice(a)}
+          ${duplicateActions(a)}
+        </div>
+        ${statusCol(a)}
+        ${signInForm(a) ? `<div class="card-extra">${signInForm(a)}</div>` : ''}
+      </li>`;
+  }
+
+  // ---------- sign-in card ----------
+
+  function countdown(a) {
+    if (!a.expiresAt) return '';
+    const left = Math.max(0, a.expiresAt - Date.now());
+    const m = Math.floor(left / 60000);
+    const s = Math.floor((left % 60000) / 1000);
+    return `Link expires in ${m}:${String(s).padStart(2, '0')}`;
+  }
+
+  /** Pending sign-in: numbered steps, the link with open and copy, an optional code, and Cancel. */
+  function signInCard(a) {
+    const id = esc(a.id);
+    const error = a.loginError ? esc(a.loginError) : err(`code:${a.id}`, 'code');
+    const mode = a.codeSent ? 'checking' : error ? 'error' : 'waiting';
+    const status = { waiting: 'Waiting for sign-in', checking: 'Checking code', error: "Code didn't work" }[mode];
+    const title = a.isNew ? 'New account' : `Sign in to ${a.label}`;
+    const copied = ui.copied === a.id;
+    const link = a.loginUrl
+      ? `<div class="url-row">
+          <span class="url" title="${esc(a.loginUrl)}">${esc(a.loginUrl.replace(/^https:\/\//, ''))}</span>
+          ${iconBtn('openUrl', a.id, 'open-external', 'Open the sign-in page again')}
+          ${iconBtn('copyUrl', a.id, copied ? 'check' : 'copy', copied ? 'Link copied' : 'Copy sign-in link')}
+        </div>`
+      : `<div class="url-row"><span class="url muted">Opening your browser…</span></div>`;
+    const button =
+      mode === 'checking'
+        ? `<button type="button" class="btn busy" disabled>${icon('spinner', 'spin')}Checking</button>`
+        : `<button type="submit" class="btn" ${a.loginUrl ? '' : 'disabled'} data-continue>${mode === 'error' ? 'Try again' : 'Continue'}</button>`;
+    return `
+      <li class="signin ${mode}" data-id="${id}" aria-label="${esc(title)}: ${esc(status)}">
+        <div class="head">
+          ${mode === 'error' ? icon('alert') : icon('spinner', 'spin')}
+          <span class="name">${esc(title)}</span>
+        </div>
+        <div class="step"><span class="num">1</span>Finish signing in in your browser</div>
+        ${link}
+        <div class="step"><span class="num">2</span>If the browser shows a code, paste it</div>
+        <form data-form="code" data-id="${id}">
+          <div class="code-row">
+            <label class="sr" for="code-${id}">Code from the browser</label>
+            <input id="code-${id}" autocomplete="off" spellcheck="false" placeholder="Paste code" ${mode === 'checking' ? 'readonly' : ''}>
+            ${button}
+          </div>
+        </form>
+        ${mode === 'error' ? `<p class="msg" role="alert">${error}</p>` : ''}
+        <div class="foot">
+          <button type="button" class="text-btn" data-action="cancel" data-id="${id}">Cancel</button>
+          <span class="note" data-countdown="${id}">${mode === 'checking' ? 'Verifying with Claude…' : esc(countdown(a))}</span>
+        </div>
+      </li>`;
+  }
+
+  // ---------- page ----------
 
   /** A warning across the top when Claude Code is missing or too old. */
   function depsBanner() {
     const d = state.deps;
     if (!d || !d.checked) return '';
-    const recheck = `<button type="button" class="btn secondary" data-action="recheck">Check again</button>`;
+    const recheck = `<button type="button" class="btn ghost" data-action="recheck">Check again</button>`;
     if (!d.cli) {
       const fix = d.extension
         ? `<button type="button" class="btn" data-action="openClaudePathSetting">Set path</button>`
-        : `<button type="button" class="btn" data-action="installClaude">${icon('extensions')}Install Claude Code</button>`;
+        : `<button type="button" class="btn" data-action="installClaude">${icon('add')}Install Claude Code</button>`;
       const text = d.extension
         ? 'The claude command was not found, so accounts cannot sign in. Set its path in Settings.'
         : 'Claude Code is not installed. Signing in and switching accounts need it. The extension includes everything required.';
-      return `<div class="banner error" role="alert">${icon('error')}<div><p>${text}</p><div class="btns">${fix}${recheck}</div></div></div>`;
+      return `<div class="banner error" role="alert">${icon('alert')}<div><p>${text}</p><div class="btns">${fix}${recheck}</div></div></div>`;
     }
     if (!d.authOk) {
-      return `<div class="banner warn" role="alert">${icon('warning')}<div><p>Claude Code ${esc(d.version)} is too old to sign in from here. Update it (run <code>claude update</code>, or update the extension), then check again.</p><div class="btns">${recheck}</div></div></div>`;
+      return `<div class="banner" role="alert">${icon('alert')}<div><p>Claude Code ${esc(d.version)} is too old to sign in from here. Update it (run <code>claude update</code>, or update the extension), then check again.</p><div class="btns">${recheck}</div></div></div>`;
     }
     if (!d.extension) {
-      return `<div class="banner warn" role="status">${icon('warning')}<div><p>The Claude Code extension is not installed, so switching only changes the account in terminals.</p><div class="btns"><button type="button" class="btn" data-action="installClaude">${icon('extensions')}Install Claude Code</button></div></div></div>`;
+      return `<div class="banner" role="status">${icon('alert')}<div><p>The Claude Code extension is not installed, so switching only changes the account in terminals.</p><div class="btns"><button type="button" class="btn" data-action="installClaude">${icon('add')}Install Claude Code</button></div></div></div>`;
     }
     return '';
   }
 
   const cliReady = () => !state.deps || !state.deps.checked || (state.deps.cli && state.deps.authOk);
 
-  function panelBody(a) {
-    if (a.pending === 'login') {
-      return loginPanel(a);
-    }
-    if (a.pending === 'logout') {
-      return `<div><p class="muted">Signing out…</p></div>`;
-    }
-    if (a.duplicateOf) {
-      return `
-        <div>
-          <div class="notice error">${icon('error')}<p>Same email as <strong>${esc(a.duplicateOf)}</strong>. A Claude account can be connected only once. Sign this one out or remove it.</p></div>
-          <div class="btns">
-            <button type="button" class="btn" data-action="signOut" data-id="${esc(a.id)}">${icon('sign-out')}Sign out</button>
-            <button type="button" class="btn secondary" data-action="remove" data-id="${esc(a.id)}">${icon('trash')}Remove</button>
-          </div>
-        </div>`;
-    }
-    if (!a.signedIn) {
-      const form = `signin:${a.id}`;
-      return `
-        <div>
-          <form data-form="signin" data-id="${esc(a.id)}">
-            <div class="field">
-              <label for="si-email-${esc(a.id)}">Email <span class="opt">(optional)</span></label>
-              <input id="si-email-${esc(a.id)}" type="email" placeholder="name@example.com" autocomplete="email" ${invalid(form, 'email')}>
-              <p class="err" role="alert">${err(form, 'email')}</p>
-            </div>
-            <div class="field">
-              <label for="si-method-${esc(a.id)}">Sign in with</label>
-              ${methodSelect(`si-method-${esc(a.id)}`)}
-            </div>
-            <div class="btns"><button type="submit" class="btn" ${cliReady() ? '' : 'disabled'}>${icon('sign-in')}Sign in</button></div>
-          </form>
-        </div>`;
-    }
-    return '';
+  /** "Signed in as …": a short mint confirmation that fades after a few seconds. */
+  function toasts() {
+    return state.accounts
+      .filter((a) => a.notice && a.notice.kind === 'info' && !a.pending)
+      .map(
+        (a) => `<div class="toast" role="status">${icon('active')}<p>${esc(a.notice.text)}</p>
+          ${iconBtn('dismiss', a.id, 'close', 'Dismiss')}</div>`
+      )
+      .join('');
   }
 
-  function account(a) {
-    const cls = ['acct', a.active && 'active', a.duplicateOf && 'dup', !a.signedIn && 'signedout'].filter(Boolean).join(' ');
-    return `
-      <li class="${cls}" aria-label="${esc(a.label)}, ${esc(statusText(a))}">
-        <div class="row">
-          <span class="status" title="${esc(statusText(a))}">${statusIcon(a)}</span>
-          <div class="text">${header(a)}${details(a)}</div>
-          ${ui.renaming === a.id ? '' : actions(a)}
-        </div>
-        ${panel(a)}
-      </li>`;
+  const RELOAD_TIP = 'Some extensions only pick up the new account after a reload. Unsaved files are kept.';
+
+  function reloadOption() {
+    return `<div class="row-line">
+      <label class="check-row"><input type="checkbox" id="reload-after" ${state.reloadAfterSwitch === 'always' ? 'checked' : ''}> Reload window after switching</label>
+      <span class="info" tabindex="0" aria-label="${esc(RELOAD_TIP)}">${icon('info')}<span class="tipbox" role="tooltip">${esc(RELOAD_TIP)}</span></span>
+    </div>`;
   }
 
   function addSection() {
@@ -215,11 +333,9 @@
       return `
         <div class="add">
           <button type="button" class="btn wide" data-action="quickAdd" ${adding || !cliReady() ? 'disabled' : ''}>${icon('add')}Add account</button>
-          <p class="hint">Opens your browser to sign in. The account is named after it.
-            <button type="button" class="link" data-action="openAdd">More options</button></p>
+          ${reloadOption()}
         </div>`;
     }
-    const cancel = `<button type="button" class="btn secondary" data-action="closeAdd">Cancel</button>`;
     return `
       <section class="add" aria-labelledby="add-title">
         <h2 id="add-title">Add account</h2>
@@ -244,35 +360,95 @@
             <p class="err" role="alert">${err('add', 'dir')}</p>
           </div>
           <div class="btns">
-            <button type="submit" class="btn">${icon('sign-in')}Add and sign in</button>
-            ${cancel}
+            <button type="submit" class="btn" ${cliReady() ? '' : 'disabled'}>${icon('account')}Add and sign in</button>
+            <button type="button" class="btn ghost" data-action="closeAdd">Cancel</button>
           </div>
         </form>
       </section>`;
   }
 
+  function menuHtml() {
+    const a = ui.menu && byId(ui.menu.id);
+    if (!a || a.pending) return '';
+    const items = menuList(a)
+      .map(([action, name, label, cls]) => {
+        const text = label;
+        const sep = action === 'confirmRemove' ? '<hr>' : '';
+        return `${sep}<button type="button" role="menuitem" class="${cls || ''}" data-action="${action}" data-id="${esc(a.id)}">${icon(name)}${esc(text)}</button>`;
+      })
+      .join('');
+    return `<div class="menu" role="menu" aria-label="Actions for ${esc(a.label)}" data-menu>${items}</div>`;
+  }
+
+  /** The sign-in card goes first while it is open, then the accounts in list order. */
+  const ordered = () => [...state.accounts].sort((x, y) => (y.isNew && y.pending ? 1 : 0) - (x.isNew && x.pending ? 1 : 0));
+
   /** Re-renders while keeping typed values, focus and caret, so refreshes never lose input. */
   function render() {
     const values = {};
-    app.querySelectorAll('input[id], select[id]').forEach((el) => (values[el.id] = el.value));
+    app.querySelectorAll('input[id], select[id]').forEach((el) => (values[el.id] = el.type === 'checkbox' ? el.checked : el.value));
     const focused = document.activeElement && document.activeElement.id;
     const caret = focused && document.activeElement.selectionStart;
 
-    if (ui.renaming && !state.accounts.some((a) => a.id === ui.renaming)) ui.renaming = '';
-    app.innerHTML = `${depsBanner()}<ul class="list" aria-label="Claude accounts">${state.accounts.map(account).join('')}</ul>${addSection()}`;
+    if (ui.renaming && !byId(ui.renaming)) ui.renaming = '';
+    if (ui.confirming && !byId(ui.confirming)) ui.confirming = '';
+    app.innerHTML = `${depsBanner()}${toasts()}<ul class="list" aria-label="Claude accounts">${ordered().map(accountCard).join('')}</ul>${addSection()}${menuHtml()}`;
 
     for (const [id, v] of Object.entries(values)) {
       const el = document.getElementById(id);
-      if (el) el.value = v;
+      if (!el) continue;
+      if (el.type === 'checkbox') {
+        if (id !== 'reload-after') el.checked = v;
+      }
+      else if (!id.startsWith('rn-') || ui.renaming) el.value = v;
     }
+    app.querySelectorAll('[data-continue]').forEach(syncContinue);
     if (focused) {
       const el = document.getElementById(focused);
       if (el) {
         el.focus();
-        if (typeof caret === 'number' && el.setSelectionRange && el.type !== 'email') el.setSelectionRange(caret, caret);
+        if (typeof caret === 'number' && el.setSelectionRange && el.type !== 'email' && el.type !== 'checkbox') el.setSelectionRange(caret, caret);
       }
     }
+    placeMenu();
     vscode.setState({ addOpen: ui.addOpen, folderEdited: ui.folderEdited });
+  }
+
+  /** Continue stays disabled until a code is pasted; most sign-ins finish on their own without one. */
+  function syncContinue(btn) {
+    const form = btn.closest('form');
+    const input = form && form.querySelector('input');
+    const card = btn.closest('.signin');
+    if (card && card.classList.contains('error')) return (btn.disabled = false);
+    btn.disabled = !input || !input.value.trim();
+  }
+
+  function placeMenu() {
+    const el = app.querySelector('[data-menu]');
+    if (!el || !ui.menu) return;
+    const w = el.offsetWidth;
+    const h = el.offsetHeight;
+    el.style.left = `${Math.max(4, Math.min(ui.menu.x, window.innerWidth - w - 4))}px`;
+    el.style.top = `${Math.max(4, Math.min(ui.menu.y, window.innerHeight - h - 4))}px`;
+    if (ui.menu.focus) {
+      const first = el.querySelector('button');
+      if (first) first.focus();
+      ui.menu.focus = false;
+    }
+  }
+
+  function openMenu(id, x, y, focus) {
+    ui.menu = { id, x, y, focus };
+    render();
+  }
+
+  function closeMenu() {
+    if (!ui.menu) return;
+    const id = ui.menu.id;
+    ui.menu = null;
+    render();
+    const btn = app.querySelector(`.more[data-id="${CSS.escape(id)}"]`);
+    if (btn && document.activeElement === document.body) btn.focus();
   }
 
   function setError(form, field, message) {
@@ -282,28 +458,75 @@
     if (el) el.focus();
   }
 
+  function startRename(id) {
+    ui.renaming = id;
+    ui.confirming = '';
+    delete ui.errors[`rename:${id}`];
+    render();
+    const el = document.getElementById(`rn-${id}`);
+    if (el) {
+      el.focus();
+      el.select();
+    }
+  }
+
+  function submitRename(id) {
+    const el = document.getElementById(`rn-${id}`);
+    if (!el) return;
+    const a = byId(id);
+    const label = el.value.trim();
+    const problem = nameProblem(id, label);
+    if (problem) return setError(`rename:${id}`, 'label', problem);
+    if (a && label === a.label) {
+      ui.renaming = '';
+      return render();
+    }
+    vscode.postMessage({ type: 'rename', id, label });
+  }
+
   // ---------- events ----------
 
   app.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-action]');
-    if (!btn) return;
+    if (!btn) {
+      if (ui.menu && !e.target.closest('[data-menu]')) closeMenu();
+      return;
+    }
     const { action, id } = btn.dataset;
+    const wasOpen = !!ui.menu && action !== 'menu';
+    if (wasOpen) ui.menu = null;
     switch (action) {
+      case 'menu': {
+        if (ui.menu && ui.menu.id === id) return closeMenu();
+        const r = btn.getBoundingClientRect();
+        return openMenu(id, r.right - 200, r.bottom + 4, true);
+      }
       case 'startRename':
-        ui.renaming = id;
-        delete ui.errors[`rename:${id}`];
-        render();
-        {
-          const el = document.getElementById(`rn-${id}`);
-          if (el) { el.focus(); el.select(); }
-        }
-        return;
+        return startRename(id);
       case 'cancelRename':
         ui.renaming = '';
         delete ui.errors[`rename:${id}`];
         return render();
       case 'saveRename':
         return submitRename(id);
+      case 'confirmRemove':
+        ui.confirming = id;
+        ui.renaming = '';
+        render();
+        {
+          const first = app.querySelector('.card.confirm button');
+          if (first) first.focus();
+        }
+        return;
+      case 'cancelRemove':
+        ui.confirming = '';
+        return render();
+      case 'remove': {
+        const box = document.getElementById(`rm-folder-${id}`);
+        ui.confirming = '';
+        render();
+        return vscode.postMessage({ type: 'remove', id, deleteFolder: !!(box && box.checked) });
+      }
       case 'openAdd':
         ui.addOpen = true;
         render();
@@ -313,9 +536,23 @@
         ui.folderEdited = false;
         delete ui.errors.add;
         return render();
+      case 'use':
+        ui.switchTo = id;
+        if (wasOpen) render();
+        return vscode.postMessage({ type: 'use', id });
       default:
+        if (wasOpen) render();
         vscode.postMessage({ type: action, id });
     }
+  });
+
+  // Right-click on an account opens the same actions as a menu.
+  app.addEventListener('contextmenu', (e) => {
+    const card = e.target.closest('.card[data-id]');
+    if (!card || card.classList.contains('editing') || card.classList.contains('confirm') || e.target.closest('input')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    openMenu(card.dataset.id, e.clientX, e.clientY, false);
   });
 
   app.addEventListener('submit', (e) => {
@@ -325,7 +562,7 @@
     if (form.dataset.form === 'rename') return submitRename(id);
     if (form.dataset.form === 'code') {
       const code = document.getElementById(`code-${id}`).value.trim();
-      if (!code) return setError(`code:${id}`, 'code', 'Paste the code from the browser');
+      if (!code) return setError(`code:${id}`, 'code', 'Paste the code from the browser.');
       delete ui.errors[`code:${id}`];
       return vscode.postMessage({ type: 'submitCode', id, code });
     }
@@ -351,12 +588,38 @@
     }
   });
 
+  app.addEventListener('change', (e) => {
+    if (e.target.id === 'reload-after') vscode.postMessage({ type: 'setReload', value: e.target.checked });
+  });
+
   app.addEventListener('input', (e) => {
     const el = e.target;
     if (el.id === 'add-dir') ui.folderEdited = el.value.trim() !== '';
     if (el.id === 'add-label' && !ui.folderEdited) {
       const s = slug(el.value);
       document.getElementById('add-dir').value = s ? `~/.claude-${s}` : '';
+    }
+    if (el.id.startsWith('code-')) {
+      const btn = el.closest('form').querySelector('[data-continue]');
+      if (btn) syncContinue(btn);
+      return;
+    }
+    if (el.id.startsWith('rn-')) {
+      // Duplicate or empty names are caught inline; Save is disabled until it is fixed.
+      const id = el.id.slice(3);
+      const problem = nameProblem(id, el.value);
+      const card = el.closest('.card');
+      const hint = document.getElementById(`rn-hint-${id}`);
+      const save = card.querySelector('[data-action="saveRename"]');
+      card.classList.toggle('bad', !!problem);
+      el.toggleAttribute('aria-invalid', !!problem);
+      if (problem) el.setAttribute('aria-invalid', 'true');
+      hint.textContent = problem || 'Enter to save · Esc to cancel';
+      hint.classList.toggle('err', !!problem);
+      save.disabled = !!problem;
+      if (problem) ui.errors[`rename:${id}`] = { field: 'label', message: problem };
+      else delete ui.errors[`rename:${id}`];
+      return;
     }
     // Clear a field's error as soon as the user edits it.
     if (el.getAttribute('aria-invalid') === 'true') {
@@ -367,24 +630,81 @@
     }
   });
 
-  app.addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape') return;
-    if (e.target.id && e.target.id.startsWith('rn-')) {
-      ui.renaming = '';
-      render();
-    }
+  // Clicking away from a rename saves it (Esc cancels).
+  app.addEventListener('focusout', (e) => {
+    const el = e.target;
+    if (!el.id || !el.id.startsWith('rn-') || !ui.renaming) return;
+    const next = e.relatedTarget;
+    if (next && el.closest('.card').contains(next)) return;
+    const id = el.id.slice(3);
+    setTimeout(() => {
+      if (ui.renaming !== id) return;
+      if (nameProblem(id, el.value)) return;
+      submitRename(id);
+    }, 0);
   });
 
-  function submitRename(id) {
-    const el = document.getElementById(`rn-${id}`);
-    const label = el ? el.value.trim() : '';
-    if (!label) return setError(`rename:${id}`, 'label', 'Enter a name');
-    vscode.postMessage({ type: 'rename', id, label });
-  }
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      if (ui.menu) return closeMenu();
+      if (ui.renaming) {
+        ui.renaming = '';
+        return render();
+      }
+      if (ui.confirming) {
+        ui.confirming = '';
+        return render();
+      }
+    }
+    if (ui.menu && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+      const items = [...app.querySelectorAll('[data-menu] button')];
+      const i = items.indexOf(document.activeElement);
+      const next = items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length];
+      if (next) next.focus();
+      e.preventDefault();
+    }
+  });
+  window.addEventListener('blur', () => ui.menu && closeMenu());
+  window.addEventListener('scroll', () => ui.menu && closeMenu(), true);
+
+  // Below 260 px wide the row icons fold into one "more" button.
+  const fit = () => document.body.classList.toggle('narrow', window.innerWidth < 260);
+  window.addEventListener('resize', fit);
+  fit();
+
+  // The sign-in countdown ticks without re-rendering the whole list.
+  setInterval(() => {
+    for (const el of app.querySelectorAll('[data-countdown]')) {
+      const a = byId(el.dataset.countdown);
+      if (a && !a.codeSent) el.textContent = countdown(a);
+    }
+  }, 1000);
 
   window.addEventListener('message', ({ data: m }) => {
     if (m.type === 'state') {
+      const hadToast = new Set(state.accounts.filter((a) => a.notice && a.notice.kind === 'info').map((a) => a.id));
       state = m;
+      // After a switch the pill says "Switched" for a moment, then "Active".
+      const target = ui.switchTo && byId(ui.switchTo);
+      if (target && target.active) {
+        ui.switched = target.id;
+        ui.switchTo = '';
+        setTimeout(() => {
+          if (ui.switched === target.id) {
+            ui.switched = '';
+            render();
+          }
+        }, 1600);
+      }
+      // Confirmations fade after a few seconds.
+      for (const a of state.accounts) {
+        if (a.notice && a.notice.kind === 'info' && !hadToast.has(a.id)) {
+          setTimeout(() => {
+            const now = byId(a.id);
+            if (now && now.notice && now.notice.kind === 'info') vscode.postMessage({ type: 'dismiss', id: a.id });
+          }, 6000);
+        }
+      }
       return render();
     }
     if (m.type === 'formError') return setError(m.form, m.field, m.message);

@@ -1,5 +1,40 @@
 # Changelog
 
+## 2.1.0
+
+Design update:
+
+- One accent colour, lilac, across the sidebar, Usage view, status bar and hover. Green marks the active account and confirmations; errors are pale red.
+- Each account card has a status pill. **Inactive** is a button: click it to make that account active. It says **Switched** for a moment, then **Active**.
+- Hover actions are Rename and Remove, plus Sign out on the active account. The ⋯ menu has Activate this account, Rename, Open config folder and Remove….
+- Avatars show two letters in black and white. The active account has a solid avatar and the others an outlined one.
+- Plan badges are outlined and carry the plan icon from the design (Free, Pro, Max, Ultra, Team, Enterprise). Other plans show the name only.
+- The info icon now comes from the design too.
+- "More options" is gone: Add account is the one way to add. New **Reload window after switching** checkbox under it, with an info tooltip. Unticked, switching offers a Reload button instead.
+- The sign-in card drops its status badge; the spinner or alert icon and the step text show where it is.
+- Status bar hover: each limit is a centred panel with a larger ring, its name and the reset time. The card has an even 12 px inset, and "Updated …" sits inside it.
+- Supporting text (hints, errors, reset times) is 11 px with 16 px lines; the usage % sign matches the number.
+
+## 2.0.0
+
+New look, from the Account Switcher design:
+
+- New name, **Account Switcher for Claude**, with its own logo (two overlapping accounts), activity bar icon, status bar icon and a set of interface icons. The marketplace listing uses a cream banner.
+- Accounts are cards with an avatar, the plan badge and email/organization. The active one gets a lilac edge and a check. Actions (switch, rename, open folder, sign out, remove) fade in on hover or focus, fold into one "more" button in a narrow sidebar, and open as a menu on right-click.
+- Rename happens in place: Enter saves, Esc cancels, clicking away saves, and duplicate or empty names are caught while typing.
+- Remove asks inline instead of in a dialog, and says what is kept. Moving the folder to the Trash is a checkbox.
+- Adding an account shows a sign-in card at the top: numbered steps, the link with open and copy, an optional code box (Continue is enabled once a code is pasted), a status badge (waiting, checking, code didn't work) and a countdown. A short "Signed in as …" confirmation fades out afterwards.
+- Usage: bigger numbers, sky bars that turn peach from 80%, and reset times like "Resets in 53 min · 17:40".
+- Status bar: `Personal · 30%`, peach text from 80%, a warning fill with the reset time when a limit is reached, and "Sign in to Claude" when signed out. The hover is a card with the avatar, plan, both limits as rings, and links to switch, refresh and settings.
+- The quick pick shows avatars, plans, emails and session usage, plus **Add account…** and **Manage accounts…**.
+- Plan badge colours follow the design: Pro mint, Team sky, Enterprise lavender, other plans butter.
+
+## 1.9.0
+
+- Status bar hover: session and week each get their own box with a donut, name and reset time. Colours follow the light or dark theme.
+- Plans have their own pale badge colours (Pro green, Max peach, Team blue, Enterprise lavender) in the sidebar and the hover.
+- Usage section: bigger percentages. Hovering or focusing a limit shows how much of it is left, and the dollar amounts when Claude Code reports them (plans that only report a percentage say so).
+
 ## 1.8.0
 
 - Status bar hover: the plan sits next to the account name, the folder line is gone, and usage is shown as donut charts (session and week, with reset times and when the numbers were saved).

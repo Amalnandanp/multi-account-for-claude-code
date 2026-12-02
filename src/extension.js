@@ -14,7 +14,7 @@ const ENV_KEY = 'CLAUDE_CONFIG_DIR';
 const HOME = os.homedir();
 const STORE_FILE = path.join(HOME, '.claude-multi-account.json');
 const LOGIN_TIMEOUT_MS = 15 * 60 * 1000;
-const STATUS_ICON = '$(multi-account-logo)';
+const STATUS_ICON = '$(account-switcher-accounts)';
 
 // ---------- paths ----------
 
@@ -423,6 +423,17 @@ function usageOf(acc, info) {
   if (!cache || !cache.utilization) return undefined;
   if (info.accountUuid && cache.accountUuid && cache.accountUuid !== info.accountUuid) return undefined;
   const u = cache.utilization;
+  const LEGACY = { session: 'five_hour', weekly_all: 'seven_day', weekly_opus: 'seven_day_opus', weekly_sonnet: 'seven_day_sonnet' };
+  const num = (v) => (typeof v === 'number' && isFinite(v) ? v : null);
+  /** Some plans report the limit in dollars; personal and Team plans only give a percentage. */
+  const dollars = (key) => {
+    const o = u[LEGACY[key] || key];
+    if (!o || typeof o !== 'object') return null;
+    const limit = num(o.limit_dollars);
+    const used = num(o.used_dollars);
+    const remaining = num(o.remaining_dollars) ?? (limit !== null && used !== null ? limit - used : null);
+    return limit !== null || remaining !== null ? { limit, used, remaining } : null;
+  };
   let limits = [];
   if (Array.isArray(u.limits) && u.limits.length) {
     limits = u.limits
@@ -432,6 +443,7 @@ function usageOf(acc, info) {
         percent: Number(l.percent_precise ?? l.percent) || 0,
         resetsAt: typeof l.resets_at === 'string' ? l.resets_at : '',
         severity: typeof l.severity === 'string' ? l.severity : '',
+        dollars: dollars(l.kind),
       }));
   } else {
     for (const key of ['five_hour', 'seven_day', 'seven_day_opus', 'seven_day_sonnet']) {
@@ -440,6 +452,7 @@ function usageOf(acc, info) {
           label: limitLabel(key),
           percent: Number(u[key].utilization_precise ?? u[key].utilization) || 0,
           resetsAt: typeof u[key].resets_at === 'string' ? u[key].resets_at : '',
+          dollars: dollars(key),
         });
       }
     }
@@ -448,7 +461,16 @@ function usageOf(acc, info) {
   const s = u.spend;
   if (s && s.enabled && s.used) {
     const money = (m) => (m ? m.amount_minor / 10 ** (m.exponent || 0) : undefined);
-    spend = { used: money(s.used), limit: money(s.limit), currency: s.used.currency, percent: s.percent };
+    const used = money(s.used);
+    const limit = money(s.limit);
+    const balance = money(s.balance);
+    spend = {
+      used,
+      limit,
+      left: balance ?? (limit !== undefined && used !== undefined ? Math.max(0, limit - used) : undefined),
+      currency: typeof s.used.currency === 'string' ? s.used.currency : 'USD',
+      percent: s.percent,
+    };
   }
   return { fetchedAt: cache.fetchedAtMs, limits, spend };
 }
@@ -519,6 +541,8 @@ async function maybeReload(message) {
   if (mode !== 'ask' && mode !== 'never') {
     // Default: reloading is part of switching, so Claude Code starts again with the new account.
     vscode.window.setStatusBarMessage(`$(sync~spin) ${message} Reloading…`);
+    // A short pause lets the sidebar show "Switched" before the window reloads.
+    await new Promise((r) => setTimeout(r, 900));
     return vscode.commands.executeCommand('workbench.action.reloadWindow');
   }
   if (mode === 'never') return vscode.window.showInformationMessage(message);
@@ -543,7 +567,7 @@ async function useAccount(acc) {
   await maybeReload(
     info.signedIn
       ? `Claude switched to ${acc.label}${scope} (${info.email}).`
-      : `Claude switched to ${acc.label}${scope}. It is not signed in yet: sign in from the Claude Accounts sidebar.`
+      : `Claude switched to ${acc.label}${scope}. It is not signed in yet: sign in from the Account Switcher sidebar.`
   );
 }
 
@@ -622,7 +646,7 @@ function startLogin(acc, opts = {}) {
   }
   // Over Remote SSH, WSL or a container, the CLI cannot reach your browser, so VS Code opens the link.
   const openLocally = !!vscode.env.remoteName;
-  const p = { kind: 'login', child, output: '', url: '', codeSent: false, error: '', cancelled: false };
+  const p = { kind: 'login', child, output: '', url: '', codeSent: false, error: '', cancelled: false, startedAt: Date.now() };
   p.timer = setTimeout(() => {
     p.cancelled = true;
     stopPending(acc.id);
@@ -941,50 +965,25 @@ function renameAccount(acc, label) {
 }
 
 /**
- * Removes the account from the list and moves its folder to the Trash after signing it out
- * (which also deletes its saved login from the system keychain). The default ~/.claude folder,
- * and a folder another account still uses, are never deleted.
+ * Removes the account from the list. The sidebar asks first, inline. With `deleteFolder`, the account
+ * is signed out (which also deletes its saved login from the system keychain) and its folder moves to
+ * the Trash, but only when canDeleteFolder() allows it: ~/.claude and shared folders are always kept.
  */
-async function removeAccount(acc) {
+async function removeAccount(acc, deleteFolder) {
   const folder = folderOf(acc);
-  const deletable = canDeleteFolder(acc);
+  const remove = deleteFolder && canDeleteFolder(acc);
   const info = accountInfo(acc);
-  const DELETE = 'Remove and Delete Folder';
-  const KEEP = 'Remove, Keep Folder';
-
-  let choice;
-  if (deletable) {
-    choice = await vscode.window.showWarningMessage(
-      `Remove "${acc.label}" and delete its folder?`,
-      {
-        modal: true,
-        detail:
-          `${info.signedIn ? `${info.email} is signed out, and ` : ''}${contract(folder)} is moved to the Trash, with this account's settings, chat history and projects.\n\n` +
-          `Choose "${KEEP}" to only take it off the list.`,
-      },
-      DELETE,
-      KEEP
-    );
-  } else {
-    choice = await vscode.window.showWarningMessage(
-      `Remove "${acc.label}" from the list?`,
-      {
-        modal: true,
-        detail: acc.configDir
-          ? `Its folder (${contract(folder)}) is kept: it is shared with another account or a project, or does not look like a Claude folder.`
-          : `This is Claude Code's default folder (${contract(folder)}), so it is kept, together with its login.`,
-      },
-      'Remove'
-    );
-  }
-  if (!choice) return;
 
   stopPending(acc.id);
   setNotice(acc.id);
+  if (info.signedIn && !remove && acc.configDir) {
+    // Keeping the folder: still sign out, as the card promised, so no login is left behind unseen.
+    await runClaude(acc, ['auth', 'logout']);
+  }
   writeStore(getAccounts().filter((a) => a.id !== acc.id));
   refreshAll();
 
-  if (choice !== DELETE) {
+  if (!remove) {
     statusCache.delete(acc.id);
     return;
   }
@@ -992,7 +991,6 @@ async function removeAccount(acc) {
     if (info.signedIn) await runClaude(acc, ['auth', 'logout']);
     await vscode.workspace.fs.delete(vscode.Uri.file(folder), { recursive: true, useTrash: true });
     statusCache.delete(acc.id);
-    vscode.window.showInformationMessage(`Removed "${acc.label}" and moved ${contract(folder)} to the Trash.`);
   } catch (e) {
     vscode.window.showErrorMessage(
       `Removed "${acc.label}" from the list, but its folder ${contract(folder)} could not be deleted: ${e.message || e}`
@@ -1018,7 +1016,7 @@ async function unpinProject() {
 // ---------- sidebar (webview) ----------
 
 class AccountsViewProvider {
-  constructor(extensionUri, script = 'sidebar.js', title = 'Claude Accounts') {
+  constructor(extensionUri, script = 'sidebar.js', title = 'Account Switcher') {
     this.extensionUri = extensionUri;
     this.script = script;
     this.title = title;
@@ -1041,6 +1039,7 @@ class AccountsViewProvider {
       type: 'state',
       pinned: isPinned(),
       hasWorkspace: !!vscode.workspace.workspaceFolders,
+      reloadAfterSwitch: vscode.workspace.getConfiguration('claudeMultiAccount').get('reloadAfterSwitch'),
       deps: { ...deps, cli: !!deps.cli },
       accounts: accounts.map((a) => {
         const info = infos.get(a.id);
@@ -1062,6 +1061,9 @@ class AccountsViewProvider {
           loginUrl: p && p.url ? p.url : '',
           codeSent: !!(p && p.codeSent),
           loginError: (p && p.error) || '',
+          expiresAt: p && p.startedAt ? p.startedAt + LOGIN_TIMEOUT_MS : 0,
+          deletable: canDeleteFolder(a),
+          isDefault: !a.configDir,
           notice: notices.get(a.id) || null,
         };
       }),
@@ -1069,7 +1071,9 @@ class AccountsViewProvider {
   }
 
   post(message = this.state()) {
-    if (this.view) this.view.webview.postMessage(message);
+    if (!this.view) return;
+    if (message.type === 'state' && message.accounts) this.view.description = String(message.accounts.filter((a) => !(a.isNew && a.pending)).length);
+    this.view.webview.postMessage(message);
   }
 
   async onMessage(m) {
@@ -1080,6 +1084,12 @@ class AccountsViewProvider {
         return this.post();
       case 'use':
         return acc && useAccount(acc);
+      case 'setReload':
+        // The sidebar checkbox: checked reloads after every switch, unchecked offers a Reload button.
+        await vscode.workspace
+          .getConfiguration('claudeMultiAccount')
+          .update('reloadAfterSwitch', m.value ? 'always' : 'ask', vscode.ConfigurationTarget.Global);
+        return this.post();
       case 'rename': {
         if (!acc) return;
         const error = renameAccount(acc, m.label);
@@ -1087,7 +1097,7 @@ class AccountsViewProvider {
       }
       case 'remove':
         if (acc && (activeAccount() || {}).id === acc.id) return vscode.window.showWarningMessage('Switch to another account before removing the active one.');
-        return acc && removeAccount(acc);
+        return acc && removeAccount(acc, !!m.deleteFolder);
       case 'reveal':
         return acc && vscode.commands.executeCommand('revealFileInOS', vscode.Uri.file(folderOf(acc)));
       case 'signIn': {
@@ -1153,14 +1163,14 @@ class AccountsViewProvider {
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; font-src ${webview.cspSource}; style-src ${webview.cspSource}; script-src 'nonce-${nonce}';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource}; script-src 'nonce-${nonce}';">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<link rel="stylesheet" href="${uri('codicons', 'codicon.css')}">
 <link rel="stylesheet" href="${uri('sidebar.css')}">
 <title>${this.title}</title>
 </head>
 <body>
 <main id="app" aria-live="polite"></main>
+<script nonce="${nonce}" src="${uri('icons.js')}"></script>
 <script nonce="${nonce}" src="${uri(this.script)}"></script>
 </body>
 </html>`;
@@ -1208,41 +1218,113 @@ class UsageViewProvider extends AccountsViewProvider {
   }
 }
 
-// ---------- quick pick ----------
+// ---------- avatars, quick pick ----------
+
+/** Two letters: the first letters of the first two words, or the first two letters of a single word. */
+function initialsOf(label) {
+  const words = String(label).trim().split(/\s+/).map((w) => w.match(/[\p{L}\p{N}]/gu) || []).filter((w) => w.length);
+  if (!words.length) return '?';
+  return (words.length > 1 ? [words[0][0], words[1][0]] : words[0].slice(0, 2)).join('').toUpperCase();
+}
+const SVG_FONT = 'font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Ubuntu,sans-serif"';
+
+/** Monochrome avatars from the design: solid for the active account, outlined for the others. */
+const AVATAR_STYLES = {
+  dark: { solid: { bg: '#e6e3ec', line: '#e6e3ec', fg: '#1e1a28' }, alt: { bg: '#2e2c36', line: '#45424f', fg: '#e6e3ec' } },
+  light: { solid: { bg: '#2a2833', line: '#2a2833', fg: '#f7f3ee' }, alt: { bg: '#ece6f8', line: '#ddd6e6', fg: '#2a2833' } },
+};
+function avatarSvg(letters, style, size) {
+  const r = size / 2;
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">` +
+    `<circle cx="${r}" cy="${r}" r="${r - 0.5}" fill="${style.bg}" stroke="${style.line}"/>` +
+    `<text x="${r}" y="${r + 0.5}" text-anchor="middle" dominant-baseline="central" ${SVG_FONT} font-size="${(size * 0.42).toFixed(1)}" font-weight="600" fill="${style.fg}">${escHtml(letters)}</text></svg>`
+  );
+}
+
+let avatarDir = '';
+/** Quick pick items take an icon file, so each avatar is written once to the extension's storage, in a dark and a light version. */
+function avatarUri(acc, active) {
+  if (!avatarDir) return undefined;
+  const letters = initialsOf(acc.label);
+  const kind = active ? 'solid' : 'alt';
+  const out = {};
+  try {
+    for (const theme of ['dark', 'light']) {
+      const svg = avatarSvg(letters, AVATAR_STYLES[theme][kind], 16);
+      const file = path.join(avatarDir, `${crypto.createHash('sha1').update(svg).digest('hex').slice(0, 12)}.svg`);
+      if (!fs.existsSync(file)) {
+        fs.mkdirSync(avatarDir, { recursive: true });
+        fs.writeFileSync(file, svg);
+      }
+      out[theme] = vscode.Uri.file(file);
+    }
+    return out;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The highest current limit, which is what the status bar shows: "Personal · 30%". */
+function topLimit(usage) {
+  if (!usage || !usage.limits.length) return undefined;
+  const live = usage.limits.filter((l) => !l.resetsAt || Date.parse(l.resetsAt) > Date.now());
+  if (!live.length) return undefined;
+  return live.reduce((a, b) => (b.percent > a.percent ? b : a));
+}
+
+const sessionLimit = (usage) => usage && usage.limits.find((l) => /session/i.test(l.label));
 
 const pickAccount = async (placeHolder) => {
   const { accounts, active, infos, duplicateOf } = snapshot();
-  const pick = await vscode.window.showQuickPick(
-    accounts.map((a) => {
-      const info = infos.get(a.id);
-      const dup = duplicateOf.get(a.id);
-      return {
-        label: `${a === active ? '$(pass-filled)' : dup ? '$(error)' : '$(account)'} ${a.label}`,
-        description: [a === active ? 'active' : '', info.plan, dup ? `same email as ${dup.label}` : '']
-          .filter(Boolean)
-          .join(' · '),
-        detail: info.signedIn ? info.email : 'not signed in',
-        acc: a,
-      };
-    }),
-    { placeHolder }
+  const items = accounts.map((a) => {
+    const info = infos.get(a.id);
+    const dup = duplicateOf.get(a.id);
+    let right = '';
+    if (a === active) right = 'Active';
+    else if (dup) right = `Same email as ${dup.label}`;
+    else if (!info.signedIn) right = 'Not signed in';
+    else {
+      const s = sessionLimit(usageOf(a, info));
+      if (s) right = `Session ${Math.round(s.percent)}%`;
+    }
+    const org = info.org && !isPersonalOrg(info) ? info.org : '';
+    return {
+      label: a.label,
+      iconPath: avatarUri(a, a === active) || new vscode.ThemeIcon(a === active ? 'pass-filled' : 'account'),
+      description: [info.plan, info.signedIn ? [info.email, org].filter(Boolean).join(' · ') : '', right].filter(Boolean).join('  ·  '),
+      acc: a,
+    };
+  });
+  items.push(
+    { label: '', kind: vscode.QuickPickItemKind.Separator },
+    { label: 'Add account…', description: 'Opens your browser', iconPath: new vscode.ThemeIcon('add'), command: 'claudeMultiAccount.add' },
+    { label: 'Manage accounts…', description: 'Rename, sign out, remove', iconPath: new vscode.ThemeIcon('settings'), command: 'claudeMultiAccount.manage' }
   );
+  const pick = await vscode.window.showQuickPick(items, { placeHolder, matchOnDescription: true });
+  if (pick && pick.command) {
+    vscode.commands.executeCommand(pick.command);
+    return undefined;
+  }
   return pick && pick.acc;
 };
+
+// ---------- status bar hover ----------
 
 const escHtml = (v) =>
   String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-/** Short names under the donuts: "Session", "Week", "Week (Opus)". */
+/** Short names beside the rings: "Session", "Week", "Week (Opus)". */
 const shortLimit = (label) =>
   label.replace(/^Current session$/, 'Session').replace(/^Current week \(all models\)$/, 'Week').replace(/^Current week/, 'Week');
 
-function resetText(iso) {
+function resetText(iso, short) {
   const t = Date.parse(iso);
   if (!iso || isNaN(t)) return '';
   const d = t - Date.now();
   if (d <= 0) return 'Reset since saved';
   const time = new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  if (short) return time;
   if (d < 5 * 3600000) {
     const h = Math.floor(d / 3600000);
     const m = Math.max(1, Math.round((d % 3600000) / 60000));
@@ -1260,60 +1342,114 @@ function agoText(ms) {
   return `${Math.round(d / 86400000)} days ago`;
 }
 
-/**
- * A donut chart as an SVG data URI. Hovers cannot use theme colours inside images, so the
- * colours are VS Code's own blue, yellow and red, which read on light and dark themes alike.
- */
-function donut(percent, severity, stale) {
-  const pct = Math.max(0, Math.min(100, Math.round(Number(percent) || 0)));
-  const color = stale ? '#8b8b8b' : severity === 'critical' || pct >= 90 ? '#f14c4c' : severity === 'warning' || pct >= 75 ? '#cca700' : '#3794ff';
-  const r = 17;
-  const c = 2 * Math.PI * r;
-  const arc = pct > 0
-    ? `<circle cx="22" cy="22" r="${r}" fill="none" stroke="${color}" stroke-width="5" stroke-linecap="${pct < 3 ? 'butt' : 'round'}" stroke-dasharray="${((c * pct) / 100).toFixed(2)} ${c.toFixed(2)}" transform="rotate(-90 22 22)"/>`
-    : '';
-  const svg =
-    `<svg xmlns="http://www.w3.org/2000/svg" width="44" height="44" viewBox="0 0 44 44">` +
-    `<circle cx="22" cy="22" r="${r}" fill="none" stroke="#8b8b8b" stroke-opacity=".3" stroke-width="5"/>${arc}` +
-    `<text x="22" y="22" text-anchor="middle" dominant-baseline="central" font-family="-apple-system,Segoe UI,Ubuntu,sans-serif" font-size="11" font-weight="600" fill="${color}">${pct}%</text></svg>`;
-  return `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`;
+/** Colours for the hover image, which cannot use theme variables: picked from the theme kind. */
+function hoverInk() {
+  const kind = vscode.window.activeColorTheme ? vscode.window.activeColorTheme.kind : 2;
+  const light = kind === 1 || kind === 4; // Light, HighContrastLight
+  return light
+    ? {
+        theme: 'light', ink: '#2a2833', muted: '#6e6a78', card: '#ffffff', line: '#e7e1da', track: '#e9e3f5', ring: '#9c88c4', warn: '#5e4f80',
+        badge: { fill: '#ffffff', line: '#4a4656', fg: '#2a2833' },
+      }
+    : {
+        theme: 'dark', ink: '#e6e3ec', muted: '#9a97a3', card: '#1f1f23', line: '#2c2b31', track: '#2c2b31', ring: '#b9a7d9', warn: '#d6cceb',
+        badge: { fill: 'none', line: '#cfcad9', fg: '#eceaf1' },
+      };
 }
 
-/** Names, emails and organizations come from files, so they are added as plain text, never as markdown. */
-function tooltipFor(acc, info, usage) {
+/** Rough text width for laying out the plan badge after the name. */
+const textWidth = (text, size, bold) => [...String(text)].length * size * (bold ? 0.54 : 0.52);
+const clip = (text, max) => {
+  const t = String(text);
+  return [...t].length > max ? `${[...t].slice(0, max - 1).join('')}…` : t;
+};
+
+/**
+ * The hover card from the design, drawn as one SVG: avatar, name with an outlined plan badge, email,
+ * then one panel per limit (two per row), each stacked and centred: ring, name, reset time.
+ */
+function hoverCard(acc, info, limits, footer) {
+  const t = hoverInk();
+  const W = 346;
+  // VS Code's hover box adds about 4 px above and 8 px at the sides; this tops it up to an even 12 px.
+  const PAD = { top: 8, side: 4, bottom: 4 };
+  const GAP = 10;
+  const CW = (W - GAP) / 2;
+  const CH = 132;
+  const head = 36;
+  const rows = Math.ceil(limits.length / 2);
+  const body = limits.length ? head + 12 + rows * CH + (rows - 1) * GAP : head - 4;
+  const height = body + (footer ? 26 : 0);
+  const name = clip(acc.label, 30);
+  const nameW = Math.min(textWidth(name, 14, true), 220);
+  const parts = [];
+
+  const av = avatarSvg(initialsOf(acc.label), AVATAR_STYLES[t.theme].solid, 32);
+  parts.push(
+    av.replace('<svg ', '<svg x="0" y="0" '),
+    `<text x="42" y="14" ${SVG_FONT} font-size="14" font-weight="600" fill="${t.ink}">${escHtml(name)}</text>`
+  );
+  if (info.plan) {
+    const bw = textWidth(info.plan, 11, false) + 14;
+    const bx = 42 + nameW + 8;
+    parts.push(
+      `<rect x="${bx + 0.5}" y="0.5" width="${bw - 1}" height="18" rx="9" fill="${t.badge.fill}" stroke="${t.badge.line}"/>`,
+      `<text x="${bx + bw / 2}" y="10" text-anchor="middle" dominant-baseline="central" ${SVG_FONT} font-size="11" font-weight="500" fill="${t.badge.fg}">${escHtml(info.plan)}</text>`
+    );
+  }
+  const sub = info.signedIn ? [info.email, info.org && !isPersonalOrg(info) ? info.org : ''].filter(Boolean).join(' · ') : 'Not signed in';
+  parts.push(`<text x="42" y="31" ${SVG_FONT} font-size="12" fill="${t.muted}">${escHtml(clip(sub, 48))}</text>`);
+
+  limits.forEach((l, i) => {
+    const x = (i % 2) * (CW + GAP);
+    const y = head + 12 + Math.floor(i / 2) * (CH + GAP);
+    const pct = Math.max(0, Math.min(100, Math.round(Number(l.percent) || 0)));
+    const stale = !!l.resetsAt && Date.parse(l.resetsAt) <= Date.now();
+    const color = stale ? t.muted : pct >= 80 || l.severity === 'critical' || l.severity === 'warning' ? t.warn : t.ring;
+    const r = 27;
+    const c = 2 * Math.PI * r;
+    const cx = x + CW / 2;
+    const cy = y + 16 + 30;
+    const arc = pct > 0
+      ? `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${color}" stroke-width="5" stroke-linecap="${pct < 3 ? 'butt' : 'round'}" stroke-dasharray="${((c * pct) / 100).toFixed(2)} ${c.toFixed(2)}" transform="rotate(-90 ${cx} ${cy})"/>`
+      : '';
+    parts.push(
+      `<rect x="${x + 0.5}" y="${y + 0.5}" width="${CW - 1}" height="${CH - 1}" rx="10" fill="${t.card}" stroke="${t.line}"/>`,
+      `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${t.track}" stroke-width="5"/>${arc}`,
+      `<text x="${cx}" y="${cy + 0.5}" text-anchor="middle" dominant-baseline="central" ${SVG_FONT} font-size="14" font-weight="600" fill="${t.ink}">${pct}%</text>`,
+      `<text x="${cx}" y="${y + 96}" text-anchor="middle" ${SVG_FONT} font-size="13" font-weight="600" fill="${t.ink}">${escHtml(shortLimit(l.label))}</text>`,
+      `<text x="${cx}" y="${y + 114}" text-anchor="middle" ${SVG_FONT} font-size="11" fill="${t.muted}">${escHtml(clip(resetText(l.resetsAt) || `${100 - pct}% left`, 26))}</text>`
+    );
+  });
+  if (footer) parts.push(`<text x="0" y="${body + 20}" ${SVG_FONT} font-size="11" fill="${t.muted}">${escHtml(clip(footer, 60))}</text>`);
+  const w = W + PAD.side * 2;
+  const h = height + PAD.top + PAD.bottom;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><g transform="translate(${PAD.side} ${PAD.top})">${parts.join('')}</g></svg>`;
+  return { uri: `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`, width: w, height: h };
+}
+
+const HOVER_COMMANDS = ['claudeMultiAccount.switch', 'claudeMultiAccount.refresh', 'claudeMultiAccount.settings', 'claudeMultiAccount.manage'];
+
+/** Everything from files is drawn into the image as escaped text, or added with appendText. */
+function tooltipFor(acc, info, usage, pinned) {
   const md = new vscode.MarkdownString(undefined, true);
   md.supportHtml = true;
-  const line = (icon, text) => {
-    md.appendMarkdown(`$(${icon}) `);
-    md.appendText(String(text));
-    md.appendMarkdown('\n\n');
-  };
-  md.appendMarkdown('**');
-  md.appendText(acc.label);
-  md.appendMarkdown('**');
-  if (info.plan) md.appendMarkdown(` &nbsp;\`${info.plan.replace(/[`\\]/g, '')}\``);
-  md.appendMarkdown('\n\n');
-  if (info.signedIn) {
-    line('mail', info.email);
-    if (info.org && !isPersonalOrg(info)) line('organization', info.org);
-  } else md.appendMarkdown('$(warning) Not signed in\n\n');
-
-  if (usage && usage.limits.length) {
-    const cells = usage.limits.slice(0, 4).map((l) => {
-      const stale = l.resetsAt && Date.parse(l.resetsAt) <= Date.now();
-      return {
-        img: `<img src="${donut(l.percent, l.severity, stale)}" width="44" height="44" alt="${escHtml(`${Math.round(l.percent)}%`)}">`,
-        name: `<strong>${escHtml(shortLimit(l.label))}</strong>`,
-        reset: escHtml(resetText(l.resetsAt)),
-      };
-    });
-    const row = (key) => `<tr>${cells.map((c) => `<td align="center">${c[key]}</td>`).join('')}</tr>`;
-    md.appendMarkdown('---\n\n');
-    md.appendMarkdown(`<table>${row('img')}${row('name')}${row('reset')}</table>\n\n`);
-    md.appendMarkdown('$(history) ');
-    md.appendText(`Updated ${agoText(usage.fetchedAt)}`);
-    md.appendMarkdown('\n\n');
-  }
+  md.isTrusted = { enabledCommands: HOVER_COMMANDS };
+  const limits = usage ? usage.limits.slice(0, 4) : [];
+  const footer = usage && limits.length ? `Updated ${agoText(usage.fetchedAt)}${pinned ? ' · pinned to this project' : ''}` : pinned ? 'Pinned to this project' : '';
+  const card = hoverCard(acc, info, limits, footer);
+  const alt = [
+    `${acc.label}${info.plan ? ` (${info.plan})` : ''}`,
+    info.signedIn ? info.email : 'not signed in',
+    ...limits.map((l) => `${shortLimit(l.label)} ${Math.round(l.percent)}% used`),
+  ].join(', ');
+  md.appendMarkdown(`<img src="${card.uri}" width="${card.width}" height="${card.height}" alt="${escHtml(alt)}">\n\n`);
+  md.appendMarkdown('---\n\n');
+  md.appendMarkdown(
+    info.signedIn
+      ? '[$(arrow-swap) Switch account](command:claudeMultiAccount.switch) &nbsp;&nbsp; [$(refresh) Refresh](command:claudeMultiAccount.refresh) &nbsp;&nbsp; [$(settings) Settings](command:claudeMultiAccount.settings)'
+      : '[$(account) Sign in](command:claudeMultiAccount.manage) &nbsp;&nbsp; [$(arrow-swap) Switch account](command:claudeMultiAccount.switch) &nbsp;&nbsp; [$(settings) Settings](command:claudeMultiAccount.settings)'
+  );
   return md;
 }
 
@@ -1325,7 +1461,8 @@ function activate(context) {
   const provider = new AccountsViewProvider(context.extensionUri);
   const usageProvider = new UsageViewProvider(context.extensionUri);
   const bar = vscode.window.createStatusBarItem('claudeMultiAccount.status', vscode.StatusBarAlignment.Left, 100);
-  bar.name = 'Claude Account';
+  bar.name = 'Account Switcher for Claude';
+  avatarDir = path.join(context.globalStorageUri.fsPath, 'avatars');
   bar.command = 'claudeMultiAccount.switch';
   const terminalEnv = context.environmentVariableCollection;
 
@@ -1333,13 +1470,34 @@ function activate(context) {
     const { active: acc, duplicateOf } = snapshot();
     const pinned = isPinned();
     const info = acc ? accountInfo(acc) : { signedIn: false };
-    const flags = `${pinned ? ' $(pin)' : ''}${acc && !info.signedIn ? ' $(warning)' : ''}${acc && duplicateOf.has(acc.id) ? ' $(error)' : ''}`;
-    bar.text = `${STATUS_ICON} ${acc ? acc.label : 'Unknown account'}${flags}`;
+    const flags = `${pinned ? ' $(pin)' : ''}${acc && duplicateOf.has(acc.id) ? ' $(error)' : ''}`;
     const usage = acc && info.signedIn ? usageOf(acc, info) : undefined;
-    bar.tooltip = acc
-      ? tooltipFor(acc, info, usage)
-      : `CLAUDE_CONFIG_DIR is set to ${activeDir()}, which is not one of your accounts. Terminals keep Claude's default folder.`;
-    if (acc) bar.tooltip.appendMarkdown(`---\n\nClick to switch account${pinned ? ' (pinned to this project)' : ''}`);
+    const top = topLimit(usage);
+    const pct = top ? Math.round(top.percent) : undefined;
+    bar.color = undefined;
+    bar.backgroundColor = undefined;
+    if (!acc) {
+      bar.text = `${STATUS_ICON} Unknown account`;
+      bar.command = 'claudeMultiAccount.switch';
+      bar.tooltip = `CLAUDE_CONFIG_DIR is set to ${activeDir()}, which is not one of your accounts. Terminals keep Claude's default folder. Click to pick an account.`;
+    } else if (!info.signedIn) {
+      // Signed out: say what to do, and take people to the sidebar to sign in.
+      bar.text = `$(account) Sign in to Claude${flags}`;
+      bar.command = 'claudeMultiAccount.manage';
+      bar.tooltip = tooltipFor(acc, info, usage, pinned);
+    } else {
+      bar.command = 'claudeMultiAccount.switch';
+      if (pct !== undefined && pct >= 100) {
+        // Limit reached: peach fill and the time it resets.
+        bar.text = `${STATUS_ICON} ${acc.label} · resets ${resetText(top.resetsAt, true)}${flags}`;
+        bar.backgroundColor = new vscode.ThemeColor('statusBarItem.warningBackground');
+      } else {
+        bar.text = `${STATUS_ICON} ${acc.label}${pct !== undefined ? ` · ${pct}%` : ''}${flags}`;
+        // 80% or more: peach text, so you notice before you hit the limit.
+        if (pct !== undefined && pct >= 80) bar.color = new vscode.ThemeColor('accountSwitcher.statusWarning');
+      }
+      bar.tooltip = tooltipFor(acc, info, usage, pinned);
+    }
     bar.show();
 
     const followTerminal = vscode.workspace.getConfiguration('claudeMultiAccount').get('terminalFollowsAccount');
@@ -1381,6 +1539,10 @@ function activate(context) {
       await vscode.commands.executeCommand('claudeMultiAccount.accounts.focus');
       quickAdd();
     }),
+    vscode.commands.registerCommand('claudeMultiAccount.manage', () => vscode.commands.executeCommand('claudeMultiAccount.accounts.focus')),
+    vscode.commands.registerCommand('claudeMultiAccount.settings', () =>
+      vscode.commands.executeCommand('workbench.action.openSettings', 'claudeMultiAccount')
+    ),
     vscode.commands.registerCommand('claudeMultiAccount.pin', pinProject),
     vscode.commands.registerCommand('claudeMultiAccount.unpin', unpinProject),
     vscode.commands.registerCommand('claudeMultiAccount.refresh', () => refreshAll()),
@@ -1389,6 +1551,7 @@ function activate(context) {
       vscode.window.showTextDocument(vscode.Uri.file(STORE_FILE));
     }),
     vscode.workspace.onDidGrantWorkspaceTrust(() => refreshAll()),
+    vscode.window.onDidChangeActiveColorTheme(() => refreshAll()),
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (e.affectsConfiguration('claudeCode.environmentVariables') || e.affectsConfiguration('claudeMultiAccount')) refreshAll();
     }),
