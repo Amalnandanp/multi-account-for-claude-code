@@ -1,0 +1,181 @@
+{
+  "name": "multi-account-for-claude-code",
+  "displayName": "Multi-Account for Claude Code",
+  "description": "Switch the Claude Code extension and terminal between multiple Claude accounts (work, personal, ...) in one click.",
+  "version": "1.6.0",
+  "publisher": "your-publisher-id",
+  "license": "MIT",
+  "icon": "images/icon.png",
+  "galleryBanner": {
+    "color": "#2B2A27",
+    "theme": "dark"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/your-github-user/multi-account-for-claude-code"
+  },
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "keywords": [
+    "claude",
+    "claude code",
+    "account",
+    "switcher",
+    "multi-account",
+    "profile",
+    "anthropic"
+  ],
+  "main": "./src/extension.js",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "claudeMultiAccount.switch",
+        "title": "Switch Account",
+        "category": "Claude Multi-Account",
+        "icon": "$(arrow-swap)"
+      },
+      {
+        "command": "claudeMultiAccount.add",
+        "title": "Add Account",
+        "category": "Claude Multi-Account",
+        "icon": "$(add)"
+      },
+      {
+        "command": "claudeMultiAccount.refresh",
+        "title": "Refresh",
+        "category": "Claude Multi-Account",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "claudeMultiAccount.pin",
+        "title": "Pin Current Account to This Project",
+        "category": "Claude Multi-Account",
+        "icon": "$(pin)"
+      },
+      {
+        "command": "claudeMultiAccount.unpin",
+        "title": "Unpin This Project",
+        "category": "Claude Multi-Account",
+        "icon": "$(pinned)"
+      },
+      {
+        "command": "claudeMultiAccount.openConfig",
+        "title": "Open Accounts File",
+        "category": "Claude Multi-Account"
+      }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "claudeMultiAccount",
+          "title": "Claude Accounts",
+          "icon": "images/activitybar.svg"
+        }
+      ]
+    },
+    "views": {
+      "claudeMultiAccount": [
+        {
+          "type": "webview",
+          "id": "claudeMultiAccount.accounts",
+          "name": "Accounts"
+        },
+        {
+          "type": "webview",
+          "id": "claudeMultiAccount.usage",
+          "name": "Usage"
+        }
+      ]
+    },
+    "menus": {
+      "view/title": [
+        {
+          "command": "claudeMultiAccount.add",
+          "when": "view == claudeMultiAccount.accounts",
+          "group": "navigation@1"
+        },
+        {
+          "command": "claudeMultiAccount.pin",
+          "when": "view == claudeMultiAccount.accounts && workspaceFolderCount > 0 && !claudeMultiAccount.pinned",
+          "group": "navigation@2"
+        },
+        {
+          "command": "claudeMultiAccount.unpin",
+          "when": "view == claudeMultiAccount.accounts && claudeMultiAccount.pinned",
+          "group": "navigation@2"
+        },
+        {
+          "command": "claudeMultiAccount.refresh",
+          "when": "view == claudeMultiAccount.accounts",
+          "group": "navigation@3"
+        },
+        {
+          "command": "claudeMultiAccount.openConfig",
+          "when": "view == claudeMultiAccount.accounts",
+          "group": "more"
+        },
+        {
+          "command": "claudeMultiAccount.refresh",
+          "when": "view == claudeMultiAccount.usage",
+          "group": "navigation@1"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "claudeMultiAccount.pin",
+          "when": "workspaceFolderCount > 0"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Multi-Account for Claude Code",
+      "properties": {
+        "claudeMultiAccount.reloadAfterSwitch": {
+          "type": "string",
+          "enum": [
+            "ask",
+            "always",
+            "never"
+          ],
+          "default": "always",
+          "description": "Reload the window after switching so the Claude Code extension starts with the new account. Running Claude sessions are restarted.",
+          "enumDescriptions": [
+            "Ask before reloading",
+            "Reload right away as part of switching",
+            "Never reload; apply it yourself later"
+          ]
+        },
+        "claudeMultiAccount.terminalFollowsAccount": {
+          "type": "boolean",
+          "default": true,
+          "description": "Make the `claude` command in new integrated terminals use the selected account."
+        },
+        "claudeMultiAccount.claudePath": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Path to the `claude` program used for signing in and out. Leave empty to find it automatically (PATH, the usual install folders, or the copy inside the Claude Code extension)."
+        }
+      }
+    },
+    "icons": {
+      "multi-account-logo": {
+        "description": "Multi-Account for Claude Code logo",
+        "default": {
+          "fontPath": "images/glyphs.woff",
+          "fontCharacter": "\\E000"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "package": "vsce package",
+    "publish": "vsce publish"
+  }
+}

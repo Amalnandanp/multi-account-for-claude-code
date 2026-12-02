@@ -1,0 +1,6 @@
+.git/**
+.gitignore
+images/icon.svg
+*.vsix
+node_modules/**
+CLAUDE.md
