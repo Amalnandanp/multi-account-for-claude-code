@@ -53,7 +53,23 @@ Claude Code keeps its login, settings and history in a config folder. By default
 | --- | --- | --- |
 | `claudeMultiAccount.reloadAfterSwitch` | `always` | `always` reloads the window as part of switching, `ask` asks first, `never` leaves it to you |
 | `claudeMultiAccount.terminalFollowsAccount` | `true` | Set `CLAUDE_CONFIG_DIR` in new integrated terminals |
-| `claudeMultiAccount.claudePath` | empty | Path to the `claude` program. Empty means find it automatically, including the copy inside the Claude Code extension |
+| `claudeMultiAccount.claudePath` | empty | Full path to the `claude` program. Empty means find it automatically, including the copy inside the Claude Code extension. User setting only: projects cannot set it |
+
+## Security and privacy
+
+- **No credentials pass through this extension.** Signing in and out is done by Claude Code's own `claude auth` command. Logins stay where Claude Code keeps them (the system keychain or the account folder).
+- **No network calls.** Usage numbers are read from the copy Claude Code saves in each account folder. Only Anthropic sign-in links (`claude.ai`, `claude.com`, `anthropic.com`) are shown or opened.
+- **Projects can't take control.** A project's settings cannot choose which `claude` program runs. In Restricted Mode, a project's pinned account is not passed to terminals, and terminals only ever get a folder that belongs to one of your accounts.
+- **Careful with deleting.** Only a Claude folder used by that account alone can be moved to the Trash. Your home folder, `~/.claude`, open projects and folders that hold other accounts are always kept.
+- **Your account list is protected.** The list is written atomically, and if it ever can't be read, it is saved aside before being rebuilt.
+
+To report a security problem, see [SECURITY.md](SECURITY.md).
+
+## Requirements
+
+- VS Code 1.94 or later (the same as the Claude Code extension).
+- The [Claude Code](https://marketplace.visualstudio.com/items?itemName=anthropic.claude-code) extension, or the Claude Code CLI. The sidebar tells you if either is missing or too old.
+- Works on macOS, Windows and Linux, and over Remote SSH, WSL and containers. In those setups the sign-in page opens in your local browser.
 
 ## Notes
 

@@ -42,11 +42,16 @@ button, input, select { font: inherit; color: inherit; }
 }
 .pin { flex: none; font-size: 12px !important; color: var(--vscode-descriptionForeground); }
 .sub {
+  display: flex;
+  align-items: center;
+  gap: 5px;
   color: var(--vscode-descriptionForeground);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.sub > .codicon { flex: none; font-size: 13px; opacity: .85; }
+.sub-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sub.warn { color: var(--vscode-editorWarning-foreground); }
 
 /* Row actions: shown on hover or keyboard focus, like the built-in tree views. They float over

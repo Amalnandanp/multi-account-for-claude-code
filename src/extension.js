@@ -18,10 +18,24 @@ const STATUS_ICON = '$(multi-account-logo)';
 
 // ---------- paths ----------
 
-const expand = (p) => (p && p.startsWith('~') ? path.join(HOME, p.slice(1)) : p || '');
-const contract = (p) => (p && p.startsWith(HOME) ? '~' + p.slice(HOME.length) : p || '');
-const norm = (p) => (p ? path.resolve(expand(p)).replace(/[\\/]+$/, '') : '');
-const sameDir = (a, b) => norm(a) === norm(b);
+const expand = (p) => {
+  if (!p) return '';
+  if (p === '~') return HOME;
+  if (p.startsWith('~/') || p.startsWith('~\\')) return path.join(HOME, p.slice(2));
+  return p;
+};
+const contract = (p) => {
+  if (!p) return '';
+  if (p === HOME) return '~';
+  return p.startsWith(HOME + path.sep) ? '~' + p.slice(HOME.length) : p;
+};
+const norm = (p) => (p ? path.resolve(expand(p)).replace(/[\\/]+$/, '') || path.sep : '');
+// macOS and Windows file systems ignore case by default, so folders are compared that way there.
+const CASE_INSENSITIVE = process.platform === 'win32' || process.platform === 'darwin';
+const dirKey = (p) => (CASE_INSENSITIVE ? norm(p).toLowerCase() : norm(p));
+const sameDir = (a, b) => dirKey(a) === dirKey(b);
+/** True when `child` is strictly inside `parent`. */
+const isInside = (child, parent) => dirKey(child).startsWith(dirKey(parent) + path.sep);
 const configFileOf = (acc) =>
   acc.configDir ? path.join(expand(acc.configDir), '.claude.json') : path.join(HOME, '.claude.json');
 const folderOf = (acc) => (acc.configDir ? expand(acc.configDir) : path.join(HOME, '.claude'));
@@ -33,22 +47,67 @@ const EMAIL_RE = /^[A-Za-z0-9._+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/;
 
 // ---------- account store (shared by all VS Code profiles) ----------
 
-function readStore() {
-  try {
-    const data = JSON.parse(fs.readFileSync(STORE_FILE, 'utf8'));
-    if (Array.isArray(data.accounts)) return data;
-  } catch {
-    /* missing or invalid: fall through */
+/** Keeps only well-formed entries, so a hand-edited file cannot break the extension. */
+function sanitizeAccounts(list) {
+  const seen = new Set();
+  const out = [];
+  for (const a of Array.isArray(list) ? list : []) {
+    if (!a || typeof a !== 'object' || typeof a.id !== 'string' || !a.id || seen.has(a.id)) continue;
+    seen.add(a.id);
+    const acc = {
+      id: a.id.slice(0, 64),
+      label: (typeof a.label === 'string' && a.label.trim() ? a.label : 'Account').slice(0, 80),
+      configDir: typeof a.configDir === 'string' ? a.configDir : '',
+    };
+    if (a.auto === true) acc.auto = true;
+    if (a.createdFolder === true) acc.createdFolder = true;
+    out.push(acc);
   }
-  return undefined;
+  return out;
 }
 
+let storeCache; // { key, accounts }: re-read only when the file changes
+
+/** { state: 'ok', accounts } | { state: 'missing' } | { state: 'invalid', error } */
+function readStore() {
+  let stat;
+  try {
+    stat = fs.statSync(STORE_FILE);
+  } catch {
+    return { state: 'missing' };
+  }
+  const key = `${stat.mtimeMs}:${stat.size}`;
+  if (storeCache && storeCache.key === key) return { state: 'ok', accounts: storeCache.accounts };
+  try {
+    const data = JSON.parse(fs.readFileSync(STORE_FILE, 'utf8'));
+    if (!data || !Array.isArray(data.accounts)) throw new Error('no "accounts" list');
+    storeCache = { key, accounts: sanitizeAccounts(data.accounts) };
+    return { state: 'ok', accounts: storeCache.accounts };
+  } catch (error) {
+    return { state: 'invalid', error };
+  }
+}
+
+/** Writes through a temporary file and a rename, so other windows never read half a file. */
 function writeStore(accounts) {
-  fs.writeFileSync(STORE_FILE, JSON.stringify({ version: 1, accounts }, null, 2) + '\n');
+  const data = JSON.stringify({ version: 1, accounts }, null, 2) + '\n';
+  const tmp = `${STORE_FILE}.${process.pid}.${Date.now()}.tmp`;
+  try {
+    fs.writeFileSync(tmp, data, { mode: 0o600 });
+    fs.renameSync(tmp, STORE_FILE);
+  } catch {
+    try {
+      fs.unlinkSync(tmp);
+    } catch {
+      /* nothing to clean up */
+    }
+    fs.writeFileSync(STORE_FILE, data, { mode: 0o600 });
+  }
+  storeCache = undefined;
 }
 
 function newId() {
-  return Math.random().toString(36).slice(2, 10);
+  return crypto.randomBytes(6).toString('hex');
 }
 
 /** First run: create the store from the default account and any ~/.claude-* folders. */
@@ -82,14 +141,33 @@ function detectAccounts() {
   return accounts;
 }
 
+let storeErrorShown = false;
+
 function getAccounts() {
   let store = readStore();
-  if (!store) {
-    const accounts = detectAccounts();
-    writeStore(accounts);
-    store = { accounts };
+  if (store.state === 'invalid') store = readStore(); // one retry, in case another program was mid-write
+  if (store.state === 'ok') return store.accounts;
+  if (store.state === 'invalid') {
+    // Never overwrite a list the user may have edited by hand: keep a copy and tell them.
+    const backup = `${STORE_FILE}.broken-${Date.now()}`;
+    try {
+      fs.copyFileSync(STORE_FILE, backup);
+    } catch {
+      /* best effort */
+    }
+    if (!storeErrorShown) {
+      storeErrorShown = true;
+      vscode.window
+        .showErrorMessage(
+          `The account list (${contract(STORE_FILE)}) could not be read, so it was rebuilt from your Claude folders. The old file was saved as ${contract(backup)}.`,
+          'Open Old File'
+        )
+        .then((pick) => pick && vscode.window.showTextDocument(vscode.Uri.file(backup)));
+    }
   }
-  return store.accounts;
+  const accounts = detectAccounts();
+  writeStore(accounts);
+  return accounts;
 }
 
 const findAccount = (id) => getAccounts().find((a) => a.id === id);
@@ -106,10 +184,21 @@ const PLAN_NAMES = {
 const planName = (t) =>
   PLAN_NAMES[t] || PLAN_NAMES[`claude_${t}`] || (t ? t.replace(/^claude_/, '').replace(/^\w/, (c) => c.toUpperCase()) : undefined);
 
+/** .claude.json can be large, and refreshes read it often: parse it again only when it changes. */
+const configCache = new Map(); // file -> { key, data }
+
 function readConfig(acc) {
+  const file = configFileOf(acc);
   try {
-    return JSON.parse(fs.readFileSync(configFileOf(acc), 'utf8'));
+    const stat = fs.statSync(file);
+    const key = `${stat.mtimeMs}:${stat.size}`;
+    const hit = configCache.get(file);
+    if (hit && hit.key === key) return hit.data;
+    const data = JSON.parse(fs.readFileSync(file, 'utf8'));
+    configCache.set(file, { key, data: data && typeof data === 'object' ? data : {} });
+    return configCache.get(file).data;
   } catch {
+    // Missing, or caught mid-write by Claude Code: the next refresh reads it again.
     return {};
   }
 }
@@ -160,9 +249,12 @@ const isFile = (p) => {
  * folders, then the copy bundled inside the Claude Code VS Code extension.
  */
 function findClaude() {
-  const custom = (vscode.workspace.getConfiguration('claudeMultiAccount').get('claudePath') || '').trim();
-  if (custom && isFile(expand(custom))) return { path: expand(custom), source: 'setting' };
-  const dirs = (process.env.PATH || '').split(path.delimiter).filter(Boolean);
+  // Only the user's own setting counts: a project's .vscode/settings.json must never choose a program to run.
+  const inspected = vscode.workspace.getConfiguration('claudeMultiAccount').inspect('claudePath') || {};
+  const custom = typeof inspected.globalValue === 'string' ? inspected.globalValue.trim() : '';
+  if (custom && path.isAbsolute(expand(custom)) && isFile(expand(custom))) return { path: expand(custom), source: 'setting' };
+  // Relative PATH entries (such as ".") would run a claude from whatever folder is current.
+  const dirs = (process.env.PATH || '').split(path.delimiter).filter((d) => d && path.isAbsolute(d));
   const extra = IS_WIN
     ? [path.join(HOME, '.local', 'bin'), path.join(process.env.APPDATA || '', 'npm')]
     : [path.join(HOME, '.local', 'bin'), path.join(HOME, '.claude', 'local'), '/opt/homebrew/bin', '/usr/local/bin', path.join(HOME, '.npm-global', 'bin')];
@@ -187,14 +279,24 @@ function claudeEnv(acc) {
   return env;
 }
 
+/**
+ * Windows .cmd shims can only start through a shell (Node refuses otherwise), so the path is
+ * quoted for cmd.exe. Arguments are fixed words or values already checked against strict patterns.
+ */
+function launchSpec(bin) {
+  const viaShell = /\.(cmd|bat)$/i.test(bin.path);
+  return { file: viaShell ? `"${bin.path}"` : bin.path, shell: viaShell };
+}
+
 /** Runs `claude <args>` for one account. Resolves { code, stdout, stderr }, or undefined without a CLI. */
 function runClaude(acc, args, bin = findClaude()) {
   if (!bin) return Promise.resolve(undefined);
+  const { file, shell } = launchSpec(bin);
   return new Promise((resolve) => {
     execFile(
-      bin.path,
+      file,
       args,
-      { env: claudeEnv(acc), timeout: 20000, shell: bin.path.endsWith('.cmd'), windowsHide: true },
+      { env: claudeEnv(acc), timeout: 20000, shell, windowsHide: true, maxBuffer: 4 * 1024 * 1024 },
       (error, stdout, stderr) => {
         if (error && error.code === 'ENOENT') return resolve(undefined);
         resolve({ code: error ? (typeof error.code === 'number' ? error.code : 1) : 0, stdout: String(stdout), stderr: String(stderr) });
@@ -204,28 +306,42 @@ function runClaude(acc, args, bin = findClaude()) {
 }
 
 /** What the sidebar warns about. Checked at start-up, on focus and when extensions change. */
-const deps = { checked: false, cli: '', cliSource: '', version: '', authOk: true, extension: true };
+const deps = { checked: false, cli: '', cliSource: '', version: '', authOk: true, loginHelp: '', extension: true };
 let depsCheckedAt = 0;
+let depsKey = '';
 
+/** Re-runs `claude --version` only when the program changed, or every 5 minutes at most. */
 async function checkDeps(force) {
-  if (!force && Date.now() - depsCheckedAt < 30000) return;
-  depsCheckedAt = Date.now();
   const bin = findClaude();
+  let stamp = '';
+  try {
+    stamp = bin ? `${bin.path}:${fs.statSync(bin.path).mtimeMs}` : 'none';
+  } catch {
+    stamp = 'none';
+  }
   deps.extension = !!vscode.extensions.getExtension(CLAUDE_EXT_ID);
+  if (!force && stamp === depsKey && Date.now() - depsCheckedAt < 5 * 60000) return refreshAll();
+  depsCheckedAt = Date.now();
+  depsKey = stamp;
   deps.cli = bin ? bin.path : '';
   deps.cliSource = bin ? bin.source : '';
   deps.version = '';
   deps.authOk = true;
+  deps.loginHelp = '';
   if (bin) {
     const v = await runClaude(undefined, ['--version'], bin);
     deps.version = v && v.code === 0 ? v.stdout.trim().split(/\s+/)[0] : '';
     // `claude auth` arrived in newer releases; older ones can only sign in from their own prompt.
-    const h = await runClaude(undefined, ['auth', '--help'], bin);
-    deps.authOk = !!h && h.code === 0 && /login/.test(h.stdout + h.stderr);
+    const h = await runClaude(undefined, ['auth', 'login', '--help'], bin);
+    deps.authOk = !!h && h.code === 0 && /login/i.test(h.stdout + h.stderr);
+    deps.loginHelp = h ? h.stdout + h.stderr : '';
   }
   deps.checked = true;
   refreshAll();
 }
+
+/** Leaves out login options this version of Claude Code does not know, instead of failing. */
+const loginSupports = (flag) => !deps.loginHelp || deps.loginHelp.includes(flag);
 
 /** Stops an action that needs the CLI, with a message that says what to install. Returns true if missing. */
 function cliMissing() {
@@ -260,8 +376,9 @@ async function probeStatus(acc) {
   } catch {
     return undefined; // CLI missing or unexpected output: keep what we know
   }
-  const info = s.loggedIn && s.email
-    ? { signedIn: true, email: s.email, org: s.orgName, plan: planName(s.subscriptionType || s.planTier || ''), checkedAt: Date.now() }
+  const str = (v) => (typeof v === 'string' ? v : '');
+  const info = s && s.loggedIn && str(s.email)
+    ? { signedIn: true, email: s.email, org: str(s.orgName), plan: planName(str(s.subscriptionType) || str(s.planTier)), checkedAt: Date.now() }
     : { signedIn: false, checkedAt: Date.now() };
   statusCache.set(acc.id, info);
   return info;
@@ -308,16 +425,22 @@ function usageOf(acc, info) {
   const u = cache.utilization;
   let limits = [];
   if (Array.isArray(u.limits) && u.limits.length) {
-    limits = u.limits.map((l) => ({
-      label: limitLabel(l.kind, l.scope),
-      percent: l.percent_precise ?? l.percent,
-      resetsAt: l.resets_at,
-      severity: l.severity,
-    }));
+    limits = u.limits
+      .filter((l) => l && typeof l.kind === 'string')
+      .map((l) => ({
+        label: limitLabel(l.kind, typeof l.scope === 'string' ? l.scope : ''),
+        percent: Number(l.percent_precise ?? l.percent) || 0,
+        resetsAt: typeof l.resets_at === 'string' ? l.resets_at : '',
+        severity: typeof l.severity === 'string' ? l.severity : '',
+      }));
   } else {
     for (const key of ['five_hour', 'seven_day', 'seven_day_opus', 'seven_day_sonnet']) {
       if (u[key] && typeof u[key].utilization === 'number') {
-        limits.push({ label: limitLabel(key), percent: u[key].utilization_precise ?? u[key].utilization, resetsAt: u[key].resets_at });
+        limits.push({
+          label: limitLabel(key),
+          percent: Number(u[key].utilization_precise ?? u[key].utilization) || 0,
+          resetsAt: typeof u[key].resets_at === 'string' ? u[key].resets_at : '',
+        });
       }
     }
   }
@@ -453,9 +576,13 @@ function setNotice(id, kind, text) {
   else notices.delete(id);
 }
 
+/** Only Anthropic's own sign-in pages are shown, opened or copied. */
+const SIGN_IN_HOSTS = ['claude.ai', 'claude.com', 'anthropic.com'];
 const safeUrl = (u) => {
   try {
-    return new URL(u).protocol === 'https:';
+    const url = new URL(u);
+    const host = url.hostname.toLowerCase();
+    return url.protocol === 'https:' && SIGN_IN_HOSTS.some((h) => host === h || host.endsWith('.' + h));
   } catch {
     return false;
   }
@@ -480,16 +607,21 @@ function startLogin(acc, opts = {}) {
   stopPending(acc.id);
   setNotice(acc.id);
   const args = ['auth', 'login'];
-  if (opts.method === 'console') args.push('--console');
-  if (opts.method === 'sso') args.push('--sso');
-  if (opts.email) args.push('--email', opts.email);
+  if (opts.method === 'console' && loginSupports('--console')) args.push('--console');
+  if (opts.method === 'sso' && loginSupports('--sso')) args.push('--sso');
+  if (opts.email && EMAIL_RE.test(opts.email) && loginSupports('--email')) args.push('--email', opts.email);
 
+  const { file, shell } = launchSpec(bin);
   let child;
   try {
-    child = spawn(bin.path, args, { env: claudeEnv(acc), shell: bin.path.endsWith('.cmd'), windowsHide: true });
+    child = spawn(file, args, { env: claudeEnv(acc), shell, windowsHide: true });
   } catch (e) {
-    return finishLogin(acc.id, -1, e.message);
+    if (discardIfNew(findAccount(acc.id))) return vscode.window.showErrorMessage(`Could not start Claude Code to sign in: ${e.message}`);
+    setNotice(acc.id, 'error', `Could not start Claude Code to sign in: ${e.message}`);
+    return refreshAll();
   }
+  // Over Remote SSH, WSL or a container, the CLI cannot reach your browser, so VS Code opens the link.
+  const openLocally = !!vscode.env.remoteName;
   const p = { kind: 'login', child, output: '', url: '', codeSent: false, error: '', cancelled: false };
   p.timer = setTimeout(() => {
     p.cancelled = true;
@@ -510,8 +642,10 @@ function startLogin(acc, opts = {}) {
     const url = urls && urls[urls.length - 1];
     let changed = false;
     if (url && url !== p.url && safeUrl(url)) {
+      const first = !p.url;
       p.url = url;
       changed = true;
+      if (first && openLocally) setTimeout(() => p.url && vscode.env.openExternal(vscode.Uri.parse(p.url, true)), 300);
     }
     // After a code is pasted, anything that reads like an error is shown under the code box.
     if (p.codeSent && /invalid|error|fail|expired|try again/i.test(text)) {
@@ -651,6 +785,28 @@ function cancelPending(acc) {
 }
 
 /**
+ * Whether an account's folder may be deleted. Only a Claude config folder that belongs to this account
+ * alone qualifies: inside your home folder, not ~/.claude, named .claude… or holding a .claude.json,
+ * and not containing your home folder, an open project or another account's folder.
+ */
+function canDeleteFolder(acc) {
+  if (!acc || !acc.configDir) return false;
+  const folder = folderOf(acc);
+  if (!isInside(folder, HOME) || sameDir(folder, path.join(HOME, '.claude'))) return false;
+  const looksLikeClaude = /^\.claude/i.test(path.basename(folder)) || isFile(path.join(folder, '.claude.json'));
+  if (!looksLikeClaude) return false;
+  for (const other of getAccounts()) {
+    if (other.id === acc.id) continue;
+    const f = folderOf(other);
+    if (sameDir(f, folder) || isInside(f, folder)) return false;
+  }
+  for (const w of vscode.workspace.workspaceFolders || []) {
+    if (w.uri.scheme === 'file' && (sameDir(w.uri.fsPath, folder) || isInside(w.uri.fsPath, folder))) return false;
+  }
+  return true;
+}
+
+/**
  * An account added in this session that never got signed in is taken off the list again,
  * and the empty folder made for it is deleted. Returns true when it did that.
  */
@@ -659,11 +815,14 @@ function discardIfNew(acc) {
   stopPending(acc.id);
   setNotice(acc.id);
   statusCache.delete(acc.id);
+  const deletable = canDeleteFolder(acc);
   writeStore(getAccounts().filter((a) => a.id !== acc.id));
-  try {
-    fs.rmSync(expand(acc.configDir), { recursive: true, force: true });
-  } catch {
-    /* leaving an empty folder behind is harmless */
+  if (deletable) {
+    try {
+      fs.rmSync(expand(acc.configDir), { recursive: true, force: true });
+    } catch {
+      /* leaving an empty folder behind is harmless */
+    }
   }
   refreshAll();
   return true;
@@ -738,6 +897,12 @@ function createAccount({ label, dir, email }) {
     if (labelError) return { error: { field: 'label', message: labelError } };
   }
   const d = (dir || '').trim() || freeFolder();
+  if (!(d === '~' || d.startsWith('~/') || d.startsWith('~\\') || path.isAbsolute(d))) {
+    return { error: { field: 'dir', message: 'Use a full path, such as ~/.claude-work' } };
+  }
+  if (sameDir(d, HOME) || norm(d) === path.parse(norm(d)).root || isInside(HOME, d)) {
+    return { error: { field: 'dir', message: 'Choose a folder of its own, such as ~/.claude-work' } };
+  }
   const accounts = getAccounts();
   const isDefaultDir = sameDir(d, path.join(HOME, '.claude'));
   if (isDefaultDir || accounts.some((a) => a.configDir && sameDir(a.configDir, d))) {
@@ -782,8 +947,7 @@ function renameAccount(acc, label) {
  */
 async function removeAccount(acc) {
   const folder = folderOf(acc);
-  const shared = getAccounts().some((a) => a.id !== acc.id && sameDir(folderOf(a), folder));
-  const deletable = !!acc.configDir && !shared && !sameDir(folder, HOME) && !sameDir(folder, path.join(HOME, '.claude'));
+  const deletable = canDeleteFolder(acc);
   const info = accountInfo(acc);
   const DELETE = 'Remove and Delete Folder';
   const KEEP = 'Remove, Keep Folder';
@@ -807,7 +971,7 @@ async function removeAccount(acc) {
       {
         modal: true,
         detail: acc.configDir
-          ? `Its folder (${contract(folder)}) is kept because another account uses it.`
+          ? `Its folder (${contract(folder)}) is kept: it is shared with another account or a project, or does not look like a Claude folder.`
           : `This is Claude Code's default folder (${contract(folder)}), so it is kept, together with its login.`,
       },
       'Remove'
@@ -922,6 +1086,7 @@ class AccountsViewProvider {
         return error ? formError(`rename:${acc.id}`, 'label', error) : this.post({ type: 'formDone', form: `rename:${acc.id}` });
       }
       case 'remove':
+        if (acc && (activeAccount() || {}).id === acc.id) return vscode.window.showWarningMessage('Switch to another account before removing the active one.');
         return acc && removeAccount(acc);
       case 'reveal':
         return acc && vscode.commands.executeCommand('revealFileInOS', vscode.Uri.file(folderOf(acc)));
@@ -939,7 +1104,7 @@ class AccountsViewProvider {
         return this.post();
       case 'openUrl': {
         const p = acc && pending.get(acc.id);
-        return p && p.url && vscode.env.openExternal(vscode.Uri.parse(p.url, true));
+        return p && p.url && safeUrl(p.url) && vscode.env.openExternal(vscode.Uri.parse(p.url, true));
       }
       case 'copyUrl': {
         const p = acc && pending.get(acc.id);
@@ -1065,15 +1230,90 @@ const pickAccount = async (placeHolder) => {
   return pick && pick.acc;
 };
 
-function tooltipFor(acc, info) {
+const escHtml = (v) =>
+  String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+/** Short names under the donuts: "Session", "Week", "Week (Opus)". */
+const shortLimit = (label) =>
+  label.replace(/^Current session$/, 'Session').replace(/^Current week \(all models\)$/, 'Week').replace(/^Current week/, 'Week');
+
+function resetText(iso) {
+  const t = Date.parse(iso);
+  if (!iso || isNaN(t)) return '';
+  const d = t - Date.now();
+  if (d <= 0) return 'Reset since saved';
+  const time = new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  if (d < 5 * 3600000) {
+    const h = Math.floor(d / 3600000);
+    const m = Math.max(1, Math.round((d % 3600000) / 60000));
+    return `Resets in ${h ? `${h} hr ` : ''}${m} min`;
+  }
+  if (new Date(t).toDateString() === new Date().toDateString()) return `Resets ${time}`;
+  return `Resets ${new Date(t).toLocaleDateString([], { weekday: 'short' })} ${time}`;
+}
+
+function agoText(ms) {
+  const d = Date.now() - ms;
+  if (!ms || d < 60000) return 'just now';
+  if (d < 3600000) return `${Math.round(d / 60000)} min ago`;
+  if (d < 86400000) return `${Math.round(d / 3600000)} hr ago`;
+  return `${Math.round(d / 86400000)} days ago`;
+}
+
+/**
+ * A donut chart as an SVG data URI. Hovers cannot use theme colours inside images, so the
+ * colours are VS Code's own blue, yellow and red, which read on light and dark themes alike.
+ */
+function donut(percent, severity, stale) {
+  const pct = Math.max(0, Math.min(100, Math.round(Number(percent) || 0)));
+  const color = stale ? '#8b8b8b' : severity === 'critical' || pct >= 90 ? '#f14c4c' : severity === 'warning' || pct >= 75 ? '#cca700' : '#3794ff';
+  const r = 17;
+  const c = 2 * Math.PI * r;
+  const arc = pct > 0
+    ? `<circle cx="22" cy="22" r="${r}" fill="none" stroke="${color}" stroke-width="5" stroke-linecap="${pct < 3 ? 'butt' : 'round'}" stroke-dasharray="${((c * pct) / 100).toFixed(2)} ${c.toFixed(2)}" transform="rotate(-90 22 22)"/>`
+    : '';
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" width="44" height="44" viewBox="0 0 44 44">` +
+    `<circle cx="22" cy="22" r="${r}" fill="none" stroke="#8b8b8b" stroke-opacity=".3" stroke-width="5"/>${arc}` +
+    `<text x="22" y="22" text-anchor="middle" dominant-baseline="central" font-family="-apple-system,Segoe UI,Ubuntu,sans-serif" font-size="11" font-weight="600" fill="${color}">${pct}%</text></svg>`;
+  return `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`;
+}
+
+/** Names, emails and organizations come from files, so they are added as plain text, never as markdown. */
+function tooltipFor(acc, info, usage) {
   const md = new vscode.MarkdownString(undefined, true);
-  md.appendMarkdown(`**${acc.label}**\n\n`);
+  md.supportHtml = true;
+  const line = (icon, text) => {
+    md.appendMarkdown(`$(${icon}) `);
+    md.appendText(String(text));
+    md.appendMarkdown('\n\n');
+  };
+  md.appendMarkdown('**');
+  md.appendText(acc.label);
+  md.appendMarkdown('**');
+  if (info.plan) md.appendMarkdown(` &nbsp;\`${info.plan.replace(/[`\\]/g, '')}\``);
+  md.appendMarkdown('\n\n');
   if (info.signedIn) {
-    md.appendMarkdown(`$(mail) ${info.email}\n\n`);
-    if (info.org) md.appendMarkdown(`$(organization) ${info.org}\n\n`);
-    if (info.plan) md.appendMarkdown(`$(star-empty) ${info.plan}\n\n`);
-  } else md.appendMarkdown(`$(warning) Not signed in\n\n`);
-  md.appendMarkdown(`$(folder) \`${contract(folderOf(acc))}\``);
+    line('mail', info.email);
+    if (info.org && !isPersonalOrg(info)) line('organization', info.org);
+  } else md.appendMarkdown('$(warning) Not signed in\n\n');
+
+  if (usage && usage.limits.length) {
+    const cells = usage.limits.slice(0, 4).map((l) => {
+      const stale = l.resetsAt && Date.parse(l.resetsAt) <= Date.now();
+      return {
+        img: `<img src="${donut(l.percent, l.severity, stale)}" width="44" height="44" alt="${escHtml(`${Math.round(l.percent)}%`)}">`,
+        name: `<strong>${escHtml(shortLimit(l.label))}</strong>`,
+        reset: escHtml(resetText(l.resetsAt)),
+      };
+    });
+    const row = (key) => `<tr>${cells.map((c) => `<td align="center">${c[key]}</td>`).join('')}</tr>`;
+    md.appendMarkdown('---\n\n');
+    md.appendMarkdown(`<table>${row('img')}${row('name')}${row('reset')}</table>\n\n`);
+    md.appendMarkdown('$(history) ');
+    md.appendText(`Updated ${agoText(usage.fetchedAt)}`);
+    md.appendMarkdown('\n\n');
+  }
   return md;
 }
 
@@ -1095,17 +1335,19 @@ function activate(context) {
     const info = acc ? accountInfo(acc) : { signedIn: false };
     const flags = `${pinned ? ' $(pin)' : ''}${acc && !info.signedIn ? ' $(warning)' : ''}${acc && duplicateOf.has(acc.id) ? ' $(error)' : ''}`;
     bar.text = `${STATUS_ICON} ${acc ? acc.label : 'Unknown account'}${flags}`;
-    bar.tooltip = acc ? tooltipFor(acc, info) : `CLAUDE_CONFIG_DIR is set to ${activeDir()}, which is not in your account list.`;
     const usage = acc && info.signedIn ? usageOf(acc, info) : undefined;
-    if (usage && usage.limits.length) {
-      bar.tooltip.appendMarkdown('\n\n---\n\n' + usage.limits.map((l) => `$(pulse) ${l.label}: **${Math.round(l.percent)}%** used`).join('\n\n'));
-    }
-    if (acc) bar.tooltip.appendMarkdown(`\n\n---\n\nClick to switch account${pinned ? ' (pinned to this project)' : ''}`);
+    bar.tooltip = acc
+      ? tooltipFor(acc, info, usage)
+      : `CLAUDE_CONFIG_DIR is set to ${activeDir()}, which is not one of your accounts. Terminals keep Claude's default folder.`;
+    if (acc) bar.tooltip.appendMarkdown(`---\n\nClick to switch account${pinned ? ' (pinned to this project)' : ''}`);
     bar.show();
 
     const followTerminal = vscode.workspace.getConfiguration('claudeMultiAccount').get('terminalFollowsAccount');
-    const dir = activeDir();
-    if (followTerminal && dir) terminalEnv.replace(ENV_KEY, expand(dir));
+    // Terminals only get a folder that belongs to one of your accounts, and in Restricted Mode
+    // a project's own setting is ignored: a cloned repo must not choose Claude's config folder.
+    const trustedPin = !pinned || vscode.workspace.isTrusted;
+    const dir = acc && acc.configDir && trustedPin ? expand(acc.configDir) : '';
+    if (followTerminal && dir) terminalEnv.replace(ENV_KEY, dir);
     else terminalEnv.delete(ENV_KEY);
     terminalEnv.description = `Claude account: ${acc ? acc.label : 'unknown'}`;
 
@@ -1146,6 +1388,7 @@ function activate(context) {
       getAccounts();
       vscode.window.showTextDocument(vscode.Uri.file(STORE_FILE));
     }),
+    vscode.workspace.onDidGrantWorkspaceTrust(() => refreshAll()),
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (e.affectsConfiguration('claudeCode.environmentVariables') || e.affectsConfiguration('claudeMultiAccount')) refreshAll();
     }),

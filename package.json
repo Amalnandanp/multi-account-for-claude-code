@@ -2,7 +2,7 @@
   "name": "multi-account-for-claude-code",
   "displayName": "Multi-Account for Claude Code",
   "description": "Switch the Claude Code extension and terminal between multiple Claude accounts (work, personal, ...) in one click.",
-  "version": "1.6.0",
+  "version": "1.8.0",
   "publisher": "your-publisher-id",
   "license": "MIT",
   "icon": "images/icon.png",
@@ -12,10 +12,10 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/your-github-user/multi-account-for-claude-code"
+    "url": "https://github.com/Amalnandanp/multi-account-for-claude-code.git"
   },
   "engines": {
-    "vscode": "^1.85.0"
+    "vscode": "^1.94.0"
   },
   "categories": [
     "Other"
@@ -160,7 +160,8 @@
         "claudeMultiAccount.claudePath": {
           "type": "string",
           "default": "",
-          "markdownDescription": "Path to the `claude` program used for signing in and out. Leave empty to find it automatically (PATH, the usual install folders, or the copy inside the Claude Code extension)."
+          "markdownDescription": "Path to the `claude` program used for signing in and out. Leave empty to find it automatically (PATH, the usual install folders, or the copy inside the Claude Code extension).",
+          "scope": "machine"
         }
       }
     },
@@ -176,6 +177,27 @@
   },
   "scripts": {
     "package": "vsce package",
-    "publish": "vsce publish"
+    "publish": "vsce publish",
+    "audit": "npm audit --omit=optional"
+  },
+  "bugs": {
+    "url": "https://github.com/Amalnandanp/multi-account-for-claude-code/issues"
+  },
+  "homepage": "https://github.com/Amalnandanp/multi-account-for-claude-code#readme",
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "In Restricted Mode, a project's own Claude account setting is not passed to terminals."
+    },
+    "virtualWorkspaces": {
+      "supported": false,
+      "description": "Claude accounts live in folders on your computer."
+    }
+  },
+  "devDependencies": {
+    "@vscode/vsce": "^4.1.1"
+  },
+  "overrides": {
+    "minimatch": "^11.0.10"
   }
 }

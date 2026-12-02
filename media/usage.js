@@ -105,7 +105,7 @@
     app.innerHTML = `
       <div class="usage-head">
         <div class="sum-line"><span class="name">${esc(a.label)}</span>${a.plan ? `<span class="tag">${esc(a.plan)}</span>` : ''}</div>
-        <div class="sub">${esc(a.email)}</div>
+        <div class="sub" title="Email: ${esc(a.email)}">${icon('mail')}<span class="sub-text">${esc(a.email)}</span></div>
       </div>
       <div class="usage">${body(a)}</div>`;
     // Widths are set through the CSSOM because the webview's CSP blocks inline style attributes.

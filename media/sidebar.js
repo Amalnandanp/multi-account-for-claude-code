@@ -78,7 +78,9 @@
   function details(a) {
     if (ui.renaming === a.id) return '';
     if (!a.signedIn) return `<div class="sub warn">Not signed in</div>`;
-    return `<div class="sub" title="${esc(a.email)}">${esc(a.email)}</div>${a.org ? `<div class="sub" title="${esc(a.org)}">${esc(a.org)}</div>` : ''}`;
+    const line = (name, text, label) =>
+      `<div class="sub" title="${esc(label)}: ${esc(text)}">${icon(name)}<span class="sub-text">${esc(text)}</span></div>`;
+    return line('mail', a.email, 'Email') + (a.org ? line('organization', a.org, 'Organization') : '');
   }
 
   function notice(a) {

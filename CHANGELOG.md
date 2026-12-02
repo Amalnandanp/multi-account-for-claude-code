@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.8.0
+
+- Status bar hover: the plan sits next to the account name, the folder line is gone, and usage is shown as donut charts (session and week, with reset times and when the numbers were saved).
+- Email and organization have their icons in the sidebar too.
+
+## 1.7.0
+
+Security and reliability review:
+
+- A project's settings can no longer choose the `claude` program the extension runs (`claudePath` is now a user-only setting), and relative PATH entries are ignored.
+- Terminals only get `CLAUDE_CONFIG_DIR` for a folder that belongs to one of your accounts, and a project's pin is ignored in Restricted Mode.
+- Removing an account deletes its folder only when it is a Claude folder used by that account alone. Your home folder, `~/.claude`, open projects and folders holding other accounts are never deleted.
+- Only Anthropic sign-in links are shown, opened or copied. Over Remote SSH, WSL and containers, the link opens in your local browser.
+- The account list is written atomically. If it cannot be read, it is saved aside and you are told, instead of being replaced without warning.
+- Names, emails and organizations are shown as plain text in tooltips. Files Claude Code writes are checked before use.
+- `.claude.json` files are parsed again only when they change. Claude Code's version is checked again only when the program changes.
+- Fixes: paths such as `/Users/name2` next to your home folder, folder names that differ only in case on macOS and Windows, `claude.cmd` in a folder with spaces on Windows, and relative folder paths in "More options".
+- Requires VS Code 1.94 or later, the same as the Claude Code extension. The packaging tool is now pinned in `package.json`, and `npm audit` reports no vulnerabilities.
+
 ## 1.6.0
 
 - Switching accounts now reloads the window right away, so one click is enough. `claudeMultiAccount.reloadAfterSwitch` defaults to `always`; set it to `ask` to confirm first.
