@@ -8,4 +8,8 @@ Include the extension version, your operating system and the steps to reproduce.
 
 ## Scope
 
-This extension switches the folder Claude Code uses (`CLAUDE_CONFIG_DIR`) and runs Claude Code's own `claude auth` command to sign in and out. It never reads or stores tokens and makes no network calls of its own. Problems in Claude Code itself should go to Anthropic.
+This extension switches the folder Claude Code uses (`CLAUDE_CONFIG_DIR`). It runs Claude Code's own `claude auth` command to sign in and out, and `claude -p /usage` to refresh usage numbers when they are old. That refresh starts no conversation, and it runs with customizations and project settings off, in an empty private folder. The extension never reads or stores tokens and makes no network calls of its own. Problems in Claude Code itself should go to Anthropic.
+
+## Supported versions
+
+Only the latest release gets security fixes.
