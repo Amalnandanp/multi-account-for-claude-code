@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.1.1
+
+Usage that keeps itself up to date:
+
+- Fixed: after a night away, usage showed yesterday's numbers until Claude Code was opened, even after reloading the window. Claude Code only saves usage when it fetches it, so the extension now asks it to: when the saved numbers are more than 10 minutes old, at start-up, when the window gets focus, every 5 minutes while focused, and after a switch. The refresh button fetches straight away.
+- The fetch runs `claude -p /usage`, which starts no conversation and uses nothing from your limits. It runs with customizations off (`--safe-mode`: no hooks, plugins, MCP servers or CLAUDE.md), with only your user settings (`--setting-sources user`), in a new empty private folder that is deleted afterwards, and saves no session. Only one runs at a time.
+- It is skipped for signed-out accounts, for an account pinned by a workspace you haven't trusted, and for Claude Code versions without these options.
+- Windows: when Claude Code is installed with npm, cancelling a sign-in or a timed-out command now stops the `claude` process too (`taskkill /T`), not just its `claude.cmd` launcher.
+- The Usage view says "updating…" while it runs, and suggests checking your connection if the numbers are more than 2 hours old.
+
 ## 2.1.0
 
 Design update:

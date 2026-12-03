@@ -288,20 +288,46 @@ function launchSpec(bin) {
   return { file: viaShell ? `"${bin.path}"` : bin.path, shell: viaShell };
 }
 
+/**
+ * Stops a child and everything it started. On Windows a .cmd shim runs claude under cmd.exe, and
+ * kill() would stop only cmd.exe and leave claude running, so taskkill ends the whole tree there.
+ */
+function stopChild(child) {
+  if (!child || child.exitCode !== null || child.signalCode !== null) return;
+  if (IS_WIN && child.pid) {
+    try {
+      const tk = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'taskkill.exe');
+      execFile(tk, ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true }, (error) => error && child.kill());
+      return;
+    } catch {
+      /* fall through to kill() */
+    }
+  }
+  child.kill();
+}
+
 /** Runs `claude <args>` for one account. Resolves { code, stdout, stderr }, or undefined without a CLI. */
-function runClaude(acc, args, bin = findClaude()) {
+function runClaude(acc, args, bin = findClaude(), { cwd, timeout = 20000 } = {}) {
   if (!bin) return Promise.resolve(undefined);
   const { file, shell } = launchSpec(bin);
   return new Promise((resolve) => {
-    execFile(
+    let timedOut = false;
+    // The timeout is ours rather than execFile's, so it can stop the whole process tree.
+    const child = execFile(
       file,
       args,
-      { env: claudeEnv(acc), timeout: 20000, shell, windowsHide: true, maxBuffer: 4 * 1024 * 1024 },
+      { env: claudeEnv(acc), cwd, shell, windowsHide: true, maxBuffer: 4 * 1024 * 1024 },
       (error, stdout, stderr) => {
+        clearTimeout(timer);
         if (error && error.code === 'ENOENT') return resolve(undefined);
-        resolve({ code: error ? (typeof error.code === 'number' ? error.code : 1) : 0, stdout: String(stdout), stderr: String(stderr) });
+        const code = timedOut ? 1 : error ? (typeof error.code === 'number' ? error.code : 1) : 0;
+        resolve({ code, stdout: String(stdout), stderr: String(stderr) });
       }
     );
+    const timer = setTimeout(() => {
+      timedOut = true;
+      stopChild(child);
+    }, timeout);
   });
 }
 
@@ -472,7 +498,57 @@ function usageOf(acc, info) {
       percent: s.percent,
     };
   }
-  return { fetchedAt: cache.fetchedAtMs, limits, spend };
+  return { fetchedAt: cache.fetchedAtMs, limits, spend, updating: usageFetch.accountId === acc.id };
+}
+
+/** Usage older than this is fetched again when the window is focused, at start-up and every few minutes. */
+const USAGE_STALE_MS = 10 * 60000;
+/** accountId: the account being fetched now; tried: id -> last attempt; unsupported: the CLI lacks the flags. */
+const usageFetch = { accountId: '', tried: new Map(), unsupported: false };
+
+/**
+ * Claude Code only saves usage when it fetches it: from its own panel, `/usage`, or while you work.
+ * After a night away the saved copy is old until Claude is used again, and reloading VS Code only
+ * reads that same copy. `claude -p /usage` makes the CLI fetch and save fresh numbers without
+ * starting a conversation (no model call, nothing used from your limits). Safe mode keeps hooks,
+ * plugins and MCP servers from starting, only your user settings are loaded (a project's settings
+ * could set env or apiKeyHelper), it runs in a new empty private folder, and no session is saved.
+ * The network call is Claude Code's own: this extension still never reads credentials or contacts
+ * Anthropic itself. A pin from a workspace you haven't trusted never starts a run.
+ */
+function refreshUsage(force = false) {
+  const acc = activeAccount();
+  if (!acc || usageFetch.accountId || usageFetch.unsupported || !accountInfo(acc).signedIn) return;
+  if (isPinned() && !vscode.workspace.isTrusted) return;
+  const cache = readConfig(acc).cachedUsageUtilization;
+  const age = cache && typeof cache.fetchedAtMs === 'number' ? Date.now() - cache.fetchedAtMs : Infinity;
+  const sinceTry = Date.now() - (usageFetch.tried.get(acc.id) || 0);
+  // Automatic refreshes wait for the copy to go stale; the Refresh button only waits out a quick double click.
+  if (force ? sinceTry < 15000 : age < USAGE_STALE_MS || sinceTry < USAGE_STALE_MS) return;
+  usageFetch.tried.set(acc.id, Date.now());
+  let cwd;
+  try {
+    // mkdtemp makes a new folder only this user can open, so nothing can be planted in it first.
+    cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'account-switcher-'));
+  } catch {
+    return;
+  }
+  usageFetch.accountId = acc.id;
+  refreshAll();
+  const args = ['-p', '/usage', '--output-format', 'json', '--safe-mode', '--setting-sources', 'user', '--no-session-persistence'];
+  runClaude(acc, args, undefined, { cwd, timeout: 45000 })
+    .then((r) => {
+      // Releases from before these flags existed: leave usage to Claude Code instead of retrying.
+      if (r && r.code !== 0 && /unknown option|unrecognized|did you mean/i.test(r.stderr)) usageFetch.unsupported = true;
+    })
+    .catch(() => {})
+    .finally(() => {
+      try {
+        fs.rmSync(cwd, { recursive: true, force: true });
+      } catch {}
+      usageFetch.accountId = '';
+      refreshAll();
+    });
 }
 
 /**
@@ -589,7 +665,7 @@ function stopPending(id) {
   pending.delete(id);
   clearTimeout(p.timer);
   clearTimeout(p.codeTimer);
-  if (p.child && p.child.exitCode === null) p.child.kill();
+  if (p.child) stopChild(p.child);
 }
 
 /** id -> { kind: 'error' | 'info', text } shown under the account in the sidebar until the next action. */
@@ -1204,13 +1280,17 @@ class UsageViewProvider extends AccountsViewProvider {
         email: info.email || '',
         plan: info.plan || '',
         usage: info.signedIn ? usageOf(active, info) || null : null,
+        updating: usageFetch.accountId === active.id,
       },
     };
   }
 
   onMessage(m) {
     if (m.type === 'ready') return this.post();
-    if (m.type === 'refresh') return refreshAll();
+    if (m.type === 'refresh') {
+      refreshAll();
+      return refreshUsage(true);
+    }
     if (m.type === 'use') {
       const acc = findAccount(m.id);
       return acc && useAccount(acc);
@@ -1545,7 +1625,10 @@ function activate(context) {
     ),
     vscode.commands.registerCommand('claudeMultiAccount.pin', pinProject),
     vscode.commands.registerCommand('claudeMultiAccount.unpin', unpinProject),
-    vscode.commands.registerCommand('claudeMultiAccount.refresh', () => refreshAll()),
+    vscode.commands.registerCommand('claudeMultiAccount.refresh', () => {
+      refreshAll();
+      refreshUsage(true);
+    }),
     vscode.commands.registerCommand('claudeMultiAccount.openConfig', () => {
       getAccounts();
       vscode.window.showTextDocument(vscode.Uri.file(STORE_FILE));
@@ -1553,20 +1636,30 @@ function activate(context) {
     vscode.workspace.onDidGrantWorkspaceTrust(() => refreshAll()),
     vscode.window.onDidChangeActiveColorTheme(() => refreshAll()),
     vscode.workspace.onDidChangeConfiguration((e) => {
-      if (e.affectsConfiguration('claudeCode.environmentVariables') || e.affectsConfiguration('claudeMultiAccount')) refreshAll();
+      if (e.affectsConfiguration('claudeCode.environmentVariables') || e.affectsConfiguration('claudeMultiAccount')) {
+        refreshAll();
+        // A switch without a reload: fetch the new account's usage if its copy is old.
+        if (e.affectsConfiguration('claudeCode.environmentVariables')) refreshUsage();
+      }
     }),
     vscode.window.onDidChangeWindowState((s) => {
       if (!s.focused) return;
       refreshAll();
       probeMissing();
       checkDeps();
+      refreshUsage();
     }),
     vscode.extensions.onDidChange(() => checkDeps(true))
   );
 
+  // Keeps the status bar current through a long day without Claude: only fetches once the copy is stale.
+  const usageTimer = setInterval(() => vscode.window.state.focused && refreshUsage(), 5 * 60000);
+  context.subscriptions.push({ dispose: () => clearInterval(usageTimer) });
+
   refreshAll();
   probeMissing();
   checkDeps(true);
+  refreshUsage();
 }
 
 function deactivate() {}

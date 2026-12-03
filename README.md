@@ -74,7 +74,7 @@ The sidebar takes its surfaces from your VS Code theme and adds a single lilac a
 ## Features
 
 - **One-click switching** from a card's status pill, the status bar or the quick pick.
-- **Usage at a glance:** session and weekly limits with reset times in the status bar, its hover card and the Usage section. The numbers are the ones Claude Code last saved for that account, so they update when you use it.
+- **Usage at a glance:** session and weekly limits with reset times in the status bar, its hover card and the Usage section. When the saved numbers are more than 10 minutes old, the extension asks Claude Code to fetch fresh ones in the background (`claude -p /usage`, which starts no conversation and uses nothing from your limits).
 - **Sign in from the sidebar:** no terminal needed. You can sign out from the sidebar too.
 - **Clear account cards:** two-letter avatar, email, organization and plan badge (Free, Pro, Max, Team, Enterprise and others).
 - **Tells you what's missing:** if Claude Code is not installed or is too old, a banner says so and offers to install it.
@@ -126,7 +126,7 @@ Claude Code keeps its login, settings and history in a config folder. By default
 ## Security and privacy
 
 - **No credentials pass through this extension.** Signing in and out is done by Claude Code's own `claude auth` command. Logins stay where Claude Code keeps them (the system keychain or the account folder).
-- **No network calls.** Usage numbers are read from the copy Claude Code saves in each account folder. Only Anthropic sign-in links (`claude.ai`, `claude.com`, `anthropic.com`) are shown or opened.
+- **No network calls of its own.** Usage numbers are read from the copy Claude Code saves in each account folder. To refresh that copy the extension runs `claude -p /usage`, so the request is Claude Code's, with hooks, plugins, MCP servers and project settings off, in an empty private folder. It never runs for an account pinned by a workspace you haven't trusted. Only Anthropic sign-in links (`claude.ai`, `claude.com`, `anthropic.com`) are shown or opened.
 - **Projects can't take control.** A project's settings cannot choose which `claude` program runs. In Restricted Mode, a project's pinned account is not passed to terminals, and terminals only ever get a folder that belongs to one of your accounts.
 - **Careful with deleting.** Only a Claude folder used by that account alone can be moved to the Trash. Your home folder, `~/.claude`, open projects and folders that hold other accounts are always kept.
 - **Your account list is protected.** The list is written atomically, and if it ever can't be read, it is saved aside before being rebuilt.
