@@ -209,7 +209,7 @@
     "icons": "node scripts/build-icons.js",
     "package": "vsce package",
     "publish": "vsce publish",
-    "test": "node test/usage-refresh.test.js && node test/process-kill.test.js",
+    "test": "node test/usage-refresh.test.js && node test/process-kill.test.js && node test/quick-add.test.js",
     "audit": "npm audit --omit=optional"
   },
   "bugs": {
