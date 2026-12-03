@@ -45,5 +45,5 @@ To install a rebuilt package locally, run `code --install-extension <vsix> --for
 
 ## Next steps
 1. Published on the Marketplace on 2026-12-03 as `amalnandanp.claude-account-manager` 2.1.1 (uploaded by hand on marketplace.visualstudio.com/manage). For a new version: bump `version`, update CHANGELOG, `npm run package`, then upload the new `.vsix` there (or `npx vsce publish` with the user's own Azure DevOps token).
-2. Optionally publish to Open VSX too (Cursor, Windsurf, VSCodium).
+2. Open VSX (Cursor, Windsurf, VSCodium, Antigravity): publish the same `.vsix` under the `amalnandanp` namespace on open-vsx.org (Eclipse account + Publisher Agreement, then upload on the Publish page). Each new version goes to both stores; once it is live there, the README links it.
 3. Keep the README's "unofficial, not affiliated with Anthropic" disclaimer. Don't start the extension name with "Claude".
