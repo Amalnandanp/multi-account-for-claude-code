@@ -11,3 +11,7 @@ media/codicons/**
 images/readme-banner.png
 images/readme/**
 scripts/**
+docs/**
+figma-design-changes.md
+.vscode/**
+.claude/**
