@@ -126,24 +126,10 @@
       <button type="button" class="text-btn" data-action="dismiss" data-id="${esc(a.id)}">Dismiss</button></div>`;
   }
 
-  /** Inline sign-in for an account that is not signed in, with the optional email and method. */
+  /** A signed-out account (while others are signed in): one button, the browser does the rest. */
   function signInForm(a) {
     if (a.signedIn || a.duplicateOf || a.pending) return '';
-    const form = `signin:${a.id}`;
-    const id = esc(a.id);
-    return `
-      <form class="sign-form" data-form="signin" data-id="${id}">
-        <div class="row">
-          <label for="si-email-${id}">Email <span class="opt">(optional)</span></label>
-          <input id="si-email-${id}" type="email" placeholder="name@example.com" autocomplete="email" ${invalid(form, 'email')}>
-          <p class="err" role="alert">${err(form, 'email')}</p>
-        </div>
-        <div class="row">
-          <label for="si-method-${id}">Sign in with</label>
-          ${methodSelect(`si-method-${id}`)}
-        </div>
-        <div class="btns"><button type="submit" class="btn accent" ${cliReady() ? '' : 'disabled'}>${icon('account')}Sign in</button></div>
-      </form>`;
+    return `<div class="btns"><button type="button" class="btn ghost" data-action="signIn" data-id="${esc(a.id)}" ${cliReady() ? '' : 'disabled'}>${icon('account')}Sign in</button></div>`;
   }
 
   function duplicateActions(a) {
@@ -274,8 +260,8 @@
         </form>
         ${mode === 'error' ? `<p class="msg" role="alert">${error}</p>` : ''}
         <div class="foot">
-          <button type="button" class="text-btn" data-action="cancel" data-id="${id}">Cancel</button>
           <span class="note" data-countdown="${id}">${mode === 'checking' ? 'Verifying with Claude…' : esc(countdown(a))}</span>
+          <button type="button" class="btn ghost" data-action="cancel" data-id="${id}">Cancel</button>
         </div>
       </li>`;
   }
@@ -367,6 +353,30 @@
       </section>`;
   }
 
+  /** No account signed in yet: a small illustration, one line of help and the Add account button. */
+  function emptyState() {
+    return `
+      <section class="empty-state" aria-labelledby="empty-title">
+        <svg class="empty-art" viewBox="0 0 104 76" width="104" height="76" aria-hidden="true">
+          <defs><clipPath id="empty-clip"><circle cx="39" cy="35" r="23"/></clipPath></defs>
+          <circle class="spark" cx="10.5" cy="10.5" r="2.5"/>
+          <circle class="spark faint" cx="98" cy="8" r="2"/>
+          <circle class="spark faint" cx="5.5" cy="55.5" r="1.5"/>
+          <circle class="acc-a" cx="39" cy="35" r="23"/>
+          <circle class="acc-b" cx="65" cy="35" r="23"/>
+          <circle class="acc-both" cx="65" cy="35" r="23" clip-path="url(#empty-clip)"/>
+          <circle class="badge-ring" cx="79" cy="53" r="16"/>
+          <circle class="badge" cx="79" cy="53" r="13"/>
+          <rect class="plus" x="73" y="51.75" width="12" height="2.5" rx="1.25"/>
+          <rect class="plus" x="77.75" y="47" width="2.5" height="12" rx="1.25"/>
+        </svg>
+        <h2 id="empty-title">Add your Claude account</h2>
+        <p>Sign in once, then switch between your work and personal accounts in one click.</p>
+        <button type="button" class="btn wide" data-action="quickAdd" ${cliReady() ? '' : 'disabled'}>${icon('add')}Add account</button>
+        <p class="hint">Your browser opens to sign in. No terminal needed.</p>
+      </section>`;
+  }
+
   function menuHtml() {
     const a = ui.menu && byId(ui.menu.id);
     if (!a || a.pending) return '';
@@ -392,7 +402,14 @@
 
     if (ui.renaming && !byId(ui.renaming)) ui.renaming = '';
     if (ui.confirming && !byId(ui.confirming)) ui.confirming = '';
-    app.innerHTML = `${depsBanner()}${toasts()}<ul class="list" aria-label="Claude accounts">${ordered().map(accountCard).join('')}</ul>${addSection()}${menuHtml()}`;
+    const anyIn = state.accounts.some((a) => a.signedIn);
+    const signingIn = state.accounts.filter((a) => a.pending === 'login');
+    const main = anyIn
+      ? `<ul class="list" aria-label="Claude accounts">${ordered().map(accountCard).join('')}</ul>${addSection()}${menuHtml()}`
+      : signingIn.length
+        ? `<ul class="list" aria-label="Claude accounts">${signingIn.map(accountCard).join('')}</ul>`
+        : emptyState();
+    app.innerHTML = `${depsBanner()}${toasts()}${main}`;
 
     for (const [id, v] of Object.entries(values)) {
       const el = document.getElementById(id);
@@ -565,15 +582,6 @@
       if (!code) return setError(`code:${id}`, 'code', 'Paste the code from the browser.');
       delete ui.errors[`code:${id}`];
       return vscode.postMessage({ type: 'submitCode', id, code });
-    }
-    if (form.dataset.form === 'signin') {
-      const email = document.getElementById(`si-email-${id}`).value.trim();
-      const key = `signin:${id}`;
-      if (email && !EMAIL_RE.test(email)) return setError(key, 'email', 'Enter a valid email address');
-      const owner = email && emailOwner(email, id);
-      if (owner) return setError(key, 'email', `Already connected as "${owner.label}"`);
-      delete ui.errors[key];
-      return vscode.postMessage({ type: 'signIn', id, email, method: document.getElementById(`si-method-${id}`).value });
     }
     if (form.dataset.form === 'add') {
       const label = document.getElementById('add-label').value.trim();
