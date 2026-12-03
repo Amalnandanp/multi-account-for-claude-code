@@ -6,7 +6,7 @@ A VS Code extension that switches the Claude Code extension (and the `claude` CL
 - `src/extension.js`: all the logic (status bar, sidebar webview provider, commands, sign-in through `claude auth`, terminal env).
 - `media/sidebar.js` (Accounts view), `media/usage.js` (Usage view) and `media/sidebar.css` (shared styles): the two sidebar webviews. Surfaces are mixed from VS Code theme tokens; the only accent is lilac (one hue, with green for active/success and pale red for errors); avatars and plan badges are monochrome, as in the Figma design. `media/icons.js` holds the design's 16 px icons (generated from `media/icons/*.svg`, `currentColor`); codicons are no longer used.
 - Design source: Figma file `j1jhUcEbNLhHWbBHQtZVty` (use only this one; the older `ZJV402aekdXc5VNVjc57mV` is out of date). Figma is connected as amalnandan.p@gmail.com, which can open it. The plan badge glyphs are the `icon/plan-*` frames inside the `Plan badge` symbols (12 px, exported as `media/icons/plan-*.svg`); `scripts/build-icons.js` (`npm run icons`) rebuilds `media/icons.js` from `media/icons/*.svg` and scales icons that are not 16 px into the shared 16 px viewBox. The status bar hover card draws its badge as text only.
-- `package.json`: manifest. `publisher` is still the placeholder `your-publisher-id`. `repository` points at https://github.com/Amalnandanp/multi-account-for-claude-code.
+- `package.json`: manifest. `publisher` is `amalnandanp` (Marketplace publisher created 2026-12-03). `repository` points at https://github.com/Amalnandanp/multi-account-for-claude-code.
 - `images/icon.png` is the marketplace icon (256 px, Figma logo theme=Light @2x). `images/activity-bar.svg` is the activity bar icon. `images/glyphs.woff` holds the `accounts` icon as a font glyph (U+E000) for the status bar (`contributes.icons` → `account-switcher-accounts`), drawn with true arcs. `images/readme-banner.png` is the README banner (not packaged). `images/readme/` holds the README GIFs and screenshots (not packaged), exported at 2x from the Figma board `09 README media` and boards 04–07; the GIFs add a caption bar and cross-fades. Command and setting ids keep the old `claudeMultiAccount.` prefix so existing settings keep working.
 
 ## How it works
@@ -41,6 +41,6 @@ The user has VS Code profiles: Default, Python, Angular, PHP Web Development, No
 - The user's accounts are "Amal Work" (default `~/.claude`, a Claude Team seat) and "Amal Personal" (`~/.claude-amal-personal-2`). The old folders `~/.claude-personal` and `~/.claude-amal-nandan-p` were deleted on 2026-12-02, and the `claude-personal` alias in `~/.zshrc` now points at `~/.claude-amal-personal-2`.
 
 ## Next steps
-1. The user creates a publisher at marketplace.visualstudio.com/manage. Put that ID in `package.json` → `publisher`, then rebuild.
-2. Upload the `.vsix` on the marketplace manage page (New extension → Visual Studio Code).
+1. Upload the `.vsix` on the marketplace manage page (New extension → Visual Studio Code). Installs from the old `your-publisher-id.*` build are a different extension ID; users install the Marketplace one once (accounts carry over, they live in `~/.claude-multi-account.json`).
+2. Optionally publish to Open VSX too (Cursor, Windsurf, VSCodium).
 3. Keep the README's "unofficial, not affiliated with Anthropic" disclaimer. Don't start the extension name with "Claude".

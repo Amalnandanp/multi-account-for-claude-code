@@ -3,7 +3,7 @@
   "displayName": "Account Switcher for Claude",
   "description": "Switch between Claude accounts and see session and weekly usage, right inside VS Code.",
   "version": "2.1.1",
-  "publisher": "your-publisher-id",
+  "publisher": "amalnandanp",
   "license": "MIT",
   "icon": "images/icon.png",
   "galleryBanner": {
