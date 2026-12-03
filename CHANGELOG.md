@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.1.2
+
+- New, higher-contrast logo: the two accounts are brighter peach and sky circles on a dark ink tile, with a cream dot for the active account. The old pastel-on-cream icon was hard to pick out in the extensions list, in light and dark themes alike. The Marketplace icon and README banner use it.
+
 ## 2.1.1
 
 Usage that keeps itself up to date:
