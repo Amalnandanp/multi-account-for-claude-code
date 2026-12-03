@@ -6,15 +6,78 @@ Use several Claude accounts in VS Code, such as **work** and **personal**, and s
 
 > **Unofficial.** This extension is a community project. It is not made, endorsed or supported by Anthropic. "Claude" and "Claude Code" are trademarks of Anthropic, PBC.
 
+## See it in action
+
+### Switch accounts in one click
+
+<table><tr>
+<td width="340"><img src="images/readme/switch-account.gif" width="320" alt="Hovering the Work card and clicking its Inactive pill. The pill shows Switched and the status bar changes from Personal · 30% to Work · 12%."></td>
+<td>
+
+Every account is a card in the **Account Switcher** sidebar. The active one has a lilac border and a green **Active** pill.
+
+1. Hover another account. Its **Inactive** pill lights up.
+2. Click the pill. It confirms with **Switched**, then settles on **Active**.
+3. The status bar follows straight away, showing the new account and how much of its limit is used.
+
+The window reloads so Claude Code starts with the new account. Untick **Reload window after switching** under the list if you'd rather confirm first.
+
+</td>
+</tr></table>
+
+### Add an account without a terminal
+
+<table><tr>
+<td width="340"><img src="images/readme/add-account.gif" width="320" alt="Clicking Add account opens a sign-in card with the sign-in link, a code box and Continue. After sign-in a green Signed in as message appears and the new account joins the list."></td>
+<td>
+
+Click **Add account**. A sign-in card appears at the top of the list and your browser opens on Claude's sign-in page.
+
+- The card keeps the sign-in link, so you can open it again or copy it.
+- If the browser shows a code, paste it and click **Continue**.
+- If the code has expired, the card says so in plain words and you can try again.
+
+When you're signed in, a green **Signed in as …** message appears and the account joins the list, named after your login. Rename it any time.
+
+</td>
+</tr></table>
+
+### Rename, remove and more
+
+<table><tr>
+<td width="340"><img src="images/readme/manage-accounts.gif" width="320" alt="Hovering a card shows Rename and Remove. Rename edits the name in place, Remove asks for confirmation inline, and right-clicking a card opens a menu."></td>
+<td>
+
+Hover a card for quiet **Rename**, **Sign out** (on the active account) and **Remove** buttons.
+
+- **Rename** happens in place. Enter saves and Esc cancels. Duplicate or empty names are caught while you type.
+- **Remove** asks once, inside the card. It signs the account out of VS Code; your Claude account and chats are not deleted.
+- **Right-click** a card (or use **…** in a narrow sidebar) for **Activate this account**, **Rename**, **Open config folder** and **Remove…**.
+
+</td>
+</tr></table>
+
+### Usage in the status bar
+
+![The status bar reads Personal · 30%. Its hover card shows the account, its plan, a ring each for the session and weekly limits with reset times, and links to switch account, refresh and settings.](images/readme/status-bar-hover.png)
+
+The status bar shows the active account and its usage (`Personal · 30%`). At 80% the text turns lilac, and when a limit is reached it shows the reset time instead. Hover it to see both limits as rings, with reset times and quick links. Click it to open the quick pick:
+
+![Quick pick listing each account with its avatar, plan, email and session usage, plus Add account and Manage accounts.](images/readme/quick-pick.png)
+
+### Dark and light themes
+
+<p align="center"><img src="images/readme/sidebar-dark-light.png" width="688" alt="The Account Switcher sidebar in a dark and a light theme: two account cards, Add account, the Reload window after switching checkbox and the Usage section with session and weekly limits."></p>
+
+The sidebar takes its surfaces from your VS Code theme and adds a single lilac accent, with green for the active account and pale red only for errors. The **Usage** section at the bottom shows the active account's session and weekly limits, like Claude Code's `/usage`.
+
 ## Features
 
-- **One-click switching:** the status bar shows the active account and how much of its limit is used (`Personal · 30%`). It turns lilac at 80% and shows the reset time when a limit is reached. Click it to pick another account.
-- **Hover for both limits:** the status bar hover shows the session and weekly limits as rings, with reset times and quick links to switch, refresh and settings.
-- **Accounts sidebar:** every account is a card with its email, organization and plan badge (Pro, Team, Enterprise and others). The active one has a lilac edge and a check.
-- **Sign in from the sidebar:** no terminal needed. Your browser opens, and the sidebar shows the sign-in link (open again, copy) and a box for the code if the browser shows one. You can sign out from the sidebar too.
-- **Tells you what's missing:** if Claude Code is not installed or is too old, the sidebar says so and offers to install it.
-- **Manage accounts from the UI:** switch, rename, open the folder, sign out and remove with the icons that appear on hover, or right-click an account. Rename and remove happen in place.
-- **Usage at a glance:** the Usage section shows the active account's current session and weekly limits with reset times, like Claude Code's `/usage`. The numbers are the ones Claude Code last saved for that account, so they update when you use it.
+- **One-click switching** from a card's status pill, the status bar or the quick pick.
+- **Usage at a glance:** session and weekly limits with reset times in the status bar, its hover card and the Usage section. The numbers are the ones Claude Code last saved for that account, so they update when you use it.
+- **Sign in from the sidebar:** no terminal needed. You can sign out from the sidebar too.
+- **Clear account cards:** two-letter avatar, email, organization and plan badge (Free, Pro, Max, Team, Enterprise and others).
+- **Tells you what's missing:** if Claude Code is not installed or is too old, a banner says so and offers to install it.
 - **Each account only once:** an email can be connected to one account only. A sign-in with an email that is already in the list is signed out again, and existing duplicates are marked so you can fix them.
 - **Terminal follows the account:** the `claude` command in new integrated terminals uses the selected account.
 - **Pin an account to a project:** a work repository can always use your work account, whatever your default is.
