@@ -16,3 +16,4 @@ figma-design-changes.md
 .vscode/**
 .claude/**
 test/**
+dist/**

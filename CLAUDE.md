@@ -38,6 +38,7 @@ source ~/.nvm/nvm.sh && nvm use 22
 npm install
 npm run package
 ```
+`npm run package` writes `dist/claude-account-manager-<version>.vsix` (`dist/` is ignored by git and left out of the package). The same file is uploaded to the VS Code Marketplace and Open VSX.
 To install a rebuilt package locally, run `code --install-extension <vsix> --force` (add `--profile "<name>"` for each VS Code profile you use).
 
 ## Status (2026-12-03)
