@@ -207,9 +207,9 @@
   },
   "scripts": {
     "icons": "node scripts/build-icons.js",
-    "package": "vsce package",
+    "package": "node -e \"require('fs').mkdirSync('dist',{recursive:true})\" && vsce package --out dist/",
     "publish": "vsce publish",
-    "test": "node test/usage-refresh.test.js && node test/process-kill.test.js && node test/quick-add.test.js",
+    "test": "node test/usage-refresh.test.js && node test/process-kill.test.js && node test/quick-add.test.js && node test/tooltip.test.js",
     "audit": "npm audit --omit=optional"
   },
   "bugs": {

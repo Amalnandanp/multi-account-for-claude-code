@@ -10,7 +10,7 @@ A VS Code extension that switches the Claude Code extension (and the `claude` CL
 - `images/icon.png` is the marketplace icon (256 px, Figma `Logo` theme=Light @2x, with the cream export background keyed out so the corners are transparent). Since v2.1.2 both `Logo` variants are the high-contrast ink tile (#1E1A28; peach #F4A27E, sky #7DB6EC, overlap #A98BE0, cream dot #F7F3EE). `images/activity-bar.svg` is the activity bar icon. `images/glyphs.woff` holds the `accounts` icon as a font glyph (U+E000) for the status bar (`contributes.icons` → `account-switcher-accounts`), drawn with true arcs. `images/readme-banner.png` is the README banner (not packaged). `images/readme/` holds the README GIFs and screenshots (not packaged), exported at 2x from the Figma board `09 README media` and boards 04–07; the GIFs add a caption bar and cross-fades. Command and setting ids keep the old `claudeMultiAccount.` prefix so existing settings keep working. The package `name` is `claude-account-manager` (Marketplace ID `amalnandanp.claude-account-manager`), because `multi-account-for-claude-code` was taken on the Marketplace by another publisher; the GitHub repo keeps its old name.
 
 ## Tests and CI
-- `npm test` runs `test/usage-refresh.test.js`, `test/process-kill.test.js` and `test/quick-add.test.js` (14 checks, no dependencies): they load `src/extension.js` with a stubbed `vscode` and a fake `claude`, in a temp HOME. The kill and quick-add tests are POSIX only (they use shell scripts as fake programs). Add a check there when changing `refreshUsage`, `runClaude`, `stopChild` or `quickAdd`.
+- `npm test` runs `test/usage-refresh.test.js`, `test/process-kill.test.js`, `test/quick-add.test.js` and `test/tooltip.test.js` (17 checks, no dependencies): they load `src/extension.js` with a stubbed `vscode` and a fake `claude`, in a temp HOME. The kill and quick-add tests are POSIX only (they use shell scripts as fake programs). Add a check there when changing `refreshUsage`, `runClaude`, `stopChild` or `quickAdd`.
 - `.github/workflows/ci.yml` runs the tests, `npm audit`, `vsce package` and a package-contents check on every PR (Ubuntu and macOS, read-only token). `test/**` is excluded from the `.vsix`.
 
 ## How it works
@@ -38,6 +38,7 @@ source ~/.nvm/nvm.sh && nvm use 22
 npm install
 npm run package
 ```
+`npm run package` writes `dist/claude-account-manager-<version>.vsix` (`dist/` is ignored by git and left out of the package). The same file is uploaded to the VS Code Marketplace and Open VSX.
 To install a rebuilt package locally, run `code --install-extension <vsix> --force` (add `--profile "<name>"` for each VS Code profile you use).
 
 ## Status (2026-12-03)
