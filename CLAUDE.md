@@ -41,6 +41,6 @@ The user has VS Code profiles: Default, Python, Angular, PHP Web Development, No
 - The user's accounts are "Amal Work" (default `~/.claude`, a Claude Team seat) and "Amal Personal" (`~/.claude-amal-personal-2`). The old folders `~/.claude-personal` and `~/.claude-amal-nandan-p` were deleted on 2026-12-02, and the `claude-personal` alias in `~/.zshrc` now points at `~/.claude-amal-personal-2`.
 
 ## Next steps
-1. Upload the `.vsix` on the marketplace manage page (New extension → Visual Studio Code). Installs from the old `your-publisher-id.*` build are a different extension ID; users install the Marketplace one once (accounts carry over, they live in `~/.claude-multi-account.json`).
+1. Published on the Marketplace on 2026-12-03 as `amalnandanp.claude-account-manager` 2.1.1 (uploaded by hand on marketplace.visualstudio.com/manage). For a new version: bump `version`, update CHANGELOG, `npm run package`, then upload the new `.vsix` there (or `npx vsce publish` with the user's own Azure DevOps token). All six local profiles now run the Marketplace build; the old `your-publisher-id.*` build is uninstalled.
 2. Optionally publish to Open VSX too (Cursor, Windsurf, VSCodium).
 3. Keep the README's "unofficial, not affiliated with Anthropic" disclaimer. Don't start the extension name with "Claude".
