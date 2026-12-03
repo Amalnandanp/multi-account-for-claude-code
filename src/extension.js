@@ -1563,13 +1563,39 @@ function hoverCard(acc, info, limits, footer) {
   return { uri: `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`, width: w, height: h };
 }
 
-const HOVER_COMMANDS = ['claudeMultiAccount.switch', 'claudeMultiAccount.refresh', 'claudeMultiAccount.settings', 'claudeMultiAccount.manage'];
+const HOVER_COMMANDS = ['claudeMultiAccount.switch', 'claudeMultiAccount.refresh', 'claudeMultiAccount.settings', 'claudeMultiAccount.manage', 'claudeMultiAccount.add'];
 
-/** Everything from files is drawn into the image as escaped text, or added with appendText. */
-function tooltipFor(acc, info, usage, pinned) {
+const LINK = {
+  switch: '[$(arrow-swap) Switch account](command:claudeMultiAccount.switch)',
+  refresh: '[$(refresh) Refresh](command:claudeMultiAccount.refresh)',
+  settings: '[$(settings) Settings](command:claudeMultiAccount.settings)',
+  signIn: '[$(account) Sign in](command:claudeMultiAccount.manage)',
+  add: '[$(add) Add account](command:claudeMultiAccount.add)',
+};
+const links = (list) => list.filter(Boolean).join(' &nbsp;&nbsp; ');
+
+/**
+ * Everything from files is drawn into the image as escaped text, or added with appendText.
+ * `canSwitch`: another signed-in account exists, so "Switch account" has somewhere to go.
+ * `anySignedIn`: false on a new computer; then there is no account to show, only "Add account".
+ */
+function tooltipFor(acc, info, usage, pinned, { canSwitch = true, anySignedIn = true } = {}) {
   const md = new vscode.MarkdownString(undefined, true);
   md.supportHtml = true;
   md.isTrusted = { enabledCommands: HOVER_COMMANDS };
+  if (!info.signedIn) {
+    // No avatar or empty usage card for an account that is not signed in: just what to do next.
+    if (anySignedIn) {
+      md.appendMarkdown('**');
+      md.appendText(acc.label);
+      md.appendMarkdown('** is not signed in\n\nSign in to use it with Claude Code and see its usage here.\n\n---\n\n');
+      md.appendMarkdown(links([LINK.signIn, canSwitch && LINK.switch, LINK.settings]));
+    } else {
+      md.appendMarkdown('**No Claude account signed in**\n\nAdd your Claude account to use Claude Code and see your usage here.\n\n---\n\n');
+      md.appendMarkdown(links([LINK.add, LINK.settings]));
+    }
+    return md;
+  }
   const limits = usage ? usage.limits.slice(0, 4) : [];
   const footer = usage && limits.length ? `Updated ${agoText(usage.fetchedAt)}${pinned ? ' · pinned to this project' : ''}` : pinned ? 'Pinned to this project' : '';
   const card = hoverCard(acc, info, limits, footer);
@@ -1580,11 +1606,7 @@ function tooltipFor(acc, info, usage, pinned) {
   ].join(', ');
   md.appendMarkdown(`<img src="${card.uri}" width="${card.width}" height="${card.height}" alt="${escHtml(alt)}">\n\n`);
   md.appendMarkdown('---\n\n');
-  md.appendMarkdown(
-    info.signedIn
-      ? '[$(arrow-swap) Switch account](command:claudeMultiAccount.switch) &nbsp;&nbsp; [$(refresh) Refresh](command:claudeMultiAccount.refresh) &nbsp;&nbsp; [$(settings) Settings](command:claudeMultiAccount.settings)'
-      : '[$(account) Sign in](command:claudeMultiAccount.manage) &nbsp;&nbsp; [$(arrow-swap) Switch account](command:claudeMultiAccount.switch) &nbsp;&nbsp; [$(settings) Settings](command:claudeMultiAccount.settings)'
-  );
+  md.appendMarkdown(links([canSwitch && LINK.switch, LINK.refresh, LINK.settings]));
   return md;
 }
 
@@ -1602,7 +1624,9 @@ function activate(context) {
   const terminalEnv = context.environmentVariableCollection;
 
   refreshAll = () => {
-    const { active: acc, duplicateOf } = snapshot();
+    const { accounts, active: acc, infos, duplicateOf } = snapshot();
+    const usable = (a) => infos.get(a.id).signedIn && !duplicateOf.has(a.id);
+    const hover = { canSwitch: accounts.some((a) => a !== acc && usable(a)), anySignedIn: accounts.some((a) => infos.get(a.id).signedIn) };
     const pinned = isPinned();
     const info = acc ? accountInfo(acc) : { signedIn: false };
     const flags = `${pinned ? ' $(pin)' : ''}${acc && duplicateOf.has(acc.id) ? ' $(error)' : ''}`;
@@ -1619,7 +1643,7 @@ function activate(context) {
       // Signed out: say what to do, and take people to the sidebar to sign in.
       bar.text = `$(account) Sign in to Claude${flags}`;
       bar.command = 'claudeMultiAccount.manage';
-      bar.tooltip = tooltipFor(acc, info, usage, pinned);
+      bar.tooltip = tooltipFor(acc, info, usage, pinned, hover);
     } else {
       bar.command = 'claudeMultiAccount.switch';
       if (pct !== undefined && pct >= 100) {
@@ -1631,7 +1655,7 @@ function activate(context) {
         // 80% or more: peach text, so you notice before you hit the limit.
         if (pct !== undefined && pct >= 80) bar.color = new vscode.ThemeColor('accountSwitcher.statusWarning');
       }
-      bar.tooltip = tooltipFor(acc, info, usage, pinned);
+      bar.tooltip = tooltipFor(acc, info, usage, pinned, hover);
     }
     bar.show();
 

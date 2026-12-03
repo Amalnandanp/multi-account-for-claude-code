@@ -8,7 +8,9 @@
 - The sign-in card's **Cancel** is now the same outlined button used elsewhere, at the right end of the card next to the link's expiry time.
 - The Usage view no longer shows a scroll bar when it fits: the extra space under "Updated …" is gone, and the clock icon is the same size as that text.
 - Status bar hover card: smaller avatar, name and email; the plan badge has its icon and lines up with the name; the ring percentages are centred (even 100% fits inside); "Updated …" has the clock icon and less space under it.
-- Under the hood: the extension now has automated tests (`npm test`) and a GitHub check that runs them and builds the package on every change.
+- Status bar hover when signed out: no avatar or empty usage card for a placeholder account, just what to do next (**Add account** when nothing is signed in, **Sign in** for a signed-out account).
+- **Switch account** in the hover only appears when there is another signed-in account to switch to.
+- Under the hood: the extension now has automated tests (`npm test`, 17 checks) and a GitHub check that runs them and builds the package on every change.
 
 ## 2.1.2
 
