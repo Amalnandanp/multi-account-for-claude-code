@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- **Empty state when no account is signed in.** A new computer where Claude Code was never logged in now shows a small illustration, "Add your Claude account" and the Add account button, instead of a "Not signed in" card with the old email and sign-in method form. Add account signs in to the default `~/.claude` folder, so Claude Code works straight away and no extra folder is created.
+- A signed-out account among signed-in ones shows a single **Sign in** button instead of the old form.
+- The Usage view says "Usage appears here after you sign in." until an account is signed in.
+- The sign-in card's **Cancel** is now the same outlined button used elsewhere, at the right end of the card next to the link's expiry time.
+- The Usage view no longer shows a scroll bar when it fits: the extra space under "Updated …" is gone, and the clock icon is the same size as that text.
+- Status bar hover card: smaller avatar, name and email; the plan badge has its icon and lines up with the name; the ring percentages are centred (even 100% fits inside); "Updated …" has the clock icon and less space under it.
+
 ## 2.1.2
 
 - New, higher-contrast logo: the two accounts are brighter peach and sky circles on a dark ink tile, with a cream dot for the active account. The old pastel-on-cream icon was hard to pick out in the extensions list, in light and dark themes alike. The Marketplace icon and README banner use it.

@@ -946,12 +946,26 @@ function settleNewAccount(acc, info) {
 
 // ---------- account management ----------
 
+/** True when at least one listed account is signed in. */
+const anySignedIn = (accounts = getAccounts()) => accounts.some((a) => accountInfo(a).signedIn);
+
 /** "Add account": a new folder and a browser sign-in straight away; the name comes from the login. */
 function quickAdd() {
-  if (getAccounts().some((a) => a.createdFolder && pending.has(a.id))) {
+  const accounts = getAccounts();
+  if (accounts.some((a) => (a.createdFolder || !anySignedIn(accounts)) && pending.get(a.id)?.kind === 'login')) {
     return vscode.window.showInformationMessage('Finish the sign-in that is already open in your browser first.');
   }
   if (cliMissing()) return;
+  // Nothing signed in yet (a new computer): sign in to the account already listed, the active one
+  // or ~/.claude, so Claude Code works straight away and no "Not signed in" card is left behind.
+  const first = !anySignedIn(accounts) && (activeAccount(accounts) || accounts.find((a) => !a.configDir));
+  if (first) {
+    if (!first.configDir && first.label === 'Default') {
+      // Named after the login once it succeeds, like any other added account.
+      writeStore(accounts.map((a) => (a.id === first.id ? { ...a, auto: true } : a)));
+    }
+    return startLogin(findAccount(first.id) || first, { method: 'claudeai' });
+  }
   const { error, acc } = createAccount({});
   if (error) return vscode.window.showErrorMessage(error.message);
   startLogin(acc, { method: 'claudeai' });
@@ -1148,7 +1162,11 @@ class AccountsViewProvider {
 
   post(message = this.state()) {
     if (!this.view) return;
-    if (message.type === 'state' && message.accounts) this.view.description = String(message.accounts.filter((a) => !(a.isNew && a.pending)).length);
+    if (message.type === 'state' && message.accounts) {
+      // With nothing signed in the view shows its empty state, so the count is 0.
+      const none = !message.accounts.some((a) => a.signedIn);
+      this.view.description = none ? '0' : String(message.accounts.filter((a) => !(a.isNew && a.pending)).length);
+    }
     this.view.webview.postMessage(message);
   }
 
@@ -1268,11 +1286,13 @@ class UsageViewProvider extends AccountsViewProvider {
 
   state() {
     const { active, infos } = snapshot();
-    if (!active) return { type: 'state', account: null };
+    const anyIn = [...infos.values()].some((i) => i.signedIn);
+    if (!active) return { type: 'state', account: null, anySignedIn: anyIn };
     const info = infos.get(active.id);
     return {
       type: 'state',
       pinned: isPinned(),
+      anySignedIn: anyIn,
       account: {
         id: active.id,
         label: active.label,
@@ -1437,6 +1457,29 @@ function hoverInk() {
       };
 }
 
+/** The design's 16 px icons (media/icons.js), for drawing into the hover image. Read once. */
+let iconCache;
+function iconPaths() {
+  if (iconCache) return iconCache;
+  try {
+    const src = fs.readFileSync(path.join(__dirname, '..', 'media', 'icons.js'), 'utf8');
+    iconCache = JSON.parse(src.slice(src.indexOf('{'), src.lastIndexOf('}') + 1));
+  } catch {
+    iconCache = {};
+  }
+  return iconCache;
+}
+const PLAN_ICON_NAMES = { free: 'plan-free', pro: 'plan-pro', max: 'plan-max', ultra: 'plan-ultra', team: 'plan-team', enterprise: 'plan-enterprise' };
+/** An icon as a nested SVG at (x, y), tinted through currentColor. */
+function iconSvg(name, x, y, size, color) {
+  const body = iconPaths()[name];
+  return body ? `<svg x="${x}" y="${y}" width="${size}" height="${size}" viewBox="0 0 16 16" fill="none" color="${color}">${body}</svg>` : '';
+}
+
+/** Text width for the plan badge, from rough per-letter widths of the system UI font at weight 500. */
+const badgeTextWidth = (text, size) =>
+  [...String(text)].reduce((w, ch) => w + (/[ilj.,']/.test(ch) ? 0.27 : /[frt]/.test(ch) ? 0.38 : /[mw]/.test(ch) ? 0.86 : /[MW]/.test(ch) ? 0.9 : /[A-Z]/.test(ch) ? 0.66 : 0.57), 0) * size;
+
 /** Rough text width for laying out the plan badge after the name. */
 const textWidth = (text, size, bold) => [...String(text)].length * size * (bold ? 0.54 : 0.52);
 const clip = (text, max) => {
@@ -1452,33 +1495,40 @@ function hoverCard(acc, info, limits, footer) {
   const t = hoverInk();
   const W = 346;
   // VS Code's hover box adds about 4 px above and 8 px at the sides; this tops it up to an even 12 px.
-  const PAD = { top: 8, side: 4, bottom: 4 };
+  const PAD = { top: 8, side: 4, bottom: 1 };
   const GAP = 10;
   const CW = (W - GAP) / 2;
   const CH = 132;
-  const head = 36;
+  const head = 31;
   const rows = Math.ceil(limits.length / 2);
   const body = limits.length ? head + 12 + rows * CH + (rows - 1) * GAP : head - 4;
-  const height = body + (footer ? 26 : 0);
+  const height = body + (footer ? 18 : 0);
   const name = clip(acc.label, 30);
-  const nameW = Math.min(textWidth(name, 14, true), 220);
+  const nameW = Math.min(textWidth(name, 13, true), 220);
   const parts = [];
 
-  const av = avatarSvg(initialsOf(acc.label), AVATAR_STYLES[t.theme].solid, 32);
+  // Text is placed by explicit baselines (about 0.35 em below a centre line): an <img> SVG does not
+  // centre reliably with dominant-baseline, which left the badge and ring values off centre.
+  const mid = 9; // centre line of the name row
+  const av = avatarSvg(initialsOf(acc.label), AVATAR_STYLES[t.theme].solid, 28);
   parts.push(
-    av.replace('<svg ', '<svg x="0" y="0" '),
-    `<text x="42" y="14" ${SVG_FONT} font-size="14" font-weight="600" fill="${t.ink}">${escHtml(name)}</text>`
+    av.replace('<svg ', '<svg x="0" y="1" '),
+    `<text x="38" y="${mid + 4.5}" ${SVG_FONT} font-size="13" font-weight="600" fill="${t.ink}">${escHtml(name)}</text>`
   );
   if (info.plan) {
-    const bw = textWidth(info.plan, 11, false) + 14;
-    const bx = 42 + nameW + 8;
+    const glyph = PLAN_ICON_NAMES[info.plan.toLowerCase()] && iconPaths()[PLAN_ICON_NAMES[info.plan.toLowerCase()]];
+    const textW = badgeTextWidth(info.plan, 10.5);
+    const bw = (glyph ? 6 + 12 + 4 : 8) + textW + 7;
+    const bx = 38 + nameW + 8;
+    const tx = bx + (glyph ? 22 : 8);
     parts.push(
-      `<rect x="${bx + 0.5}" y="0.5" width="${bw - 1}" height="18" rx="9" fill="${t.badge.fill}" stroke="${t.badge.line}"/>`,
-      `<text x="${bx + bw / 2}" y="10" text-anchor="middle" dominant-baseline="central" ${SVG_FONT} font-size="11" font-weight="500" fill="${t.badge.fg}">${escHtml(info.plan)}</text>`
+      `<rect x="${bx + 0.5}" y="${mid - 9 + 0.5}" width="${bw - 1}" height="17" rx="8.5" fill="${t.badge.fill}" stroke="${t.badge.line}"/>`,
+      glyph ? iconSvg(PLAN_ICON_NAMES[info.plan.toLowerCase()], bx + 6, mid - 6, 12, t.badge.fg) : '',
+      `<text x="${tx}" y="${mid + 3.7}" ${SVG_FONT} font-size="10.5" font-weight="500" fill="${t.badge.fg}">${escHtml(info.plan)}</text>`
     );
   }
   const sub = info.signedIn ? [info.email, info.org && !isPersonalOrg(info) ? info.org : ''].filter(Boolean).join(' · ') : 'Not signed in';
-  parts.push(`<text x="42" y="31" ${SVG_FONT} font-size="12" fill="${t.muted}">${escHtml(clip(sub, 48))}</text>`);
+  parts.push(`<text x="38" y="28.5" ${SVG_FONT} font-size="11" fill="${t.muted}">${escHtml(clip(sub, 52))}</text>`);
 
   limits.forEach((l, i) => {
     const x = (i % 2) * (CW + GAP);
@@ -1496,12 +1546,17 @@ function hoverCard(acc, info, limits, footer) {
     parts.push(
       `<rect x="${x + 0.5}" y="${y + 0.5}" width="${CW - 1}" height="${CH - 1}" rx="10" fill="${t.card}" stroke="${t.line}"/>`,
       `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${t.track}" stroke-width="5"/>${arc}`,
-      `<text x="${cx}" y="${cy + 0.5}" text-anchor="middle" dominant-baseline="central" ${SVG_FONT} font-size="14" font-weight="600" fill="${t.ink}">${pct}%</text>`,
+      // 12 px keeps even "100%" (about 30 px wide) well inside the ring's 44 px opening.
+      `<text x="${cx}" y="${cy + 4.2}" text-anchor="middle" ${SVG_FONT} font-size="12" font-weight="600" fill="${t.ink}">${pct}%</text>`,
       `<text x="${cx}" y="${y + 96}" text-anchor="middle" ${SVG_FONT} font-size="13" font-weight="600" fill="${t.ink}">${escHtml(shortLimit(l.label))}</text>`,
       `<text x="${cx}" y="${y + 114}" text-anchor="middle" ${SVG_FONT} font-size="11" fill="${t.muted}">${escHtml(clip(resetText(l.resetsAt) || `${100 - pct}% left`, 26))}</text>`
     );
   });
-  if (footer) parts.push(`<text x="0" y="${body + 20}" ${SVG_FONT} font-size="11" fill="${t.muted}">${escHtml(clip(footer, 60))}</text>`);
+  if (footer) {
+    // Clock as in the Usage view, sized to the text; less space below it, matching the space above the avatar.
+    const clock = footer.startsWith('Updated') ? iconSvg('history', 0, body + 5, 12, t.muted) : '';
+    parts.push(clock, `<text x="${clock ? 17 : 0}" y="${body + 15}" ${SVG_FONT} font-size="11" fill="${t.muted}">${escHtml(clip(footer, 58))}</text>`);
+  }
   const w = W + PAD.side * 2;
   const h = height + PAD.top + PAD.bottom;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><g transform="translate(${PAD.side} ${PAD.top})">${parts.join('')}</g></svg>`;

@@ -3,6 +3,7 @@
   'use strict';
   const vscode = acquireVsCodeApi();
   const app = document.getElementById('app');
+  document.body.classList.add('usage-view');
   const ICONS = window.ICONS || {};
   let state = { account: null };
 
@@ -138,6 +139,10 @@
 
   function render() {
     const a = state.account;
+    if (!state.anySignedIn && (!a || !a.signedIn)) {
+      app.innerHTML = `<p class="empty">Usage appears here after you sign in.</p>`;
+      return;
+    }
     if (!a) {
       app.innerHTML = `<p class="empty">The active Claude account is not in your list.</p>`;
       return;
