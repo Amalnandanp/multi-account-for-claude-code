@@ -122,14 +122,17 @@
   function body(a) {
     const u = a.usage;
     if (!u || !u.limits.length) {
-      return `<p class="muted">No usage saved yet. It appears after you use Claude Code with this account.</p>`;
+      return a.updating
+        ? `<p class="muted">Getting usage from Claude Code…</p>`
+        : `<p class="muted">No usage saved yet. Press refresh, or use Claude Code with this account.</p>`;
     }
-    const old = u.fetchedAt && Date.now() - u.fetchedAt > 2 * HOUR;
+    const old = !a.updating && u.fetchedAt && Date.now() - u.fetchedAt > 2 * HOUR;
+    const note = a.updating ? ' · updating…' : old ? '. Couldn’t update it: check you’re online, then press refresh.' : '';
     return `
       ${u.limits.map(meter).join('')}
       ${u.spend ? spendMeter(u.spend) : ''}
-      <p class="updated ${old ? 'old' : ''}" title="${esc(new Date(u.fetchedAt).toLocaleString())}">
-        ${icon('history')}Updated ${esc(ago(u.fetchedAt))}${old ? '. Use Claude with this account to update it.' : ''}
+      <p class="updated ${old ? 'old' : ''}" title="${esc(new Date(u.fetchedAt).toLocaleString())}" aria-live="polite">
+        ${icon('history')}Updated ${esc(ago(u.fetchedAt))}${esc(note)}
       </p>`;
   }
 
