@@ -1,0 +1,134 @@
+# Publishes a release to the VS Code Marketplace and Open VSX.
+# Runs when a GitHub Release is published (tag v<version> or <version>, matching package.json),
+# or by hand from the Actions tab for an existing tag.
+# Both stores use trusted publishing (GitHub OIDC), so no token secrets are stored. The trusted
+# publisher on each store must name owner Amalnandanp, repo multi-account-for-claude-code,
+# workflow publish.yml and environment release.
+# Set the repo variable PUBLISH_MARKETPLACE to false to skip the VS Code Marketplace.
+name: Publish
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to publish (for example v2.3.0)
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.tag }}
+
+jobs:
+  build:
+    name: Test and package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      vsix: ${{ steps.pkg.outputs.vsix }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm audit --omit=optional
+      - name: Check the tag matches package.json
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [ "${TAG#v}" != "$version" ]; then
+            echo "::error::Tag $TAG does not match package.json version $version"
+            exit 1
+          fi
+      - id: pkg
+        name: Package
+        run: |
+          npm run package
+          vsix="claude-account-manager-$(node -p "require('./package.json').version").vsix"
+          test -f "dist/$vsix"
+          npx vsce ls > files.txt
+          if grep -E '^(test/|docs/|scripts/|CLAUDE\.md|\.github/)' files.txt; then
+            echo "::error::Files that should not be packaged are in the .vsix"
+            exit 1
+          fi
+          echo "vsix=$vsix" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: vsix
+          path: dist/${{ steps.pkg.outputs.vsix }}
+          if-no-files-found: error
+          retention-days: 30
+
+  publish:
+    name: Publish to the stores
+    needs: build
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: read
+      id-token: write # trusted publishing (OIDC) on both stores
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      # Only for the pinned vsce and ovsx; no install scripts in the job that holds the tokens.
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: vsix
+          path: dist
+      # The OIDC token is exchanged once for a 15-minute Marketplace credential, so this
+      # step publishes right away and is never retried within the run.
+      - name: Publish to the VS Code Marketplace (Trusted Publishing)
+        if: vars.PUBLISH_MARKETPLACE != 'false'
+        env:
+          VSIX: dist/${{ needs.build.outputs.vsix }}
+        run: npx --no-install vsce publish --oidc --packagePath "$VSIX"
+      - name: Marketplace skipped
+        if: vars.PUBLISH_MARKETPLACE == 'false'
+        run: echo "::notice::PUBLISH_MARKETPLACE is false, skipping the VS Code Marketplace"
+      # The short-lived Open VSX token is exchanged for this run's OIDC ID token.
+      - name: Publish to Open VSX (trusted publishing)
+        env:
+          VSIX: dist/${{ needs.build.outputs.vsix }}
+        run: npx --no-install ovsx publish "$VSIX" --trusted-publishing
+
+  attach:
+    name: Attach the .vsix to the release
+    needs: [build, publish]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: vsix
+          path: dist
+      - name: Upload the release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VSIX: dist/${{ needs.build.outputs.vsix }}
+        run: |
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "::notice::No GitHub Release for $TAG, skipping the asset upload"
+            exit 0
+          fi
+          gh release upload "$TAG" "$VSIX" --repo "$GITHUB_REPOSITORY" --clobber
