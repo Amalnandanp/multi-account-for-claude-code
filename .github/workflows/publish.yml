@@ -1,8 +1,10 @@
 # Publishes a release to the VS Code Marketplace and Open VSX.
 # Runs when a GitHub Release is published (tag v<version> or <version>, matching package.json),
 # or by hand from the Actions tab for an existing tag.
-# Secrets VSCE_PAT and OVSX_PAT live in the "release" environment (or the repo); a store whose
-# secret is missing is skipped with a notice.
+# VS Code Marketplace: Trusted Publishing (GitHub OIDC, no token). The Marketplace policy must name
+# owner Amalnandanp, repo multi-account-for-claude-code, workflow publish.yml, environment release.
+# Set the repo variable PUBLISH_MARKETPLACE to false to skip it.
+# Open VSX: secret OVSX_PAT in the "release" environment; skipped with a notice when missing.
 name: Publish
 
 on:
@@ -77,6 +79,7 @@ jobs:
     environment: release
     permissions:
       contents: read
+      id-token: write # Marketplace Trusted Publishing (OIDC)
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -92,16 +95,16 @@ jobs:
         with:
           name: vsix
           path: dist
-      - name: Publish to the VS Code Marketplace
+      # The OIDC token is exchanged once for a 15-minute Marketplace credential, so this
+      # step publishes right away and is never retried within the run.
+      - name: Publish to the VS Code Marketplace (Trusted Publishing)
+        if: vars.PUBLISH_MARKETPLACE != 'false'
         env:
-          VSCE_PAT: ${{ secrets.VSCE_PAT }}
           VSIX: dist/${{ needs.build.outputs.vsix }}
-        run: |
-          if [ -z "$VSCE_PAT" ]; then
-            echo "::notice::VSCE_PAT is not set, skipping the VS Code Marketplace"
-            exit 0
-          fi
-          npx --no-install vsce publish --packagePath "$VSIX" -p "$VSCE_PAT"
+        run: npx --no-install vsce publish --oidc --packagePath "$VSIX"
+      - name: Marketplace skipped
+        if: vars.PUBLISH_MARKETPLACE == 'false'
+        run: echo "::notice::PUBLISH_MARKETPLACE is false, skipping the VS Code Marketplace"
       - name: Publish to Open VSX
         env:
           OVSX_PAT: ${{ secrets.OVSX_PAT }}
