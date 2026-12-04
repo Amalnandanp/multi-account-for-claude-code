@@ -1,10 +1,10 @@
 # Publishes a release to the VS Code Marketplace and Open VSX.
 # Runs when a GitHub Release is published (tag v<version> or <version>, matching package.json),
 # or by hand from the Actions tab for an existing tag.
-# VS Code Marketplace: Trusted Publishing (GitHub OIDC, no token). The Marketplace policy must name
-# owner Amalnandanp, repo multi-account-for-claude-code, workflow publish.yml, environment release.
-# Set the repo variable PUBLISH_MARKETPLACE to false to skip it.
-# Open VSX: secret OVSX_PAT in the "release" environment; skipped with a notice when missing.
+# Both stores use trusted publishing (GitHub OIDC), so no token secrets are stored. The trusted
+# publisher on each store must name owner Amalnandanp, repo multi-account-for-claude-code,
+# workflow publish.yml and environment release.
+# Set the repo variable PUBLISH_MARKETPLACE to false to skip the VS Code Marketplace.
 name: Publish
 
 on:
@@ -79,7 +79,7 @@ jobs:
     environment: release
     permissions:
       contents: read
-      id-token: write # Marketplace Trusted Publishing (OIDC)
+      id-token: write # trusted publishing (OIDC) on both stores
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -105,16 +105,11 @@ jobs:
       - name: Marketplace skipped
         if: vars.PUBLISH_MARKETPLACE == 'false'
         run: echo "::notice::PUBLISH_MARKETPLACE is false, skipping the VS Code Marketplace"
-      - name: Publish to Open VSX
+      # The short-lived Open VSX token is exchanged for this run's OIDC ID token.
+      - name: Publish to Open VSX (trusted publishing)
         env:
-          OVSX_PAT: ${{ secrets.OVSX_PAT }}
           VSIX: dist/${{ needs.build.outputs.vsix }}
-        run: |
-          if [ -z "$OVSX_PAT" ]; then
-            echo "::notice::OVSX_PAT is not set, skipping Open VSX"
-            exit 0
-          fi
-          npx --no-install ovsx publish "$VSIX" -p "$OVSX_PAT"
+        run: npx --no-install ovsx publish "$VSIX" --trusted-publishing
 
   attach:
     name: Attach the .vsix to the release
