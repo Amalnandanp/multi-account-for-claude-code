@@ -33,6 +33,15 @@ A VS Code extension that switches the Claude Code extension (and the `claude` CL
 - Webview: everything from files goes through `esc()`; tooltips use `appendText` for data.
 - Write the store only with `writeStore()` (atomic). Never overwrite an unreadable store without backing it up.
 
+## Changelog rules
+- Every release gets `## <version> — <YYYY-MM-DD>` (newest first), then only the sections it needs, always in this order: `### New features` (something users can do that they couldn't before), `### Design and usability` (how existing things look or behave), `### Fixes` (something that was broken now works), `### Security and privacy`, `### Under the hood` (tests, requirements, packaging; only what a user might care about).
+- One bullet per change, written for users: what they see or can do now. Bold the name of a headline feature. Name buttons and settings exactly as the UI shows them.
+- No internal process: no "we found/verified/concluded", no research, no comparisons with other extensions, no repo or CI chores (workflows, badges, README edits). Those stay out of the changelog.
+- Add the entry in the same PR as the change, under the version being prepared.
+
+## Public files (the repo is public)
+README, CHANGELOG, CLAUDE.md, SECURITY, code comments, commit messages, PR descriptions and release notes are all public. Describe features and decisions as plain facts ("Switching reloads the window"), never how we arrived at them. Keep out of them: market or competitor research, other extensions' names or numbers, plans and roadmap, design-review notes, and anyone's personal details (account names, emails, folders, local setup). Those belong in private notes only.
+
 ## Build and install locally
 Node 16 is the shell default and is too old for vsce, so use Node 22 from nvm. `@vscode/vsce` is a pinned devDependency (with a `minimatch` override that keeps `npm audit` clean):
 ```
