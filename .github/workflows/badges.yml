@@ -1,0 +1,50 @@
+# Refreshes the VS Code Marketplace badges in the README once a day.
+# shields.io retired its Marketplace badges, so this writes shields "endpoint" JSON files and
+# force-pushes them as a single commit to the `badges` branch (master is PR-only).
+# The README points at https://raw.githubusercontent.com/<repo>/badges/<file>.json.
+name: Badges
+
+on:
+  schedule:
+    - cron: '17 4 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: badges
+  cancel-in-progress: true
+
+jobs:
+  update:
+    name: Update Marketplace badges
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - name: Query the Marketplace
+        run: node scripts/marketplace-badges.js "$RUNNER_TEMP/badges"
+      - name: Push to the badges branch if anything changed
+        run: |
+          out="$RUNNER_TEMP/badges"
+          if git fetch --quiet --depth=1 origin badges 2> /dev/null; then
+            same=1
+            for f in "$out"/*.json; do
+              git show "FETCH_HEAD:$(basename "$f")" 2> /dev/null | cmp -s - "$f" || same=0
+            done
+            if [ "$same" = 1 ]; then
+              echo "Badges unchanged"
+              exit 0
+            fi
+          fi
+          git switch --orphan badges-new
+          cp "$out"/*.json .
+          git add -- *.json
+          git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit --quiet -m "Update Marketplace badges"
+          git push --force origin HEAD:refs/heads/badges
