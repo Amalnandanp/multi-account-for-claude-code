@@ -6,6 +6,8 @@ Use several Claude accounts in VS Code, such as **work** and **personal**, and s
 
 **[Install from the Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=amalnandanp.claude-account-manager)**, or run `ext install amalnandanp.claude-account-manager` in VS Code's Quick Open (Ctrl+P / Cmd+P).
 
+Using **Cursor, Windsurf, VSCodium** or another VS Code–based editor? **[Get it from Open VSX](https://open-vsx.org/extension/amalnandanp/claude-account-manager)**, or search for `amalnandanp.claude-account-manager` in the editor's Extensions view.
+
 > **Unofficial.** This extension is a community project. It is not made, endorsed or supported by Anthropic. "Claude" and "Claude Code" are trademarks of Anthropic, PBC.
 
 ## See it in action
@@ -90,7 +92,7 @@ The sidebar takes its surfaces from your VS Code theme and adds a single lilac a
 
 You need the [Claude Code](https://marketplace.visualstudio.com/items?itemName=anthropic.claude-code) extension. It includes the `claude` program this extension uses to sign in.
 
-1. Install [Account Switcher for Claude](https://marketplace.visualstudio.com/items?itemName=amalnandanp.claude-account-manager) from the Marketplace. Your current Claude login appears as the first account.
+1. Install [Account Switcher for Claude](https://marketplace.visualstudio.com/items?itemName=amalnandanp.claude-account-manager) from the Marketplace (or from [Open VSX](https://open-vsx.org/extension/amalnandanp/claude-account-manager) in Cursor, Windsurf and VSCodium). Your current Claude login appears as the first account.
 2. Open **Account Switcher** in the activity bar and click **Add account**.
 3. Sign in in your browser. The account is added and named after your login. Rename it any time.
 4. Click the account's **Inactive** pill to make it active. The window reloads with the new account.
