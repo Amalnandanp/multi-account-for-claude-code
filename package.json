@@ -2,7 +2,7 @@
   "name": "claude-account-manager",
   "displayName": "Account Switcher for Claude",
   "description": "Switch between Claude accounts and see session and weekly usage, right inside VS Code.",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "publisher": "amalnandanp",
   "license": "MIT",
   "icon": "images/icon.png",
@@ -82,6 +82,11 @@
         "title": "Open Settings",
         "category": "Account Switcher",
         "icon": "$(settings-gear)"
+      },
+      {
+        "command": "claudeMultiAccount.rate",
+        "title": "Rate the Extension",
+        "category": "Account Switcher"
       }
     ],
     "viewsContainers": {
@@ -143,6 +148,11 @@
           "command": "claudeMultiAccount.refresh",
           "when": "view == claudeMultiAccount.usage",
           "group": "navigation@1"
+        },
+        {
+          "command": "claudeMultiAccount.rate",
+          "when": "view == claudeMultiAccount.accounts",
+          "group": "3_feedback@1"
         }
       ],
       "commandPalette": [
@@ -209,7 +219,7 @@
     "icons": "node scripts/build-icons.js",
     "package": "node -e \"require('fs').mkdirSync('dist',{recursive:true})\" && vsce package --out dist/",
     "publish": "vsce publish",
-    "test": "node test/usage-refresh.test.js && node test/process-kill.test.js && node test/quick-add.test.js && node test/tooltip.test.js",
+    "test": "node test/usage-refresh.test.js && node test/process-kill.test.js && node test/quick-add.test.js && node test/tooltip.test.js && node test/rating.test.js",
     "audit": "npm audit --omit=optional"
   },
   "bugs": {

@@ -574,3 +574,34 @@ body.usage-view { padding-bottom: 0; }
 .empty-art .plus { fill: var(--primary-fg); }
 .empty-art .spark { fill: var(--lilac); opacity: 0.7; }
 .empty-art .spark.faint { opacity: 0.45; }
+
+/* ---------- rating card (shown once; see ratingDue in extension.js) ---------- */
+.rate {
+  margin: 12px 16px 0;
+  padding: 12px;
+  display: grid;
+  gap: 10px;
+  border: 1px solid var(--lilac);
+  border-radius: 10px;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--lilac) 14%, var(--bg)), color-mix(in srgb, var(--lilac) 4%, var(--bg)));
+  animation: fade 0.25s ease-out;
+}
+.rate-head { display: grid; grid-template-columns: 28px minmax(0, 1fr); column-gap: 10px; row-gap: 2px; align-items: start; }
+.rate-logo { grid-row: span 2; width: 28px; height: 28px; border-radius: 6px; }
+.rate h2 { margin: 0; font-size: 13px; line-height: 18px; font-weight: 600; }
+.rate p { margin: 0; font-size: 11px; line-height: 16px; color: var(--muted); }
+.rate-actions { display: flex; align-items: center; gap: 8px; }
+.rate-gap { flex: 1; }
+.btn.quiet { background: transparent; color: var(--muted); font-weight: 500; padding-left: 0; padding-right: 0; }
+.btn.quiet:hover { color: var(--ink); filter: none; }
+.rate .btn { white-space: nowrap; }
+.rate .btn .i { width: 12px; height: 12px; }
+.rate-thanks { margin: 12px 16px 0; }
+/* Narrow sidebar: the line runs full width under the logo and title; Don't ask again sits centred on top,
+   Later and Rate it centred below it. */
+body.narrow .rate-head { align-items: center; }
+body.narrow .rate-logo { grid-row: auto; }
+body.narrow .rate p { grid-column: 1 / -1; margin-top: 6px; }
+body.narrow .rate-actions { flex-wrap: wrap; justify-content: center; row-gap: 6px; }
+body.narrow .rate-actions .btn.quiet { flex-basis: 100%; }
+body.narrow .rate-gap { display: none; }
