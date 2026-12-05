@@ -313,6 +313,29 @@
     </div>`;
   }
 
+  /** Asks once for a store rating (the extension decides when). Rate it opens the store's review page. */
+  function ratingCard() {
+    if (ui.rated) {
+      return `<div class="toast rate-thanks" role="status">${icon('active')}<p>Thanks! The review page is open in your browser.</p></div>`;
+    }
+    if (!state.rating || ui.addOpen) return '';
+    const logo = document.body.dataset.logo || '';
+    return `
+      <section class="rate" aria-labelledby="rate-title">
+        <div class="rate-head">
+          ${logo ? `<img class="rate-logo" src="${esc(logo)}" alt="" width="28" height="28">` : ''}
+          <h2 id="rate-title">Enjoying Account Switcher?</h2>
+          <p>If it's been useful, a quick rating helps us improve and helps others find it.</p>
+        </div>
+        <div class="rate-actions">
+          <button type="button" class="btn quiet" data-action="rateNever">Don't ask again</button>
+          <span class="rate-gap"></span>
+          <button type="button" class="btn ghost" data-action="rateLater">Later</button>
+          <button type="button" class="btn" data-action="rate">${icon('star')}Rate it</button>
+        </div>
+      </section>`;
+  }
+
   function addSection() {
     if (!ui.addOpen) {
       const adding = state.accounts.some((a) => a.isNew && a.pending);
@@ -405,7 +428,7 @@
     const anyIn = state.accounts.some((a) => a.signedIn);
     const signingIn = state.accounts.filter((a) => a.pending === 'login');
     const main = anyIn
-      ? `<ul class="list" aria-label="Claude accounts">${ordered().map(accountCard).join('')}</ul>${addSection()}${menuHtml()}`
+      ? `<ul class="list" aria-label="Claude accounts">${ordered().map(accountCard).join('')}</ul>${addSection()}${ratingCard()}${menuHtml()}`
       : signingIn.length
         ? `<ul class="list" aria-label="Claude accounts">${signingIn.map(accountCard).join('')}</ul>`
         : emptyState();
@@ -728,6 +751,16 @@
         });
       }
       return render();
+    }
+    if (m.type === 'rated') {
+      // "Thanks!" replaces the card, then fades.
+      ui.rated = true;
+      render();
+      setTimeout(() => {
+        ui.rated = false;
+        render();
+      }, 3000);
+      return;
     }
     if (m.type === 'copied') {
       ui.copied = m.id;

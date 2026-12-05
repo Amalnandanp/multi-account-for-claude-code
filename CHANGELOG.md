@@ -2,6 +2,12 @@
 
 All notable changes to Account Switcher for Claude. Each release groups its changes under **New features**, **Design and usability**, **Fixes**, **Security and privacy** and **Under the hood**.
 
+## 2.3.0 — 2026-12-06
+
+### New features
+- **Rating card.** After a week of use and a few switches, the Accounts view asks once whether you'd rate the extension. **Rate it** opens the review page of the store you installed from: the Visual Studio Marketplace in VS Code, Open VSX in Cursor, Windsurf, VSCodium and other editors. **Later** asks again in 30 days, and **Don't ask again** stops it for good. It never appears during a sign-in.
+- **Rate the Extension** in the Accounts view's ⋯ menu and the Command Palette, for whenever you want it.
+
 ## 2.2.0 — 2026-12-03
 
 ### New features

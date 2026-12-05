@@ -638,6 +638,7 @@ async function useAccount(acc) {
   if (acc.configDir) fs.mkdirSync(expand(acc.configDir), { recursive: true });
   const pinned = isPinned();
   await writeActive(acc, pinned ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global);
+  await saveRating({ switches: (ratingState().switches || 0) + 1 });
   const info = accountInfo(acc);
   const scope = pinned ? ' for this project' : '';
   await maybeReload(
@@ -1103,6 +1104,45 @@ async function unpinProject() {
   await maybeReload(`This project is no longer pinned and follows your default account${acc ? ` (${acc.label})` : ''}.`);
 }
 
+// ---------- rating prompt ----------
+
+/**
+ * The sidebar asks for a store rating once: at least 7 days after the extension was first seen and
+ * after 3 switches. Later asks again in 30 days; Don't ask again and Rate it end it for good.
+ * The extension never sends a rating itself: Rate it only opens the store's own review page.
+ */
+const RATING = { minDays: 7, minSwitches: 3, laterDays: 30 };
+const DAY_MS = 24 * 60 * 60 * 1000;
+const REVIEW_URLS = {
+  marketplace: 'https://marketplace.visualstudio.com/items?itemName=amalnandanp.claude-account-manager&ssr=false#review-details',
+  openVsx: 'https://open-vsx.org/extension/amalnandanp/claude-account-manager/reviews',
+};
+/** Set in activate(): the extension's global state, shared by every window of this profile. */
+let memento;
+
+/** VS Code installs from the Marketplace; Cursor, Windsurf, VSCodium and others from Open VSX. */
+function reviewUrl(appName = vscode.env.appName) {
+  return /visual studio code/i.test(appName || '') ? REVIEW_URLS.marketplace : REVIEW_URLS.openVsx;
+}
+
+/** Whether the rating card is due, from the saved { firstSeen, switches, nextAt, done }. */
+function ratingDue(r, now = Date.now()) {
+  if (!r || r.done || !r.firstSeen) return false;
+  if ((r.switches || 0) < RATING.minSwitches) return false;
+  if (now < r.firstSeen + RATING.minDays * DAY_MS) return false;
+  return !r.nextAt || now >= r.nextAt;
+}
+
+const ratingState = () => (memento && memento.get('rating')) || {};
+async function saveRating(patch) {
+  if (memento) await memento.update('rating', { ...ratingState(), ...patch });
+}
+
+async function rateExtension() {
+  await saveRating({ done: true });
+  await vscode.env.openExternal(vscode.Uri.parse(reviewUrl(), true));
+}
+
 // ---------- sidebar (webview) ----------
 
 class AccountsViewProvider {
@@ -1116,7 +1156,8 @@ class AccountsViewProvider {
   resolveWebviewView(view) {
     this.view = view;
     const media = vscode.Uri.joinPath(this.extensionUri, 'media');
-    view.webview.options = { enableScripts: true, localResourceRoots: [media] };
+    const images = vscode.Uri.joinPath(this.extensionUri, 'images');
+    view.webview.options = { enableScripts: true, localResourceRoots: [media, images] };
     view.webview.html = this.html(view.webview, media);
     view.webview.onDidReceiveMessage((m) => this.onMessage(m));
     view.onDidChangeVisibility(() => view.visible && this.post());
@@ -1131,6 +1172,8 @@ class AccountsViewProvider {
       hasWorkspace: !!vscode.workspace.workspaceFolders,
       reloadAfterSwitch: vscode.workspace.getConfiguration('claudeMultiAccount').get('reloadAfterSwitch'),
       deps: { ...deps, cli: !!deps.cli },
+      // Never during a sign-in: one thing at a time.
+      rating: ratingDue(ratingState()) && ![...pending.values()].some((p) => p.kind === 'login'),
       accounts: accounts.map((a) => {
         const info = infos.get(a.id);
         const dup = duplicateOf.get(a.id);
@@ -1243,6 +1286,16 @@ class AccountsViewProvider {
         else refreshAll();
         return;
       }
+      case 'rate':
+        await rateExtension();
+        this.post();
+        return this.post({ type: 'rated' });
+      case 'rateLater':
+        await saveRating({ nextAt: Date.now() + RATING.laterDays * DAY_MS });
+        return this.post();
+      case 'rateNever':
+        await saveRating({ done: true });
+        return this.post();
       case 'pin':
         return pinProject();
       case 'unpin':
@@ -1257,12 +1310,12 @@ class AccountsViewProvider {
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource}; script-src 'nonce-${nonce}';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource}; img-src ${webview.cspSource}; script-src 'nonce-${nonce}';">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <link rel="stylesheet" href="${uri('sidebar.css')}">
 <title>${this.title}</title>
 </head>
-<body>
+<body data-logo="${webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, 'images', 'icon.png'))}">
 <main id="app" aria-live="polite"></main>
 <script nonce="${nonce}" src="${uri('icons.js')}"></script>
 <script nonce="${nonce}" src="${uri(this.script)}"></script>
@@ -1615,6 +1668,8 @@ function tooltipFor(acc, info, usage, pinned, { canSwitch = true, anySignedIn = 
 let refreshAll = () => {};
 
 function activate(context) {
+  memento = context.globalState;
+  if (!ratingState().firstSeen) saveRating({ firstSeen: Date.now() });
   const provider = new AccountsViewProvider(context.extensionUri);
   const usageProvider = new UsageViewProvider(context.extensionUri);
   const bar = vscode.window.createStatusBarItem('claudeMultiAccount.status', vscode.StatusBarAlignment.Left, 100);
@@ -1702,6 +1757,10 @@ function activate(context) {
     vscode.commands.registerCommand('claudeMultiAccount.settings', () =>
       vscode.commands.executeCommand('workbench.action.openSettings', 'claudeMultiAccount')
     ),
+    vscode.commands.registerCommand('claudeMultiAccount.rate', async () => {
+      await rateExtension();
+      provider.post();
+    }),
     vscode.commands.registerCommand('claudeMultiAccount.pin', pinProject),
     vscode.commands.registerCommand('claudeMultiAccount.unpin', unpinProject),
     vscode.commands.registerCommand('claudeMultiAccount.refresh', () => {
