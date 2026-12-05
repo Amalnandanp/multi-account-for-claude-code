@@ -189,14 +189,69 @@
       </li>`;
   }
 
+  /** An expired sign-in: an overlay on the card, which itself stays as it is. */
+  function expiredOverlay(a) {
+    if (!a.expired || a.pending) return '';
+    return `<div class="expired-overlay" role="group" aria-label="${esc(a.label)}: sign-in expired">
+        <div class="expired-text"><span class="t">${esc(a.label)} · sign-in expired</span><span class="s">Sign in to keep using it.</span></div>
+        <div class="expired-btns">
+          <button type="button" class="btn" data-action="signIn" data-id="${esc(a.id)}" ${cliReady() ? '' : 'disabled'}>Sign in again</button>
+          ${iconBtn('confirmRemove', a.id, 'trash', 'Remove account', 'danger')}
+        </div>
+      </div>`;
+  }
+
+  /** Signing in again: the code box sits over the card (the browser usually finishes without one). */
+  function codeOverlay(a) {
+    const id = esc(a.id);
+    const error = a.loginError ? esc(a.loginError) : err(`code:${a.id}`, 'code');
+    const mode = a.codeSent ? 'checking' : error ? 'error' : 'waiting';
+    const button =
+      mode === 'checking'
+        ? `<button type="button" class="btn busy" disabled>${icon('spinner', 'spin')}Checking</button>`
+        : `<button type="submit" class="btn" ${a.loginUrl ? '' : 'disabled'} data-continue>${mode === 'error' ? 'Try again' : 'Continue'}</button>`;
+    return `<div class="code-overlay ${mode}">
+        <form data-form="code" data-id="${id}">
+          <div class="code-row">
+            <label class="sr" for="code-${id}">Code from the browser, if it shows one</label>
+            <input id="code-${id}" autocomplete="off" spellcheck="false" placeholder="Paste code" ${mode === 'checking' ? 'readonly' : ''}>
+            ${button}
+          </div>
+        </form>
+      </div>`;
+  }
+
+  /** The footer joined under the card while signing in again: what is happening, the link, Cancel. */
+  function againFoot(a) {
+    const error = a.loginError ? esc(a.loginError) : err(`code:${a.id}`, 'code');
+    const text = error
+      ? `<span class="wait msg" role="alert">${error}</span>`
+      : `${icon('spinner', 'xs spin')}<span class="wait">${a.codeSent ? 'Checking the code…' : a.loginUrl ? 'Waiting for your browser…' : 'Opening your browser…'}</span>`;
+    return `<div class="again-foot">
+        ${text}
+        ${a.loginUrl ? iconBtn('openUrl', a.id, 'open-external', 'Open the sign-in page again', 'xs') : ''}
+        <button type="button" class="soft-btn" data-action="cancel" data-id="${esc(a.id)}">Cancel</button>
+      </div>`;
+  }
+
+  /** "Work is signed in again.": under its card, fading like the other confirmations. */
+  function againToast(a) {
+    if (!a.notice || a.notice.kind !== 'info' || !a.notice.again || a.pending) return '';
+    return `<li class="card-toast"><div class="toast" role="status">${icon('active')}<p>${esc(a.notice.text)}</p>
+      ${iconBtn('dismiss', a.id, 'close', 'Dismiss')}</div></li>`;
+  }
+
   function accountCard(a) {
-    if (a.pending === 'login') return signInCard(a);
+    // Signing in again keeps the card and shows the steps under it; a new or signed-out account shows only the steps.
+    if (a.pending === 'login' && !a.again) return signInCard(a);
     if (ui.renaming === a.id) return renameCard(a);
     if (ui.confirming === a.id) return confirmCard(a);
+    const again = a.pending === 'login';
+    const tag = again ? 'div' : 'li';
     const cls = ['card', a.active && 'active', !a.signedIn && 'signedout', a.duplicateOf && 'bad'].filter(Boolean).join(' ');
     const status = a.duplicateOf ? 'duplicate' : a.active ? (state.pinned ? 'active, pinned to this project' : 'active') : a.signedIn ? 'signed in' : 'not signed in';
-    return `
-      <li class="${cls}" data-id="${esc(a.id)}" tabindex="-1" aria-label="${esc(a.label)}, ${esc(status)}">
+    const card = `
+      <${tag} class="${cls}" data-id="${esc(a.id)}" tabindex="-1" aria-label="${esc(a.label)}, ${esc(again ? 'signing in again' : status)}">
         ${avatar(a)}
         <div class="body">
           <div class="top">
@@ -210,7 +265,12 @@
         </div>
         ${statusCol(a)}
         ${signInForm(a) ? `<div class="card-extra">${signInForm(a)}</div>` : ''}
-      </li>`;
+        ${expiredOverlay(a)}
+        ${again ? codeOverlay(a) : ''}
+      </${tag}>`;
+    // Signing in again: the same card with a footer joined under a divider.
+    if (again) return `<li class="joined" data-id="${esc(a.id)}">${card}${againFoot(a)}</li>`;
+    return `${card}${againToast(a)}`;
   }
 
   // ---------- sign-in card ----------
@@ -296,21 +356,12 @@
   /** "Signed in as …": a short mint confirmation that fades after a few seconds. */
   function toasts() {
     return state.accounts
-      .filter((a) => a.notice && a.notice.kind === 'info' && !a.pending)
+      .filter((a) => a.notice && a.notice.kind === 'info' && !a.notice.again && !a.pending)
       .map(
         (a) => `<div class="toast" role="status">${icon('active')}<p>${esc(a.notice.text)}</p>
           ${iconBtn('dismiss', a.id, 'close', 'Dismiss')}</div>`
       )
       .join('');
-  }
-
-  const RELOAD_TIP = 'Some extensions only pick up the new account after a reload. Unsaved files are kept.';
-
-  function reloadOption() {
-    return `<div class="row-line">
-      <label class="check-row"><input type="checkbox" id="reload-after" ${state.reloadAfterSwitch === 'always' ? 'checked' : ''}> Reload window after switching</label>
-      <span class="info" tabindex="0" aria-label="${esc(RELOAD_TIP)}">${icon('info')}<span class="tipbox" role="tooltip">${esc(RELOAD_TIP)}</span></span>
-    </div>`;
   }
 
   /** Asks once for a store rating (the extension decides when). Rate it opens the store's review page. */
@@ -342,7 +393,6 @@
       return `
         <div class="add">
           <button type="button" class="btn wide" data-action="quickAdd" ${adding || !cliReady() ? 'disabled' : ''}>${icon('add')}Add account</button>
-          ${reloadOption()}
         </div>`;
     }
     return `
@@ -437,9 +487,7 @@
     for (const [id, v] of Object.entries(values)) {
       const el = document.getElementById(id);
       if (!el) continue;
-      if (el.type === 'checkbox') {
-        if (id !== 'reload-after') el.checked = v;
-      }
+      if (el.type === 'checkbox') el.checked = v;
       else if (!id.startsWith('rn-') || ui.renaming) el.value = v;
     }
     app.querySelectorAll('[data-continue]').forEach(syncContinue);
@@ -458,7 +506,7 @@
   function syncContinue(btn) {
     const form = btn.closest('form');
     const input = form && form.querySelector('input');
-    const card = btn.closest('.signin');
+    const card = btn.closest('.signin, .code-overlay');
     if (card && card.classList.contains('error')) return (btn.disabled = false);
     btn.disabled = !input || !input.value.trim();
   }
@@ -617,10 +665,6 @@
       delete ui.errors.add;
       vscode.postMessage({ type: 'add', label, email, dir, method: document.getElementById('add-method').value, signIn: true });
     }
-  });
-
-  app.addEventListener('change', (e) => {
-    if (e.target.id === 'reload-after') vscode.postMessage({ type: 'setReload', value: e.target.checked });
   });
 
   app.addEventListener('input', (e) => {

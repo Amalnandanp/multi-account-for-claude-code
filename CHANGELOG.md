@@ -2,6 +2,17 @@
 
 All notable changes to Account Switcher for Claude. Each release groups its changes under **New features**, **Design and usability**, **Fixes**, **Security and privacy** and **Under the hood**.
 
+## 2.4.0 — 2026-12-06
+
+### New features
+- **Usage alerts.** A notification tells you when the active account has used 50%, 80% or 100% of its 5-hour or weekly limit, for example "Work has used 80% of its weekly limit." Each level shows once per limit until the limit resets. **Switch account** opens the account picker; **Not now** closes it.
+- **Sign-in expiry warning.** A day before an account's sign-in runs out, a notification offers **Sign in again**. Once a sign-in has run out, its card shows "sign-in expired" with **Sign in again** and a remove button.
+- **Settings view** in the Account Switcher sidebar, under Accounts and Usage. **Switching** holds **Reload window after switching** and **New terminals use the active account**; **Usage alerts** holds **5-hour limit**, **Weekly limit**, the 50%, 80% and 100% levels, and **Warn 1 day before a sign-in expires**. Everything is on by default, and each option explains itself in an ⓘ tooltip.
+
+### Design and usability
+- **Reload window after switching** moved from under the account list to the Settings view.
+- Signing in again keeps the account's card as it is. A slim line under it says "Waiting for your browser…" with the link and **Cancel**, and a **Paste code** box sits over the card for when the browser shows a code. When it's done, "… is signed in again." appears under the card.
+
 ## 2.3.0 — 2026-12-06
 
 ### New features

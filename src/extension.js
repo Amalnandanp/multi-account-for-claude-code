@@ -465,6 +465,7 @@ function usageOf(acc, info) {
     limits = u.limits
       .filter((l) => l && typeof l.kind === 'string')
       .map((l) => ({
+        kind: l.kind,
         label: limitLabel(l.kind, typeof l.scope === 'string' ? l.scope : ''),
         percent: Number(l.percent_precise ?? l.percent) || 0,
         resetsAt: typeof l.resets_at === 'string' ? l.resets_at : '',
@@ -475,6 +476,7 @@ function usageOf(acc, info) {
     for (const key of ['five_hour', 'seven_day', 'seven_day_opus', 'seven_day_sonnet']) {
       if (u[key] && typeof u[key].utilization === 'number') {
         limits.push({
+          kind: key,
           label: limitLabel(key),
           percent: Number(u[key].utilization_precise ?? u[key].utilization) || 0,
           resetsAt: typeof u[key].resets_at === 'string' ? u[key].resets_at : '',
@@ -672,8 +674,8 @@ function stopPending(id) {
 /** id -> { kind: 'error' | 'info', text } shown under the account in the sidebar until the next action. */
 const notices = new Map();
 
-function setNotice(id, kind, text) {
-  if (text) notices.set(id, { kind, text });
+function setNotice(id, kind, text, extra) {
+  if (text) notices.set(id, { kind, text, ...extra });
   else notices.delete(id);
 }
 
@@ -723,7 +725,9 @@ function startLogin(acc, opts = {}) {
   }
   // Over Remote SSH, WSL or a container, the CLI cannot reach your browser, so VS Code opens the link.
   const openLocally = !!vscode.env.remoteName;
-  const p = { kind: 'login', child, output: '', url: '', codeSent: false, error: '', cancelled: false, startedAt: Date.now() };
+  // again: the account was already signed in (an expiring or expired sign-in), so its card stays as it is.
+  const again = accountInfo(acc).signedIn;
+  const p = { kind: 'login', again, child, output: '', url: '', codeSent: false, error: '', cancelled: false, startedAt: Date.now() };
   p.timer = setTimeout(() => {
     p.cancelled = true;
     stopPending(acc.id);
@@ -775,7 +779,7 @@ async function finishLogin(id, code, errorText) {
   statusCache.delete(id);
   await probeStatus(acc);
   const info = accountInfo(acc);
-  if (code === 0 && info.signedIn) return onSignedIn(acc, info);
+  if (code === 0 && info.signedIn) return onSignedIn(acc, info, p.again);
 
   const reason = errorText || lastMessage(p.output) || 'The sign-in was not completed.';
   if (discardIfNew(acc)) {
@@ -806,7 +810,7 @@ function submitCode(acc, code) {
   return undefined;
 }
 
-async function onSignedIn(acc, info) {
+async function onSignedIn(acc, info, again = false) {
   const other = accountWithEmail(info.email, acc.id);
   if (other) {
     // The same Claude account may be connected only once: undo this sign-in.
@@ -826,6 +830,12 @@ async function onSignedIn(acc, info) {
     return;
   }
   acc = settleNewAccount(acc, info);
+  loginState.delete(acc.id);
+  if (again) {
+    // Same account, fresh sign-in: nothing to switch or reload, just say so under its card.
+    setNotice(acc.id, 'info', `${acc.label} is signed in again.`, { again: true });
+    return refreshAll();
+  }
   setNotice(acc.id, 'info', `Signed in as ${info.email}.`);
   refreshAll();
   const active = activeAccount();
@@ -840,7 +850,8 @@ async function onSignedIn(acc, info) {
 }
 
 function signIn(acc, opts = {}) {
-  const email = (opts.email || '').trim();
+  // Signing in again: suggest the email the account already uses.
+  const email = (opts.email || (accountInfo(acc).signedIn && accountInfo(acc).email) || '').trim();
   if (email) {
     if (!EMAIL_RE.test(email)) return 'Enter a valid email address';
     const other = accountWithEmail(email, acc.id);
@@ -1143,6 +1154,137 @@ async function rateExtension() {
   await vscode.env.openExternal(vscode.Uri.parse(reviewUrl(), true));
 }
 
+// ---------- usage alerts and sign-in expiry ----------
+
+const HOUR_MS = 60 * 60 * 1000;
+const ALERT_LEVELS = [50, 80, 100];
+
+/** Which setting a limit belongs to: the 5-hour session limit or one of the weekly limits. */
+const limitGroup = (kind) =>
+  /^(session|five_hour)$/.test(kind || '') ? 'fiveHour' : /^(weekly|seven_day)/.test(kind || '') ? 'weekly' : '';
+
+/** "5-hour limit", "weekly limit", "weekly Opus limit". */
+function limitName(l) {
+  if (limitGroup(l.kind) === 'fiveHour') return '5-hour limit';
+  const scope = (/^Current week \((.+)\)$/.exec(l.label) || [])[1];
+  return !scope || scope === 'all models' ? 'weekly limit' : `weekly ${scope} limit`;
+}
+
+function alertSettings() {
+  const c = vscode.workspace.getConfiguration('claudeMultiAccount');
+  const levels = c.get('alerts.levels');
+  return {
+    fiveHour: c.get('alerts.fiveHourLimit') !== false,
+    weekly: c.get('alerts.weeklyLimit') !== false,
+    levels: Array.isArray(levels) ? ALERT_LEVELS.filter((l) => levels.includes(l)) : ALERT_LEVELS,
+    signIn: c.get('alerts.signInExpiry') !== false,
+  };
+}
+
+/**
+ * Decides whether a limit has crossed a new level. `prev` is what was shown for this limit before:
+ * { resetsAt, level }. One notification per level and limit window: a new window (another reset
+ * time, or usage dropping well below what was shown) starts again. Returns the level to show (0 for
+ * none) and the record to keep.
+ */
+function nextLimitAlert(limit, levels, prev, now = Date.now()) {
+  const t = Date.parse(limit.resetsAt || '');
+  if (t && t <= now) return { level: 0, record: prev }; // already reset: the saved number is old
+  const p = prev && Date.parse(prev.resetsAt || '');
+  const sameWindow = !!prev && (t && p ? Math.abs(t - p) < 30 * 60000 : !t && !p) && limit.percent + 5 >= prev.level;
+  const done = sameWindow ? prev.level : 0;
+  const hit = levels.filter((l) => limit.percent >= l).reduce((a, b) => Math.max(a, b), 0);
+  if (hit > done) return { level: hit, record: { resetsAt: limit.resetsAt || '', level: hit } };
+  return { level: 0, record: sameWindow ? prev : { resetsAt: limit.resetsAt || '', level: 0 } };
+}
+
+/** Shows a notification when the active account's usage crosses a level picked in Settings. */
+function checkLimitAlerts() {
+  // Only the focused window, so several open windows don't all show the same alert.
+  if (!memento || !vscode.window.state.focused) return;
+  const acc = activeAccount();
+  const info = acc && accountInfo(acc);
+  const usage = info && info.signedIn ? usageOf(acc, info) : undefined;
+  if (!usage) return;
+  const s = alertSettings();
+  const fired = memento.get('alerts.fired') || {};
+  const mine = { ...(fired[acc.id] || {}) };
+  let changed = false;
+  for (const l of usage.limits) {
+    const group = limitGroup(l.kind);
+    if (!group || !s[group] || !s.levels.length) continue;
+    const { level, record } = nextLimitAlert(l, s.levels, mine[l.kind]);
+    if (record !== mine[l.kind]) {
+      mine[l.kind] = record;
+      changed = true;
+    }
+    if (!level) continue;
+    const text = level >= 100 ? `${acc.label} has reached its ${limitName(l)}.` : `${acc.label} has used ${level}% of its ${limitName(l)}.`;
+    const show = level >= 100 ? vscode.window.showErrorMessage : level >= 80 ? vscode.window.showWarningMessage : vscode.window.showInformationMessage;
+    show(text, 'Switch account', 'Not now').then((pick) => pick === 'Switch account' && vscode.commands.executeCommand('claudeMultiAccount.switch'));
+  }
+  if (changed) memento.update('alerts.fired', { ...fired, [acc.id]: mine });
+}
+
+/** True when a sign-in ends within a day and that end date has not been warned about yet. */
+const expiryDue = (expiresAt, warnedFor, now = Date.now()) =>
+  Number.isFinite(expiresAt) && expiresAt > now && expiresAt - now <= DAY_MS && warnedFor !== expiresAt;
+
+const EXPIRY_CHECK_MS = 6 * HOUR_MS;
+/** id -> { expiresAt, loggedIn, checkedAt }: the CLI's last answer about each account's sign-in. */
+const loginState = new Map();
+let expiryRunning = false;
+
+/** Signed in according to .claude.json, but the CLI says the sign-in has run out. */
+function isExpired(acc, info = accountInfo(acc), now = Date.now()) {
+  const st = loginState.get(acc.id);
+  return !!(info.signedIn && st && (st.loggedIn === false || (st.expiresAt && st.expiresAt <= now)));
+}
+
+/**
+ * Asks `claude auth status` when each signed-in account's sign-in ends: the card shows an overlay once
+ * it has run out, and (if the setting is on) a notification warns a day before.
+ */
+async function checkSignInExpiry() {
+  if (!memento || expiryRunning || !vscode.window.state.focused) return;
+  expiryRunning = true;
+  let changed = false;
+  try {
+    for (const acc of getAccounts()) {
+      if (pending.has(acc.id) || !accountInfo(acc).signedIn) continue;
+      const known = loginState.get(acc.id);
+      const age = known ? Date.now() - known.checkedAt : Infinity;
+      // Every 6 hours, or after 10 minutes when the last answer says it has run out (it may have been renewed).
+      const ranOut = known && (known.loggedIn === false || (known.expiresAt && known.expiresAt <= Date.now()));
+      if (age < (ranOut ? 10 * 60000 : EXPIRY_CHECK_MS)) continue;
+      const res = await runClaude(acc, ['auth', 'status', '--json']);
+      let s;
+      try {
+        s = JSON.parse(res.stdout);
+      } catch {
+        continue;
+      }
+      const at = s && typeof s.loginExpiresAt === 'string' ? Date.parse(s.loginExpiresAt) : NaN;
+      loginState.set(acc.id, { expiresAt: Number.isFinite(at) ? at : 0, loggedIn: !!(s && s.loggedIn), checkedAt: Date.now() });
+      changed = true;
+      const warned = memento.get('alerts.expiryWarned') || {};
+      if (!alertSettings().signIn || !(s && s.loggedIn) || !expiryDue(at, warned[acc.id])) continue;
+      await memento.update('alerts.expiryWarned', { ...warned, [acc.id]: at });
+      vscode.window
+        .showWarningMessage(`${acc.label}'s sign-in expires tomorrow. Sign in again to keep using it.`, 'Sign in again', 'Not now')
+        .then(async (pick) => {
+          if (pick !== 'Sign in again') return;
+          await vscode.commands.executeCommand('claudeMultiAccount.accounts.focus');
+          const again = findAccount(acc.id);
+          if (again) startLogin(again, { email: accountInfo(again).email || '' });
+        });
+    }
+  } finally {
+    expiryRunning = false;
+    if (changed) refreshAll();
+  }
+}
+
 // ---------- sidebar (webview) ----------
 
 class AccountsViewProvider {
@@ -1170,7 +1312,6 @@ class AccountsViewProvider {
       type: 'state',
       pinned: isPinned(),
       hasWorkspace: !!vscode.workspace.workspaceFolders,
-      reloadAfterSwitch: vscode.workspace.getConfiguration('claudeMultiAccount').get('reloadAfterSwitch'),
       deps: { ...deps, cli: !!deps.cli },
       // Never during a sign-in: one thing at a time.
       rating: ratingDue(ratingState()) && ![...pending.values()].some((p) => p.kind === 'login'),
@@ -1198,6 +1339,8 @@ class AccountsViewProvider {
           deletable: canDeleteFolder(a),
           isDefault: !a.configDir,
           notice: notices.get(a.id) || null,
+          again: !!(p && p.again),
+          expired: !p && isExpired(a, info),
         };
       }),
     };
@@ -1221,12 +1364,6 @@ class AccountsViewProvider {
         return this.post();
       case 'use':
         return acc && useAccount(acc);
-      case 'setReload':
-        // The sidebar checkbox: checked reloads after every switch, unchecked offers a Reload button.
-        await vscode.workspace
-          .getConfiguration('claudeMultiAccount')
-          .update('reloadAfterSwitch', m.value ? 'always' : 'ask', vscode.ConfigurationTarget.Global);
-        return this.post();
       case 'rename': {
         if (!acc) return;
         const error = renameAccount(acc, m.label);
@@ -1368,6 +1505,38 @@ class UsageViewProvider extends AccountsViewProvider {
       const acc = findAccount(m.id);
       return acc && useAccount(acc);
     }
+  }
+}
+
+/** "Settings" view: switching and usage alerts, in plain words. Each box writes a user setting. */
+class SettingsViewProvider extends AccountsViewProvider {
+  constructor(extensionUri) {
+    super(extensionUri, 'settings.js', 'Account Switcher Settings');
+  }
+
+  state() {
+    const c = vscode.workspace.getConfiguration('claudeMultiAccount');
+    return {
+      type: 'state',
+      reload: c.get('reloadAfterSwitch') === 'always',
+      terminal: c.get('terminalFollowsAccount') !== false,
+      alerts: alertSettings(),
+    };
+  }
+
+  async onMessage(m) {
+    if (m.type === 'ready') return this.post();
+    if (m.type !== 'set' || typeof m.value !== 'boolean') return;
+    const c = vscode.workspace.getConfiguration('claudeMultiAccount');
+    const G = vscode.ConfigurationTarget.Global;
+    const KEYS = { terminal: 'terminalFollowsAccount', fiveHour: 'alerts.fiveHourLimit', weekly: 'alerts.weeklyLimit', signIn: 'alerts.signInExpiry' };
+    if (m.key === 'reload') await c.update('reloadAfterSwitch', m.value ? 'always' : 'ask', G);
+    else if (KEYS[m.key]) await c.update(KEYS[m.key], m.value, G);
+    else if (ALERT_LEVELS.includes(m.level)) {
+      const now = alertSettings().levels;
+      await c.update('alerts.levels', ALERT_LEVELS.filter((l) => (l === m.level ? m.value : now.includes(l))), G);
+    }
+    this.post();
   }
 }
 
@@ -1672,6 +1841,7 @@ function activate(context) {
   if (!ratingState().firstSeen) saveRating({ firstSeen: Date.now() });
   const provider = new AccountsViewProvider(context.extensionUri);
   const usageProvider = new UsageViewProvider(context.extensionUri);
+  const settingsProvider = new SettingsViewProvider(context.extensionUri);
   const bar = vscode.window.createStatusBarItem('claudeMultiAccount.status', vscode.StatusBarAlignment.Left, 100);
   bar.name = 'Account Switcher for Claude';
   avatarDir = path.join(context.globalStorageUri.fsPath, 'avatars');
@@ -1726,6 +1896,8 @@ function activate(context) {
     vscode.commands.executeCommand('setContext', 'claudeMultiAccount.pinned', pinned);
     provider.post();
     usageProvider.post();
+    settingsProvider.post();
+    checkLimitAlerts();
   };
 
   let storeWatcher;
@@ -1743,6 +1915,7 @@ function activate(context) {
     { dispose: () => [...pending.keys()].forEach(stopPending) },
     vscode.window.registerWebviewViewProvider('claudeMultiAccount.accounts', provider),
     vscode.window.registerWebviewViewProvider('claudeMultiAccount.usage', usageProvider),
+    vscode.window.registerWebviewViewProvider('claudeMultiAccount.settingsView', settingsProvider),
     vscode.commands.registerCommand('claudeMultiAccount.switch', async () => {
       const reloads = vscode.workspace.getConfiguration('claudeMultiAccount').get('reloadAfterSwitch') === 'always';
       const base = isPinned() ? 'Switch Claude account for this project' : 'Switch Claude account';
@@ -1786,18 +1959,26 @@ function activate(context) {
       probeMissing();
       checkDeps();
       refreshUsage();
+      checkSignInExpiry();
     }),
     vscode.extensions.onDidChange(() => checkDeps(true))
   );
 
   // Keeps the status bar current through a long day without Claude: only fetches once the copy is stale.
   const usageTimer = setInterval(() => vscode.window.state.focused && refreshUsage(), 5 * 60000);
+  // Claude Code rewrites its usage copy while you work: look for crossed alert levels every minute.
+  const alertTimer = setInterval(checkLimitAlerts, 60000);
+  const expiryTimer = setInterval(checkSignInExpiry, EXPIRY_CHECK_MS);
+  context.subscriptions.push({ dispose: () => (clearInterval(alertTimer), clearInterval(expiryTimer)) });
   context.subscriptions.push({ dispose: () => clearInterval(usageTimer) });
 
   refreshAll();
   probeMissing();
   checkDeps(true);
   refreshUsage();
+  // Leave start-up to the views first; the sign-in check runs `claude auth status` once per account.
+  const firstExpiryCheck = setTimeout(checkSignInExpiry, 30000);
+  context.subscriptions.push({ dispose: () => clearTimeout(firstExpiryCheck) });
 }
 
 function deactivate() {}

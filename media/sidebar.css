@@ -331,7 +331,6 @@ body.narrow .card:hover .icon-btn.more, body.narrow .card:focus-within .icon-btn
 .check-row.small { font-size: 10px; color: var(--muted); }
 
 /* Info icon with a wrapping tooltip (about 236 px wide). */
-.add .row-line { position: relative; }
 .info { position: static; display: inline-flex; color: var(--muted); cursor: help; }
 .info:focus-visible { outline: 1px solid var(--lilac); border-radius: 50%; }
 .info .tipbox {
@@ -387,7 +386,6 @@ body.vscode-light .btn.remove { color: #ffffff; }
 
 /* ---------- add account ---------- */
 .add { padding: 8px 16px 0; display: grid; gap: 10px; }
-.add .row-line { display: flex; align-items: center; gap: 6px; }
 .add h2 { margin: 0; font-size: 11px; font-weight: 600; }
 form { display: grid; gap: 10px; }
 .field { display: grid; gap: 4px; }
@@ -605,3 +603,65 @@ body.narrow .rate p { grid-column: 1 / -1; margin-top: 6px; }
 body.narrow .rate-actions { flex-wrap: wrap; justify-content: center; row-gap: 6px; }
 body.narrow .rate-actions .btn.quiet { flex-basis: 100%; }
 body.narrow .rate-gap { display: none; }
+
+/* ---------- settings view ---------- */
+body.settings-view { padding-bottom: 12px; }
+.settings { display: grid; gap: 16px; padding: 8px 16px 0; }
+.settings section { display: grid; gap: 10px; }
+.settings h3 { margin: 0; color: var(--muted); font-size: 10px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+.set-row { position: relative; display: flex; align-items: center; gap: 6px; }
+.set-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; }
+.set-line.levels { gap: 8px; }
+/* Tooltips open below the icon: the first rows sit at the top of the view. */
+.settings .info .tipbox { top: calc(100% + 6px); bottom: auto; }
+/* Level pills (not the status .pill): a soft tint when ticked, an outline when not, with a small checkbox inside. */
+.check-row.level-pill { gap: 6px; padding: 3px 10px 3px 5px; border: 1px solid var(--line-strong); border-radius: 999px; }
+.check-row.level-pill:has(input:checked) { border-color: transparent; background: color-mix(in srgb, var(--primary-bg) 18%, transparent); }
+body.vscode-light .check-row.level-pill:has(input:checked) { background: color-mix(in srgb, var(--primary-bg) 10%, transparent); }
+.check-row.level-pill:has(input:not(:checked)) { color: var(--muted); }
+.check-row.level-pill input { width: 13px; height: 13px; border-radius: 3.5px; }
+.check-row.level-pill input:checked::after { width: 6px; height: 3px; margin-top: -1.5px; }
+.check-row.level-pill:has(input:focus-visible) { outline: 1px solid var(--lilac); outline-offset: 1px; }
+.check-row.level-pill input:focus-visible { outline: none; }
+
+/* ---------- sign in again ---------- */
+/* An expired sign-in covers the card (keeping its border) with what happened and one button. */
+.expired-overlay {
+  position: absolute;
+  inset: -1px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 12px 0 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+}
+.expired-text { display: grid; gap: 2px; min-width: 0; }
+.expired-text .t { font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.expired-text .s { font-size: 10px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.expired-btns { display: flex; flex: none; align-items: center; gap: 6px; }
+.expired-overlay .btn { flex: none; height: 24px; padding: 0 10px; font-size: 11px; white-space: nowrap; }
+.expired-overlay .icon-btn { width: 24px; height: 24px; border: 1px solid var(--line-strong); border-radius: 4px; }
+.card-toast { list-style: none; }
+.card-toast .toast { margin: 0; }
+
+/* Signing in again: the card and a slim footer share one outline, split by a divider. */
+.joined { list-style: none; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--card); overflow: hidden; }
+.joined > .card { border: 0; border-radius: 0; background: transparent; }
+.code-overlay { position: absolute; inset: 0; z-index: 3; display: flex; align-items: center; padding: 0 12px; background: color-mix(in srgb, var(--bg) 90%, transparent); }
+.code-overlay form { flex: 1; }
+.code-overlay .code-row input { height: 28px; }
+.code-overlay .code-row .btn { height: 28px; padding: 0 12px; }
+.code-overlay.error .code-row input { border: 1.5px solid var(--error); }
+.again-foot { display: flex; align-items: center; gap: 6px; padding: 4px 6px 4px 10px; border-top: 1px solid var(--line); font-size: 10px; color: var(--muted); }
+.again-foot .wait { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.again-foot .wait.msg { color: var(--error); white-space: normal; }
+.again-foot > .i { width: 12px; height: 12px; }
+.again-foot .icon-btn { width: 20px; height: 20px; }
+.again-foot .icon-btn .i { width: 12px; height: 12px; }
+.soft-btn { flex: none; padding: 2px 6px; border: 0; border-radius: 3px; background: var(--soft); color: var(--ink); font: inherit; font-size: 10px; font-weight: 500; cursor: pointer; }
+.soft-btn:hover { background: var(--line-strong); }
+.soft-btn:focus-visible { outline: 1px solid var(--lilac); outline-offset: 1px; }
