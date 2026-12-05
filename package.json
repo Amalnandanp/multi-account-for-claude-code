@@ -2,7 +2,7 @@
   "name": "claude-account-manager",
   "displayName": "Account Switcher for Claude",
   "description": "Switch between Claude accounts and see session and weekly usage, right inside VS Code.",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "publisher": "amalnandanp",
   "license": "MIT",
   "icon": "images/icon.png",
@@ -109,6 +109,11 @@
           "type": "webview",
           "id": "claudeMultiAccount.usage",
           "name": "Usage"
+        },
+        {
+          "type": "webview",
+          "id": "claudeMultiAccount.settingsView",
+          "name": "Settings"
         }
       ]
     },
@@ -190,6 +195,39 @@
           "default": "",
           "markdownDescription": "Path to the `claude` program used for signing in and out. Leave empty to find it automatically (PATH, the usual install folders, or the copy inside the Claude Code extension).",
           "scope": "machine"
+        },
+        "claudeMultiAccount.alerts.fiveHourLimit": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show a notification when the active account's 5-hour limit reaches one of the alert levels."
+        },
+        "claudeMultiAccount.alerts.weeklyLimit": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show a notification when the active account's weekly limit reaches one of the alert levels."
+        },
+        "claudeMultiAccount.alerts.levels": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "enum": [
+              50,
+              80,
+              100
+            ]
+          },
+          "uniqueItems": true,
+          "default": [
+            50,
+            80,
+            100
+          ],
+          "description": "Usage levels (percent used) that show a notification, once per level each time the limit resets. Leave empty for no usage alerts."
+        },
+        "claudeMultiAccount.alerts.signInExpiry": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show a notification a day before an account's sign-in expires, with a button to sign in again."
         }
       }
     },
@@ -219,7 +257,7 @@
     "icons": "node scripts/build-icons.js",
     "package": "node -e \"require('fs').mkdirSync('dist',{recursive:true})\" && vsce package --out dist/",
     "publish": "vsce publish",
-    "test": "node test/usage-refresh.test.js && node test/process-kill.test.js && node test/quick-add.test.js && node test/tooltip.test.js && node test/rating.test.js",
+    "test": "node test/usage-refresh.test.js && node test/process-kill.test.js && node test/quick-add.test.js && node test/tooltip.test.js && node test/rating.test.js && node test/alerts.test.js",
     "audit": "npm audit --omit=optional"
   },
   "bugs": {
