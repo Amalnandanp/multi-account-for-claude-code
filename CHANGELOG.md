@@ -10,6 +10,7 @@ All notable changes to Account Switcher for Claude. Each release groups its chan
 
 ### Design and usability
 - Help links that open your browser end with ↗; links that stay in the editor end with ›.
+- **Accounts**, **Usage** and **Settings** start with heights that suit their content, so a section is less likely to open with a scroll bar while there is free room. This applies the first time the sections are laid out; sizes you drag yourself are kept.
 
 ## 2.4.1 — 2026-12-06
 

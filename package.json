@@ -103,18 +103,21 @@
         {
           "type": "webview",
           "id": "claudeMultiAccount.accounts",
-          "name": "Accounts"
+          "name": "Accounts",
+          "initialSize": 3
         },
         {
           "type": "webview",
           "id": "claudeMultiAccount.usage",
-          "name": "Usage"
+          "name": "Usage",
+          "initialSize": 2
         },
         {
           "type": "webview",
           "id": "claudeMultiAccount.settingsView",
           "name": "Settings",
-          "visibility": "collapsed"
+          "visibility": "collapsed",
+          "initialSize": 3
         }
       ]
     },
