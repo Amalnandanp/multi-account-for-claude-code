@@ -1158,6 +1158,8 @@ async function rateExtension() {
 
 const HOUR_MS = 60 * 60 * 1000;
 const ALERT_LEVELS = [50, 80, 100];
+// 50% is off unless turned on in Settings: nothing needs doing that early, and fewer pop-ups keep the 100% one noticed.
+const DEFAULT_ALERT_LEVELS = [80, 100];
 
 /** Which setting a limit belongs to: the 5-hour session limit or one of the weekly limits. */
 const limitGroup = (kind) =>
@@ -1176,7 +1178,7 @@ function alertSettings() {
   return {
     fiveHour: c.get('alerts.fiveHourLimit') !== false,
     weekly: c.get('alerts.weeklyLimit') !== false,
-    levels: Array.isArray(levels) ? ALERT_LEVELS.filter((l) => levels.includes(l)) : ALERT_LEVELS,
+    levels: Array.isArray(levels) ? ALERT_LEVELS.filter((l) => levels.includes(l)) : DEFAULT_ALERT_LEVELS,
     signIn: c.get('alerts.signInExpiry') !== false,
   };
 }
@@ -1842,7 +1844,8 @@ function activate(context) {
   const provider = new AccountsViewProvider(context.extensionUri);
   const usageProvider = new UsageViewProvider(context.extensionUri);
   const settingsProvider = new SettingsViewProvider(context.extensionUri);
-  const bar = vscode.window.createStatusBarItem('claudeMultiAccount.status', vscode.StatusBarAlignment.Left, 100);
+  // Right side, low priority: it sits near the right edge and doesn't move when other items (line, language) come and go.
+  const bar = vscode.window.createStatusBarItem('claudeMultiAccount.status', vscode.StatusBarAlignment.Right, -100);
   bar.name = 'Account Switcher for Claude';
   avatarDir = path.join(context.globalStorageUri.fsPath, 'avatars');
   bar.command = 'claudeMultiAccount.switch';
