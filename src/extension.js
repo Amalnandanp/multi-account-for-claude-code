@@ -1154,6 +1154,98 @@ async function rateExtension() {
   await vscode.env.openExternal(vscode.Uri.parse(reviewUrl(), true));
 }
 
+// ---------- Help (Settings view) ----------
+
+const EXT_ID = 'amalnandanp.claude-account-manager';
+/** The only other pages Help opens in the browser. */
+const HELP_URLS = {
+  issues: 'https://github.com/Amalnandanp/multi-account-for-claude-code/issues/new',
+  coffee: 'https://buymeacoffee.com/amalnandanp',
+};
+const EXT_DIR = path.join(__dirname, '..');
+
+/** A file shipped with the extension. The package stores README and CHANGELOG in lower case, so match any case. */
+function bundledFile(name) {
+  try {
+    const hit = fs.readdirSync(EXT_DIR).find((f) => f.toLowerCase() === name.toLowerCase());
+    return hit ? path.join(EXT_DIR, hit) : '';
+  } catch {
+    return '';
+  }
+}
+
+function extVersion() {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(EXT_DIR, 'package.json'), 'utf8')).version || '';
+  } catch {
+    return '';
+  }
+}
+
+/** The release date of a version, from its "## <version> — YYYY-MM-DD" heading in the bundled changelog. */
+function releaseDate(changelog, version) {
+  if (!changelog || !version) return '';
+  const v = version.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const m = new RegExp(`^## ${v} — (\\d{4}-\\d{2}-\\d{2})\\s*$`, 'm').exec(changelog);
+  return m ? m[1] : '';
+}
+
+/** "Updated today / yesterday / N days ago" for 10 days after a release (fresh), then "Updated 26 Nov 2026". */
+function updatedLabel(date, now = new Date()) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date || '');
+  if (!m) return null;
+  const released = new Date(+m[1], +m[2] - 1, +m[3]);
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const days = Math.max(0, Math.round((today - released) / DAY_MS)); // round: a day can be 23 or 25 hours
+  if (days === 0) return { fresh: true, text: 'Updated today' };
+  if (days === 1) return { fresh: true, text: 'Updated yesterday' };
+  if (days <= 10) return { fresh: true, text: `Updated ${days} days ago` };
+  const when = released.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  return { fresh: false, text: `Updated ${when}` };
+}
+
+/** A new GitHub issue with the extension, editor and system versions filled in. Never accounts, emails or folders. */
+function issueUrl(version = extVersion()) {
+  const body = [
+    '**What happened?**',
+    '',
+    '',
+    '**What did you expect?**',
+    '',
+    '',
+    '---',
+    `Extension: ${version || 'unknown'}`,
+    `Editor: ${vscode.env.appName} ${vscode.version}`,
+    `System: ${process.platform} ${os.release()} (${process.arch})`,
+  ].join('\n');
+  return `${HELP_URLS.issues}?body=${encodeURIComponent(body)}`;
+}
+
+/** A bundled Markdown file (README or changelog), shown inside the editor. */
+function showBundled(file) {
+  const p = bundledFile(file);
+  return p && vscode.commands.executeCommand('markdown.showPreview', vscode.Uri.file(p));
+}
+
+async function openHelp(what) {
+  if (what === 'readme') {
+    // The extension's own page in the editor shows the README; fall back to the bundled file.
+    try {
+      await vscode.commands.executeCommand('extension.open', EXT_ID);
+    } catch {
+      await showBundled('README.md');
+    }
+  } else if (what === 'changelog') {
+    await showBundled('CHANGELOG.md');
+  } else if (what === 'issue') {
+    await vscode.env.openExternal(vscode.Uri.parse(issueUrl(), true));
+  } else if (what === 'rate') {
+    await rateExtension();
+  } else if (what === 'coffee') {
+    await vscode.env.openExternal(vscode.Uri.parse(HELP_URLS.coffee, true));
+  }
+}
+
 // ---------- usage alerts and sign-in expiry ----------
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -1515,6 +1607,14 @@ class UsageViewProvider extends AccountsViewProvider {
 class SettingsViewProvider extends AccountsViewProvider {
   constructor(extensionUri) {
     super(extensionUri, 'settings.js', 'Account Switcher Settings');
+    this.version = extVersion();
+    let changelog = '';
+    try {
+      changelog = fs.readFileSync(bundledFile('CHANGELOG.md'), 'utf8');
+    } catch {
+      // no changelog: no badge
+    }
+    this.released = releaseDate(changelog, this.version);
   }
 
   state() {
@@ -1524,11 +1624,14 @@ class SettingsViewProvider extends AccountsViewProvider {
       reload: c.get('reloadAfterSwitch') === 'always',
       terminal: c.get('terminalFollowsAccount') !== false,
       alerts: alertSettings(),
+      version: this.version,
+      updated: updatedLabel(this.released),
     };
   }
 
   async onMessage(m) {
     if (m.type === 'ready') return this.post();
+    if (m.type === 'open') return openHelp(m.what);
     if (m.type !== 'set' || typeof m.value !== 'boolean') return;
     const c = vscode.workspace.getConfiguration('claudeMultiAccount');
     const G = vscode.ConfigurationTarget.Global;

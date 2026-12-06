@@ -1,4 +1,4 @@
-// Settings view: switching and usage alerts. Each box writes one user setting.
+// Settings view: switching, usage alerts and help. Each box writes one user setting; Help links open guides or pages.
 (function () {
   'use strict';
   const vscode = acquireVsCodeApi();
@@ -9,7 +9,8 @@
 
   const esc = (v) =>
     String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-  const icon = (name) => `<span class="i sm" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none">${ICONS[name] || ''}</svg></span>`;
+  const icon = (name, size = 'sm') =>
+    `<span class="i ${size}" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none">${ICONS[name] || ''}</svg></span>`;
 
   const TIPS = {
     reload: 'Claude Code reads the account when it starts, so the window reloads to use the new one. Unsaved files are kept.',
@@ -25,6 +26,32 @@
       <label class="check-row"><input type="checkbox" data-key="${key}" ${on ? 'checked' : ''}> ${esc(label)}</label>
       ${tip ? info(tip) : ''}
     </div>`;
+
+  // Links that stay in the editor end with ›; links that open the browser end with ↗ (and say so to screen readers).
+  const helpLink = (what, iconName, label, outside, extra = '') => `
+    <button type="button" class="help-link" data-open="${what}"${outside ? ' aria-describedby="opens-browser"' : ''}>
+      ${icon(iconName)}<span class="help-text">${esc(label)}</span>${extra}${icon(outside ? 'open-external' : 'chevron-right', 'xs')}
+    </button>`;
+
+  function help() {
+    const u = state.updated;
+    const badge = u ? `<span class="badge-updated${u.fresh ? ' fresh' : ''}">${esc(u.text)}</span>` : '';
+    return `
+        <section aria-labelledby="set-help" class="help">
+          <h3 id="set-help">Help</h3>
+          <span id="opens-browser" class="sr">Opens in your browser</span>
+          ${helpLink('readme', 'book', 'How switching works', false)}
+          ${helpLink('changelog', 'sparkle', "What's new", false, badge)}
+          ${helpLink('issue', 'alert', 'Report a problem', true)}
+          ${helpLink('rate', 'star-outline', 'Rate the extension', true)}
+        </section>
+        <div class="help-foot">
+          ${state.version ? `<span class="version">Version ${esc(state.version)}</span>` : ''}
+          <button type="button" class="btn ghost coffee" data-open="coffee" aria-describedby="opens-browser">
+            ${icon('coffee')}Buy me a coffee${icon('open-external', 'xs')}
+          </button>
+        </div>`;
+  }
 
   function render() {
     if (!state) return;
@@ -50,8 +77,14 @@
           </div>
           ${check('signIn', 'Warn 1 day before a sign-in expires', a.signIn, TIPS.signIn)}
         </section>
+        ${help()}
       </div>`;
   }
+
+  app.addEventListener('click', (e) => {
+    const el = e.target.closest('[data-open]');
+    if (el) vscode.postMessage({ type: 'open', what: el.dataset.open });
+  });
 
   app.addEventListener('change', (e) => {
     const el = e.target;
@@ -63,7 +96,8 @@
     if (m.type !== 'state') return;
     // Keep keyboard focus on the box that was just changed when the view redraws.
     const f = document.activeElement;
-    const sel = f && f.dataset ? (f.dataset.key ? `[data-key="${f.dataset.key}"]` : f.dataset.level ? `[data-level="${f.dataset.level}"]` : '') : '';
+    const d = f && f.dataset ? f.dataset : {};
+    const sel = d.key ? `[data-key="${d.key}"]` : d.level ? `[data-level="${d.level}"]` : d.open ? `[data-open="${d.open}"]` : '';
     state = m;
     render();
     if (sel) {
