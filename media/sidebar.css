@@ -189,26 +189,6 @@ button, input, select { font: inherit; color: inherit; }
 .icon-btn:disabled { opacity: .45; cursor: default; background: transparent; }
 .icon-btn.more { display: none; }
 
-/* Icon button names, drawn in CSS so they survive re-renders (the native title tooltip does not). */
-.icon-btn[data-tip] { position: relative; }
-.icon-btn[data-tip]:hover::after, .icon-btn[data-tip]:focus-visible::after {
-  content: attr(data-tip);
-  position: absolute;
-  z-index: 3;
-  top: calc(100% + 4px);
-  right: 0;
-  padding: 3px 8px;
-  border: 1px solid var(--vscode-editorHoverWidget-border, var(--line-strong));
-  border-radius: 4px;
-  background: var(--vscode-editorHoverWidget-background);
-  color: var(--vscode-editorHoverWidget-foreground);
-  box-shadow: 0 4px 12px var(--vscode-widget-shadow, rgba(0, 0, 0, .3));
-  font-size: 10px;
-  line-height: 16px;
-  white-space: nowrap;
-  pointer-events: none;
-}
-.icon-btn[aria-expanded="true"]::after { display: none; }
 
 .pill {
   display: inline-flex;
@@ -330,31 +310,35 @@ body.narrow .card:hover .icon-btn.more, body.narrow .card:focus-within .icon-btn
 .check-row input:not(:checked):hover { border-color: var(--lilac); }
 .check-row.small { font-size: 10px; color: var(--muted); }
 
-/* Info icon with a wrapping tooltip (about 236 px wide). */
+/* Info icon; its text shows in the shared tooltip. */
 .info { position: static; display: inline-flex; color: var(--muted); cursor: help; }
 .info:focus-visible { outline: 1px solid var(--lilac); border-radius: 50%; }
-.info .tipbox {
-  position: absolute;
-  z-index: 5;
-  bottom: calc(100% + 6px);
+.info .tipbox { display: none; } /* shown by the shared tooltip (tooltips.js) */
+
+/* Shared tooltip (tooltips.js): floats over the view, below its element or above it when there is no room. */
+.float-tip {
+  position: fixed;
+  z-index: 50;
+  top: 0;
   left: 0;
-  display: none;
-  width: 236px;
-  max-width: calc(100% - 8px);
   box-sizing: border-box;
-  padding: 6px 10px;
+  padding: 3px 8px;
   border: 1px solid var(--vscode-editorHoverWidget-border, var(--line-strong));
-  border-radius: 6px;
+  border-radius: 4px;
   background: var(--vscode-editorHoverWidget-background, var(--card));
   color: var(--vscode-editorHoverWidget-foreground, var(--ink));
   box-shadow: 0 4px 12px var(--vscode-widget-shadow, rgba(0, 0, 0, .3));
   font-size: 10px;
   font-weight: 400;
   line-height: 16px;
-  white-space: normal;
-  cursor: default;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
 }
-.info:hover .tipbox, .info:focus-visible .tipbox { display: block; }
+.float-tip[hidden] { display: none; }
+.float-tip.wide { width: max-content; max-width: 236px; padding: 6px 10px; border-radius: 6px; white-space: normal; overflow-wrap: anywhere; }
+.float-tip .strong { font-weight: 600; }
 
 /* ---------- buttons ---------- */
 .btns { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
@@ -534,25 +518,8 @@ body.usage-view { padding-bottom: 0; }
 .updated.old { color: var(--error); }
 .empty { margin: 0; padding: 12px 16px; color: var(--muted); }
 
-/* Hover card with what is left of a limit; also shown on keyboard focus. */
-.tip {
-  position: absolute;
-  z-index: 2;
-  top: calc(100% + 4px);
-  right: 0;
-  display: none;
-  max-width: 260px;
-  padding: 6px 10px;
-  border: 1px solid var(--vscode-editorHoverWidget-border, var(--line-strong));
-  border-radius: 6px;
-  background: var(--vscode-editorHoverWidget-background);
-  color: var(--vscode-editorHoverWidget-foreground);
-  box-shadow: 0 4px 12px var(--vscode-widget-shadow, rgba(0, 0, 0, .3));
-  font-size: 10px;
-  line-height: 16px;
-}
-.tip .strong { font-weight: 600; }
-.meter:hover .tip, .meter:focus-visible .tip { display: block; }
+/* What is left of a limit; shown in the shared tooltip on hover and keyboard focus. */
+.meter .tip { display: none; }
 
 /* Sign-in form under a signed-out card spans the whole card. */
 .card-extra { grid-column: 1 / -1; min-width: 0; }
@@ -605,15 +572,13 @@ body.narrow .rate-actions .btn.quiet { flex-basis: 100%; }
 body.narrow .rate-gap { display: none; }
 
 /* ---------- settings view ---------- */
-body.settings-view { padding-bottom: 12px; }
-.settings { display: grid; gap: 16px; padding: 8px 16px 0; }
+body.settings-view { padding-bottom: 0; }
+.settings { display: grid; gap: 16px; padding: 8px 16px; }
 .settings section { display: grid; gap: 10px; }
 .settings h3 { margin: 0; color: var(--muted); font-size: 10px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
 .set-row { position: relative; display: flex; align-items: center; gap: 6px; }
 .set-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; }
 .set-line.levels { gap: 8px; }
-/* Tooltips open below the icon: the first rows sit at the top of the view. */
-.settings .info .tipbox { top: calc(100% + 6px); bottom: auto; }
 /* Level pills (not the status .pill): a soft tint when ticked, an outline when not, with a small checkbox inside. */
 .check-row.level-pill { gap: 6px; padding: 3px 10px 3px 5px; border: 1px solid var(--line-strong); border-radius: 999px; }
 .check-row.level-pill:has(input:checked) { border-color: transparent; background: color-mix(in srgb, var(--primary-bg) 18%, transparent); }
