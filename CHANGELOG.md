@@ -9,6 +9,11 @@ All notable changes to Account Switcher for Claude. Each release groups its chan
 - The **Settings** view starts collapsed under Accounts and Usage. Click its heading to open it; VS Code remembers whether you leave it open.
 - The account in the status bar moved to the right side, near the notifications bell. Its hover card works as before.
 
+### Fixes
+- Tooltips no longer get cut off at the bottom of a view. Every tooltip (ⓘ icons, card buttons, usage meters, names and links) opens below its item when there is room and above it when there is not, always stays inside the view, and never adds a scroll bar. They all share one look.
+- The extra space under the last setting in **Settings** is gone.
+- The **Warn 1 day before a sign-in expires** tooltip reads more clearly.
+
 ## 2.4.0 — 2026-12-06
 
 ### New features

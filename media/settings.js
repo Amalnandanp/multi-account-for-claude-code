@@ -14,7 +14,7 @@
   const TIPS = {
     reload: 'Claude Code reads the account when it starts, so the window reloads to use the new one. Unsaved files are kept.',
     terminal: 'The claude command in new terminals runs as the active account. Open terminals keep theirs.',
-    signIn: "A day before an account's sign-in runs out, you get a notification with Sign in again.",
+    signIn: "A day before an account's sign-in runs out, you get a notification. From there, you can sign in again.",
   };
   const LEVELS = [50, 80, 100];
 
