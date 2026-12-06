@@ -72,7 +72,7 @@
 
   // ---------- rendering ----------
 
-  /** What the hover card says: how much of the limit is left, and the amounts when Claude Code has them. */
+  /** What the screen reader label says: how much of the limit is left, and the amounts when Claude Code has them. */
   function leftText(l, pct) {
     const lines = [`${Math.max(0, 100 - pct)}% of this limit left`];
     const d = l.dollars;
@@ -98,7 +98,6 @@
         </div>
         <div class="track" aria-hidden="true"><div class="fill ${high ? 'high' : ''}" data-pct="${pct}"></div></div>
         <div class="caption">${esc(caption)}</div>
-        <div class="tip" role="tooltip">${left.map((t, i) => `<div class="${i ? 'muted' : 'strong'}">${esc(t)}</div>`).join('')}</div>
       </div>`;
   }
 
@@ -116,7 +115,6 @@
         </div>
         ${pct != null ? `<div class="track" aria-hidden="true"><div class="fill ${pct >= 80 ? 'high' : ''}" data-pct="${pct}"></div></div>` : ''}
         <div class="caption">${sp.limit != null ? `of ${esc(money(sp.limit, sp.currency))} this month` : 'No monthly limit set'}</div>
-        <div class="tip" role="tooltip"><div class="strong">${tip}</div></div>
       </div>`;
   }
 
@@ -132,7 +130,7 @@
     return `
       ${u.limits.map(meter).join('')}
       ${u.spend ? spendMeter(u.spend) : ''}
-      <p class="updated ${old ? 'old' : ''}" data-tip="${esc(new Date(u.fetchedAt).toLocaleString())}" aria-live="polite">
+      <p class="updated ${old ? 'old' : ''}" aria-live="polite">
         ${icon('history')}Updated ${esc(ago(u.fetchedAt))}${esc(note)}
       </p>`;
   }
@@ -150,7 +148,7 @@
     const who = `
       <div class="who">
         <span class="avatar solid sm" aria-hidden="true">${esc(initials(a.label))}</span>
-        <span class="name" data-tip="${esc(a.email)}">${esc(a.label)}</span>
+        <span class="name">${esc(a.label)}</span>
         ${planBadge(a.plan)}
       </div>`;
     if (!a.signedIn) {

@@ -19,8 +19,9 @@
     String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const icon = (name, cls = '') =>
     `<span class="i ${cls}" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none">${ICONS[name] || ''}</svg></span>`;
-  const iconBtn = (action, id, name, label, cls = '', extra = '') =>
-    `<button type="button" class="icon-btn ${cls}" data-action="${action}" data-id="${esc(id)}" data-tip="${esc(label)}" aria-label="${esc(label)}" ${extra}>${icon(name)}</button>`;
+  // Only icon buttons whose meaning isn't obvious get a tooltip (tip = true); every button keeps its aria-label.
+  const iconBtn = (action, id, name, label, cls = '', extra = '', tip = false) =>
+    `<button type="button" class="icon-btn ${cls}" data-action="${action}" data-id="${esc(id)}"${tip ? ` data-tip="${esc(label)}"` : ''} aria-label="${esc(label)}" ${extra}>${icon(name)}</button>`;
   const err = (form, field) => {
     const e = ui.errors[form];
     return e && e.field === field ? esc(e.message) : '';
@@ -89,7 +90,7 @@
   function actions(a) {
     if (a.pending) return '';
     const buttons = actionList(a)
-      .map(([action, name, label, cls]) => iconBtn(action, a.id, name, label, cls || ''))
+      .map(([action, name, label, cls]) => iconBtn(action, a.id, name, label, cls || '', '', true))
       .join('');
     const open = ui.menu && ui.menu.id === a.id;
     return `
@@ -101,9 +102,9 @@
   function pill(a) {
     if (a.pending === 'logout') return `<span class="pill">${icon('spinner', 'xs spin')}Signing out</span>`;
     if (ui.switched === a.id) return `<span class="pill switched" role="status">${icon('check', 'xs')}Switched</span>`;
-    if (a.active) return `<span class="pill active" data-tip="${state.pinned ? 'Active, pinned to this project' : 'Active account'}"><span class="dot"></span>Active</span>`;
+    if (a.active) return `<span class="pill active"><span class="dot"></span>Active</span>`;
     if (a.duplicateOf || !a.signedIn) return `<span class="pill inactive"><span class="dot"></span>Inactive</span>`;
-    return `<button type="button" class="pill inactive" data-action="use" data-id="${esc(a.id)}" data-tip="Activate ${esc(a.label)}"><span class="dot"></span>Inactive</button>`;
+    return `<button type="button" class="pill inactive" data-action="use" data-id="${esc(a.id)}" aria-label="Activate ${esc(a.label)}"><span class="dot"></span>Inactive</button>`;
   }
 
   function statusCol(a) {
@@ -111,12 +112,13 @@
   }
 
   function details(a) {
-    const line = (name, text, label, cls = '') =>
-      `<div class="sub ${cls}" data-tip="${esc(label)}">${icon(name, 'sm')}<span class="sub-text">${esc(text)}</span></div>`;
+    // Email and organization show their full text in a tooltip only when it is cut off.
+    const line = (name, text, label, cls = '', trunc = false) =>
+      `<div class="sub ${cls}" aria-label="${esc(label)}">${icon(name, 'sm')}<span class="sub-text"${trunc ? ' data-tip-trunc' : ''}>${esc(text)}</span></div>`;
     if (a.duplicateOf) return line('alert', `Same email as ${a.duplicateOf}`, `${a.email} is already connected as ${a.duplicateOf}`, 'warn');
     if (!a.signedIn) return line('account', 'Not signed in', 'This account is not signed in', 'warn');
-    const parts = [line('mail', a.email, `Email: ${a.email}`)];
-    if (a.org) parts.push(line('organization', a.org, `Organization: ${a.org}`));
+    const parts = [line('mail', a.email, `Email: ${a.email}`, '', true)];
+    if (a.org) parts.push(line('organization', a.org, `Organization: ${a.org}`, '', true));
     return parts.join('');
   }
 
@@ -229,7 +231,7 @@
       : `${icon('spinner', 'xs spin')}<span class="wait">${a.codeSent ? 'Checking the code…' : a.loginUrl ? 'Waiting for your browser…' : 'Opening your browser…'}</span>`;
     return `<div class="again-foot">
         ${text}
-        ${a.loginUrl ? iconBtn('openUrl', a.id, 'open-external', 'Open the sign-in page again', 'xs') : ''}
+        ${a.loginUrl ? iconBtn('openUrl', a.id, 'open-external', 'Open the sign-in page again', 'xs', '', true) : ''}
         <button type="button" class="soft-btn" data-action="cancel" data-id="${esc(a.id)}">Cancel</button>
       </div>`;
   }
@@ -255,7 +257,7 @@
         ${avatar(a)}
         <div class="body">
           <div class="top">
-            <span class="name" data-tip="${esc(a.label)} · ${esc(a.folder)}">${esc(a.label)}</span>
+            <span class="name" data-tip-trunc>${esc(a.label)}</span>
             ${planBadge(a.plan)}
             ${a.active && state.pinned ? `<span class="pin" data-tip="Pinned to this project">${icon('pin', 'sm')}</span>` : ''}
           </div>
@@ -293,9 +295,9 @@
     const copied = ui.copied === a.id;
     const link = a.loginUrl
       ? `<div class="url-row">
-          <span class="url" data-tip="${esc(a.loginUrl)}">${esc(a.loginUrl.replace(/^https:\/\//, ''))}</span>
-          ${iconBtn('openUrl', a.id, 'open-external', 'Open the sign-in page again')}
-          ${iconBtn('copyUrl', a.id, copied ? 'check' : 'copy', copied ? 'Link copied' : 'Copy sign-in link')}
+          <span class="url" data-tip-trunc="${esc(a.loginUrl)}">${esc(a.loginUrl.replace(/^https:\/\//, ''))}</span>
+          ${iconBtn('openUrl', a.id, 'open-external', 'Open the sign-in page again', '', '', true)}
+          ${iconBtn('copyUrl', a.id, copied ? 'check' : 'copy', copied ? 'Link copied' : 'Copy sign-in link', '', '', true)}
         </div>`
       : `<div class="url-row"><span class="url muted">Opening your browser…</span></div>`;
     const button =

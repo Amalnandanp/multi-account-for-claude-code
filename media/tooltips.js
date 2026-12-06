@@ -1,11 +1,12 @@
 // One tooltip for every view. It floats over the page (never adds a scroll bar), opens below its element when
 // there is room and above it when there is not, and always stays inside the visible area.
-// Sources: an element's data-tip text, or the hidden .tipbox / .tip child of an .info icon or a usage meter.
+// Sources: an element's data-tip text, the hidden .tipbox of an .info icon, or data-tip-trunc: the element's full
+// text (or the attribute's value), shown only while the text is cut off.
 (function () {
   'use strict';
-  const SEL = '[data-tip], .info, .meter';
+  const SEL = '[data-tip], [data-tip-trunc], .info';
   const EDGE = 8;
-  const DELAY = 300;
+  const DELAY = 600;
   const box = document.createElement('div');
   box.className = 'float-tip';
   box.setAttribute('role', 'tooltip');
@@ -19,12 +20,18 @@
   let byFocus = false;
 
   function fill(el) {
+    if (el.hasAttribute('data-tip-trunc')) {
+      if (el.scrollWidth <= el.clientWidth + 1) return false;
+      box.textContent = el.getAttribute('data-tip-trunc') || el.textContent.trim();
+      box.classList.remove('wide');
+      return true;
+    }
     if (el.dataset.tip) {
       box.textContent = el.dataset.tip;
       box.classList.remove('wide');
       return true;
     }
-    const src = el.querySelector(':scope > .tipbox, :scope > .tip');
+    const src = el.querySelector(':scope > .tipbox');
     if (!src) return false;
     box.replaceChildren(...[...src.childNodes].map((n) => n.cloneNode(true)));
     box.classList.add('wide');
@@ -62,12 +69,13 @@
     box.hidden = true;
   }
 
-  // Hover waits a moment (like native tooltips) unless a tooltip is already open; keyboard focus shows it at once.
+  // Info icons open at once. Other tooltips wait a moment, so they don't pop up while the pointer passes by,
+  // unless a tooltip is already open. Keyboard focus shows it at once.
   function hover(el) {
     if (el === cur) return;
     clearTimeout(timer);
     if (!el) return hide();
-    if (cur) return show(el);
+    if (cur || el.classList.contains('info')) return show(el);
     timer = setTimeout(() => {
       // The view may have redrawn while waiting: use the element now under the pointer.
       const live = el.isConnected ? el : mouse && target(document.elementFromPoint(mouse.x, mouse.y));
