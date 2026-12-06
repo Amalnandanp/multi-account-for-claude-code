@@ -101,9 +101,9 @@
   function pill(a) {
     if (a.pending === 'logout') return `<span class="pill">${icon('spinner', 'xs spin')}Signing out</span>`;
     if (ui.switched === a.id) return `<span class="pill switched" role="status">${icon('check', 'xs')}Switched</span>`;
-    if (a.active) return `<span class="pill active" title="${state.pinned ? 'Active, pinned to this project' : 'Active account'}"><span class="dot"></span>Active</span>`;
+    if (a.active) return `<span class="pill active" data-tip="${state.pinned ? 'Active, pinned to this project' : 'Active account'}"><span class="dot"></span>Active</span>`;
     if (a.duplicateOf || !a.signedIn) return `<span class="pill inactive"><span class="dot"></span>Inactive</span>`;
-    return `<button type="button" class="pill inactive" data-action="use" data-id="${esc(a.id)}" title="Activate ${esc(a.label)}"><span class="dot"></span>Inactive</button>`;
+    return `<button type="button" class="pill inactive" data-action="use" data-id="${esc(a.id)}" data-tip="Activate ${esc(a.label)}"><span class="dot"></span>Inactive</button>`;
   }
 
   function statusCol(a) {
@@ -112,7 +112,7 @@
 
   function details(a) {
     const line = (name, text, label, cls = '') =>
-      `<div class="sub ${cls}" title="${esc(label)}">${icon(name, 'sm')}<span class="sub-text">${esc(text)}</span></div>`;
+      `<div class="sub ${cls}" data-tip="${esc(label)}">${icon(name, 'sm')}<span class="sub-text">${esc(text)}</span></div>`;
     if (a.duplicateOf) return line('alert', `Same email as ${a.duplicateOf}`, `${a.email} is already connected as ${a.duplicateOf}`, 'warn');
     if (!a.signedIn) return line('account', 'Not signed in', 'This account is not signed in', 'warn');
     const parts = [line('mail', a.email, `Email: ${a.email}`)];
@@ -255,9 +255,9 @@
         ${avatar(a)}
         <div class="body">
           <div class="top">
-            <span class="name" title="${esc(a.label)} · ${esc(a.folder)}">${esc(a.label)}</span>
+            <span class="name" data-tip="${esc(a.label)} · ${esc(a.folder)}">${esc(a.label)}</span>
             ${planBadge(a.plan)}
-            ${a.active && state.pinned ? `<span class="pin" title="Pinned to this project">${icon('pin', 'sm')}</span>` : ''}
+            ${a.active && state.pinned ? `<span class="pin" data-tip="Pinned to this project">${icon('pin', 'sm')}</span>` : ''}
           </div>
           ${details(a)}
           ${cardNotice(a)}
@@ -293,7 +293,7 @@
     const copied = ui.copied === a.id;
     const link = a.loginUrl
       ? `<div class="url-row">
-          <span class="url" title="${esc(a.loginUrl)}">${esc(a.loginUrl.replace(/^https:\/\//, ''))}</span>
+          <span class="url" data-tip="${esc(a.loginUrl)}">${esc(a.loginUrl.replace(/^https:\/\//, ''))}</span>
           ${iconBtn('openUrl', a.id, 'open-external', 'Open the sign-in page again')}
           ${iconBtn('copyUrl', a.id, copied ? 'check' : 'copy', copied ? 'Link copied' : 'Copy sign-in link')}
         </div>`

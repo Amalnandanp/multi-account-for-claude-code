@@ -132,7 +132,7 @@
     return `
       ${u.limits.map(meter).join('')}
       ${u.spend ? spendMeter(u.spend) : ''}
-      <p class="updated ${old ? 'old' : ''}" title="${esc(new Date(u.fetchedAt).toLocaleString())}" aria-live="polite">
+      <p class="updated ${old ? 'old' : ''}" data-tip="${esc(new Date(u.fetchedAt).toLocaleString())}" aria-live="polite">
         ${icon('history')}Updated ${esc(ago(u.fetchedAt))}${esc(note)}
       </p>`;
   }
@@ -150,7 +150,7 @@
     const who = `
       <div class="who">
         <span class="avatar solid sm" aria-hidden="true">${esc(initials(a.label))}</span>
-        <span class="name" title="${esc(a.email)}">${esc(a.label)}</span>
+        <span class="name" data-tip="${esc(a.email)}">${esc(a.label)}</span>
         ${planBadge(a.plan)}
       </div>`;
     if (!a.signedIn) {

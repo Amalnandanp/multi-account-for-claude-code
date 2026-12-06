@@ -1457,6 +1457,7 @@ class AccountsViewProvider {
 <body data-logo="${webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, 'images', 'icon.png'))}">
 <main id="app" aria-live="polite"></main>
 <script nonce="${nonce}" src="${uri('icons.js')}"></script>
+<script nonce="${nonce}" src="${uri('tooltips.js')}"></script>
 <script nonce="${nonce}" src="${uri(this.script)}"></script>
 </body>
 </html>`;
