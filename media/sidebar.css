@@ -519,7 +519,6 @@ body.usage-view { padding-bottom: 0; }
 .empty { margin: 0; padding: 12px 16px; color: var(--muted); }
 
 /* What is left of a limit; shown in the shared tooltip on hover and keyboard focus. */
-.meter .tip { display: none; }
 
 /* Sign-in form under a signed-out card spans the whole card. */
 .card-extra { grid-column: 1 / -1; min-width: 0; }

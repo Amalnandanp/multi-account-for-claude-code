@@ -11,6 +11,7 @@ All notable changes to Account Switcher for Claude. Each release groups its chan
 ### Design and usability
 - Help links that open your browser end with ↗; links that stay in the editor end with ›.
 - **Accounts**, **Usage** and **Settings** start with heights that suit their content, so a section is less likely to open with a scroll bar while there is free room. This applies the first time the sections are laid out; sizes you drag yourself are kept.
+- Fewer tooltips. ⓘ icons still open theirs at once. Account names, emails, organizations and the sign-in link show a tooltip only when the text is cut off. The card buttons (**Rename**, **Sign out**, **Remove**), the pin and the sign-in card's open and copy buttons keep theirs, and these now wait a moment before they appear. The status pills, warning lines, **Save**/**Cancel**, dismiss buttons, usage meters and the **Updated** line no longer show one.
 
 ## 2.4.1 — 2026-12-06
 
