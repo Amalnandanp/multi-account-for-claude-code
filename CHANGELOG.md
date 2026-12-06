@@ -2,6 +2,15 @@
 
 All notable changes to Account Switcher for Claude. Each release groups its changes under **New features**, **Design and usability**, **Fixes**, **Security and privacy** and **Under the hood**.
 
+## 2.5.0 — 2026-12-06
+
+### New features
+- **Help** in the **Settings** view. **How switching works** opens the extension's page in your editor, and **What's new** opens this changelog there; for 10 days after an update a badge says when it was updated, then it shows the date. **Report a problem** opens a new GitHub issue with the extension, editor and system versions already filled in (never your accounts, emails or folders). **Rate the extension** opens the review page of the store you installed from.
+- **Buy me a coffee** at the end of the Settings view, next to the version number, for anyone who wants to support the extension.
+
+### Design and usability
+- Help links that open your browser end with ↗; links that stay in the editor end with ›.
+
 ## 2.4.1 — 2026-12-06
 
 ### Design and usability
