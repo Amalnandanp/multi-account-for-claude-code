@@ -2,7 +2,7 @@
   "name": "claude-account-manager",
   "displayName": "Account Switcher for Claude",
   "description": "Switch between Claude accounts and see session and weekly usage, right inside VS Code.",
-  "version": "2.4.0",
+  "version": "2.4.1",
   "publisher": "amalnandanp",
   "license": "MIT",
   "icon": "images/icon.png",
@@ -113,7 +113,8 @@
         {
           "type": "webview",
           "id": "claudeMultiAccount.settingsView",
-          "name": "Settings"
+          "name": "Settings",
+          "visibility": "collapsed"
         }
       ]
     },
@@ -218,7 +219,6 @@
           },
           "uniqueItems": true,
           "default": [
-            50,
             80,
             100
           ],

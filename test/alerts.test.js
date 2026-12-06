@@ -35,7 +35,7 @@ assert.strictEqual(limitGroup('session'),'fiveHour');assert.strictEqual(limitGro
 assert.strictEqual(limitName({kind:'five_hour',label:'Current session'}),'5-hour limit');
 assert.strictEqual(limitName({kind:'weekly_all',label:'Current week (all models)'}),'weekly limit');
 assert.strictEqual(limitName({kind:'weekly_opus',label:'Current week (Opus)'}),'weekly Opus limit');
-assert.deepStrictEqual(alertSettings(),{fiveHour:true,weekly:true,levels:[50,80,100],signIn:true},'all on by default');
+assert.deepStrictEqual(alertSettings(),{fiveHour:true,weekly:true,levels:[80,100],signIn:true},'on by default, alerts from 80%');
 console.log('PASS limit names and defaults');
 
 const acc={id:'e1'},inf={signedIn:true};

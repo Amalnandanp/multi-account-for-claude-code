@@ -2,6 +2,13 @@
 
 All notable changes to Account Switcher for Claude. Each release groups its changes under **New features**, **Design and usability**, **Fixes**, **Security and privacy** and **Under the hood**.
 
+## 2.4.1 — 2026-12-06
+
+### Design and usability
+- Usage alerts now start at 80% and 100%. The 50% level is off by default; turn it on in **Settings** › **Usage alerts** if you want an earlier warning. If you already changed the levels, your choice is kept.
+- The **Settings** view starts collapsed under Accounts and Usage. Click its heading to open it; VS Code remembers whether you leave it open.
+- The account in the status bar moved to the right side, near the notifications bell. Its hover card works as before.
+
 ## 2.4.0 — 2026-12-06
 
 ### New features
