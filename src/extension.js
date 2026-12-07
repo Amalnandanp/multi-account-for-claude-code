@@ -9,6 +9,7 @@ const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const { execFile, spawn } = require('child_process');
+const history = require('./history');
 
 const ENV_KEY = 'CLAUDE_CONFIG_DIR';
 const HOME = os.homedir();
@@ -518,8 +519,7 @@ const usageFetch = { accountId: '', tried: new Map(), unsupported: false };
  * The network call is Claude Code's own: this extension still never reads credentials or contacts
  * Anthropic itself.
  */
-function refreshUsage(force = false) {
-  const acc = activeAccount();
+function refreshUsage(force = false, acc = activeAccount()) {
   if (!acc || usageFetch.accountId || usageFetch.unsupported || !accountInfo(acc).signedIn) return;
   const cache = readConfig(acc).cachedUsageUtilization;
   const age = cache && typeof cache.fetchedAtMs === 'number' ? Date.now() - cache.fetchedAtMs : Infinity;
@@ -550,6 +550,23 @@ function refreshUsage(force = false) {
       usageFetch.accountId = '';
       refreshAll();
     });
+}
+
+/**
+ * Saves a reading of each signed-in account's weekly and 5-hour % for the Usage history, each time Claude Code has
+ * saved a newer copy. Reads only the usage copy in .claude.json that the views read anyway.
+ */
+function recordHistory() {
+  const { accounts, infos, duplicateOf } = snapshot();
+  for (const a of accounts) {
+    const info = infos.get(a.id);
+    if (!info.signedIn || duplicateOf.has(a.id)) continue;
+    try {
+      history.record(a.id, usageOf(a, info));
+    } catch {
+      /* the history is a convenience: never let it break a refresh */
+    }
+  }
 }
 
 /**
@@ -1098,6 +1115,7 @@ async function removeAccount(acc, deleteFolder) {
     await runClaude(acc, ['auth', 'logout']);
   }
   writeStore(getAccounts().filter((a) => a.id !== acc.id));
+  history.forget(acc.id);
   refreshAll();
 
   if (!remove) {
@@ -1545,7 +1563,8 @@ class AccountsViewProvider {
 
   post(message = this.state()) {
     if (!this.view) return;
-    if (message.type === 'state' && message.accounts) {
+    // The account count belongs to the Accounts view only.
+    if (message.type === 'state' && message.accounts && this.script === 'sidebar.js') {
       // With nothing signed in the view shows its empty state, so the count is 0.
       const none = !message.accounts.some((a) => a.signedIn);
       this.view.description = none ? '0' : String(message.accounts.filter((a) => !(a.isNew && a.pending)).length);
@@ -1659,10 +1678,18 @@ class AccountsViewProvider {
   }
 }
 
-/** "Usage" view: each signed-in account's limits, as Claude Code last saved them. */
+/**
+ * "Usage" view: a chart of one account's use over time (Day, Week or Models), with the total, forecast and a few
+ * figures below it. Built from the readings in history.js and, for Models, Claude Code's own session files.
+ */
 class UsageViewProvider extends AccountsViewProvider {
   constructor(extensionUri) {
     super(extensionUri, 'usage.js', 'Claude Usage');
+    /** What the view shows: the account picked (default: the active one), the view, and how far back. */
+    this.sel = { id: '', view: 'week', offset: 0 };
+    /** Models view: the last result per account and week, and the read in progress. */
+    this.models = new Map();
+    this.modelsReading = '';
   }
 
   resolveWebviewView(view) {
@@ -1672,36 +1699,96 @@ class UsageViewProvider extends AccountsViewProvider {
     view.onDidDispose(() => clearInterval(timer));
   }
 
+  /** Reads model use for a week in the background, then shows it. Kept for 5 minutes (current week) or for good (past weeks). */
+  loadModels(acc, week, now) {
+    const key = `${acc.id}:${week.reset}`;
+    const hit = this.models.get(key);
+    if (hit && (!week.current || now - hit.at < 5 * 60000)) return hit.data;
+    if (this.modelsReading !== key) {
+      this.modelsReading = key;
+      history
+        .modelsView(folderOf(acc), week.bounds)
+        .catch(() => ({ total: 0, models: [], days: [] }))
+        .then((data) => {
+          this.models.set(key, { at: Date.now(), data });
+          if (this.modelsReading === key) this.modelsReading = '';
+          this.post();
+        });
+    }
+    return hit ? hit.data : null;
+  }
+
   state() {
-    const { active, infos } = snapshot();
+    const { accounts, active, infos, duplicateOf } = snapshot();
     const anyIn = [...infos.values()].some((i) => i.signedIn);
-    if (!active) return { type: 'state', account: null, anySignedIn: anyIn };
-    const info = infos.get(active.id);
-    return {
+    const usable = accounts.filter((a) => infos.get(a.id).signedIn && !duplicateOf.has(a.id));
+    // The picker lists signed-in accounts in the same order as the Accounts view.
+    const list = usable;
+    let acc = list.find((a) => a.id === this.sel.id);
+    if (!acc) {
+      acc = active;
+      this.sel = { ...this.sel, id: active ? active.id : '', offset: 0 };
+    }
+    if (!acc) return { type: 'state', account: null, anySignedIn: anyIn };
+    const info = infos.get(acc.id);
+    const base = {
       type: 'state',
-      pinned: isPinned(),
       anySignedIn: anyIn,
-      account: {
-        id: active.id,
-        label: active.label,
-        signedIn: info.signedIn,
-        email: info.email || '',
-        plan: info.plan || '',
-        usage: info.signedIn ? usageOf(active, info) || null : null,
-        updating: usageFetch.accountId === active.id,
-      },
+      accounts: list.map((a) => ({ id: a.id, label: a.label, active: a === active })),
+      view: this.sel.view,
+      account: { id: acc.id, label: acc.label, signedIn: info.signedIn },
     };
+    if (!info.signedIn) return base;
+    const usage = usageOf(acc, info) || null;
+    const now = Date.now();
+    const readings = history.readingsOf(acc.id);
+    const out = {
+      ...base,
+      now,
+      usage: usage && {
+        fetchedAt: usage.fetchedAt,
+        updating: usageFetch.accountId === acc.id,
+        // Model-only weekly limits (e.g. Opus) and extra usage: shown as extra rows in the Week card.
+        extras: usage.limits
+          .filter((l) => limitGroup(l.kind) === 'weekly' && l.kind !== 'seven_day' && l.kind !== 'weekly_all')
+          .filter((l) => !l.resetsAt || Date.parse(l.resetsAt) > now)
+          .map((l) => ({ label: limitName(l), percent: l.percent })),
+        spend: usage.spend || null,
+      },
+      session: (cardUsage(acc, info) || {}).five || null,
+    };
+    const week = history.weekView(readings, this.sel.view === 'day' ? 0 : this.sel.offset, now);
+    if (this.sel.view === 'day') {
+      out.day = history.dayView(readings, this.sel.offset, now);
+      out.week = week && { average: week.average, current: true };
+    } else out.week = week;
+    if (this.sel.view === 'models' && week) out.models = this.loadModels(acc, week, now);
+    const shown = this.sel.view === 'day' ? out.day : week;
+    if (shown) this.sel.offset = shown.offset;
+    return out;
+  }
+
+  /** Refresh: fetches fresh usage for the account shown (the one picked, else the active one). */
+  refresh() {
+    refreshAll();
+    refreshUsage(true, findAccount(this.sel.id) || activeAccount());
   }
 
   onMessage(m) {
     if (m.type === 'ready') return this.post();
-    if (m.type === 'refresh') {
-      refreshAll();
-      return refreshUsage(true);
+    if (m.type === 'refresh') return this.refresh();
+    if (m.type === 'pick' && typeof m.id === 'string') {
+      this.sel = { ...this.sel, id: m.id, offset: 0 };
+      return this.post();
     }
-    if (m.type === 'use') {
-      const acc = findAccount(m.id);
-      return acc && useAccount(acc);
+    if (m.type === 'view' && ['day', 'week', 'models'].includes(m.view)) {
+      this.sel = { ...this.sel, view: m.view, offset: 0 };
+      return this.post();
+    }
+    if (m.type === 'nav' && (m.dir === 1 || m.dir === -1)) {
+      // ‹ goes back in time (a larger offset), › comes forward.
+      this.sel = { ...this.sel, offset: Math.max(0, this.sel.offset + (m.dir === -1 ? 1 : -1)) };
+      return this.post();
     }
   }
 }
@@ -2062,6 +2149,7 @@ function activate(context) {
   const terminalEnv = context.environmentVariableCollection;
 
   refreshAll = () => {
+    recordHistory();
     const { accounts, active: acc, infos, duplicateOf } = snapshot();
     const usable = (a) => infos.get(a.id).signedIn && !duplicateOf.has(a.id);
     const hover = { canSwitch: accounts.some((a) => a !== acc && usable(a)), anySignedIn: accounts.some((a) => infos.get(a.id).signedIn) };
@@ -2152,6 +2240,8 @@ function activate(context) {
       refreshAll();
       refreshUsage(true);
     }),
+    // The Usage view's Refresh: the account shown there, which may not be the active one.
+    vscode.commands.registerCommand('claudeMultiAccount.refreshUsage', () => usageProvider.refresh()),
     vscode.commands.registerCommand('claudeMultiAccount.openConfig', () => {
       getAccounts();
       vscode.window.showTextDocument(vscode.Uri.file(STORE_FILE));
@@ -2179,7 +2269,7 @@ function activate(context) {
   // Keeps the status bar current through a long day without Claude: only fetches once the copy is stale.
   const usageTimer = setInterval(() => vscode.window.state.focused && refreshUsage(), 5 * 60000);
   // Claude Code rewrites its usage copy while you work: look for crossed alert levels every minute.
-  const alertTimer = setInterval(checkLimitAlerts, 60000);
+  const alertTimer = setInterval(() => (checkLimitAlerts(), recordHistory()), 60000);
   const expiryTimer = setInterval(checkSignInExpiry, EXPIRY_CHECK_MS);
   context.subscriptions.push({ dispose: () => (clearInterval(alertTimer), clearInterval(expiryTimer)) });
   context.subscriptions.push({ dispose: () => clearInterval(usageTimer) });
