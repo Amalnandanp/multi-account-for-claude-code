@@ -8,7 +8,7 @@
   const ICONS = window.ICONS || {};
 
   let state = { accounts: [], pinned: false };
-  const ui = Object.assign({ renaming: '', confirming: '', addOpen: false, folderEdited: false, errors: {} }, vscode.getState() || {});
+  const ui = Object.assign({ renaming: '', confirming: '', addOpen: false, folderEdited: false, errors: {}, more: [] }, vscode.getState() || {});
   // The detailed add form has no entry point any more; never restore it from a saved view state.
   ui.addOpen = false;
   ui.errors = {};
@@ -58,6 +58,56 @@
     return `<span class="badge ${glyph ? '' : 'plain'}">${glyph}${esc(plan)}</span>`;
   };
 
+  /** "in 1 hr 40 min", "today 17:40", "Mon 8 Dec 09:00". */
+  function resetText(iso) {
+    const t = new Date(iso).getTime();
+    if (!iso || isNaN(t)) return '';
+    const d = t - Date.now();
+    const time = new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    if (d < 5 * 3600000) {
+      const mins = Math.max(1, Math.ceil(d / 60000));
+      const h = Math.floor(mins / 60);
+      const m = mins % 60;
+      return `Resets in ${[h && `${h} hr`, m && `${m} min`].filter(Boolean).join(' ')}`;
+    }
+    if (new Date(t).toDateString() === new Date().toDateString()) return `Resets today · ${time}`;
+    return `Resets ${new Date(t).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })} · ${time}`;
+  }
+
+  /** The avatar inside a ring that fills clockwise with the 5-hour use; pointing at it shows the %. */
+  function ringAvatar(a) {
+    const f = a.usage && a.usage.five;
+    if (!f) return `<span class="avatar-ring">${avatar(a)}</span>`;
+    const p = f.percent;
+    return `<span class="avatar-ring${p >= 80 ? ' high' : ''}" tabindex="0" role="img" aria-label="5-hour session: ${p}% used">
+      <svg class="ring" viewBox="0 0 40 40" aria-hidden="true"><circle class="ring-track" cx="20" cy="20" r="18.5" pathLength="100"/>
+        <circle class="ring-fill" cx="20" cy="20" r="18.5" pathLength="100" stroke-dasharray="${p} 100" transform="rotate(-90 20 20)"/></svg>
+      ${avatar(a)}<span class="ring-pct" aria-hidden="true">${p}%</span></span>`;
+  }
+
+  /** More details: plan, organization and both limits, folded under a divider. */
+  function moreDetails(a) {
+    if (!a.signedIn || a.duplicateOf || a.pending) return '';
+    const open = ui.more.includes(a.id);
+    const row = (k, html) => `<div class="more-row"><span>${esc(k)}</span>${html}</div>`;
+    const limit = (name, l) =>
+      l
+        ? `<div class="more-limit"><div class="more-row"><b>${name}</b><b class="more-val">${l.percent}%</b></div>
+            <div class="track" aria-hidden="true"><div class="fill ${l.percent >= 80 ? 'high' : ''}" data-pct="${l.percent}"></div></div>
+            ${l.resetsAt ? `<div class="caption">${esc(resetText(l.resetsAt))}</div>` : ''}</div>`
+        : '';
+    const u = a.usage;
+    const body = open
+      ? `<div class="more-body" id="more-body-${esc(a.id)}">
+          ${a.plan ? row('Plan', planBadge(a.plan)) : ''}${a.org ? row('Organization', `<b class="more-val">${esc(a.org)}</b>`) : ''}
+          ${u ? limit('5-hour session', u.five) + limit('Weekly limit', u.weekly) : '<div class="caption">Usage shows here after Claude Code runs as this account.</div>'}
+        </div>`
+      : '';
+    return `<div class="more-details">
+        <button type="button" class="more-toggle" id="more-${esc(a.id)}" data-action="toggleMore" data-id="${esc(a.id)}" aria-expanded="${open}">
+          More details${icon('chevron-right', 'xs')}</button>${body}</div>`;
+  }
+
   /** Rename problems are caught while typing, so Save is only enabled for a usable name. */
   function nameProblem(id, value) {
     const v = value.trim();
@@ -70,10 +120,21 @@
   // ---------- account card ----------
 
   function actionList(a) {
-    const list = [['startRename', 'rename', 'Rename']];
-    if (a.active && a.signedIn) list.push(['signOut', 'sign-out', 'Sign out']);
-    list.push(['confirmRemove', 'trash', 'Remove account', 'danger']);
-    return list;
+    return [['startRename', 'rename', 'Rename']];
+  }
+
+  /**
+   * Pin = the account this project should use (a reminder when it opens with another). The outline pin (on hover)
+   * appears only when there are at least two signed-in accounts to choose between; a pinned card always keeps its
+   * filled pin, even if it is signed out or now the only account, so the pin can still be removed.
+   */
+  function pinBtn(a) {
+    if (!state.hasWorkspace) return '';
+    if (state.pinnedId === a.id)
+      return iconBtn('unpin', a.id, 'pin-filled', 'Pinned to this project. Click to unpin', 'pinned', 'aria-pressed="true"', true);
+    const usable = state.accounts.filter((x) => x.signedIn && !x.duplicateOf).length;
+    if (!a.signedIn || a.duplicateOf || usable < 2) return '';
+    return iconBtn('pin', a.id, 'pin', 'Pin to this project', '', 'aria-pressed="false"', true);
   }
 
   /** The ⋯ menu: activate, rename, open the folder, remove. */
@@ -82,7 +143,7 @@
     if (!a.active && !a.duplicateOf && a.signedIn) list.push(['use', 'switch', 'Activate this account']);
     list.push(['startRename', 'rename', 'Rename']);
     list.push(['reveal', 'folder', 'Open config folder']);
-    if (a.active && a.signedIn) list.push(['signOut', 'sign-out', 'Sign out']);
+    if (a.signedIn) list.push(['signOut', 'sign-out', 'Sign out']);
     list.push(['confirmRemove', 'trash', 'Remove…', 'danger']);
     return list;
   }
@@ -93,22 +154,28 @@
       .map(([action, name, label, cls]) => iconBtn(action, a.id, name, label, cls || '', '', true))
       .join('');
     const open = ui.menu && ui.menu.id === a.id;
+    // The icons float over the end of the name row, so they take no room of their own. Sign out and Remove are in
+    // the ⋯ menu; the pin comes last and stays visible (filled) once the project is pinned.
     return `
-      <div class="actions" role="toolbar" aria-label="Actions for ${esc(a.label)}">${buttons}</div>
-      ${iconBtn('menu', a.id, 'more', 'More actions', 'more', `aria-haspopup="menu" aria-expanded="${open}"`)}`;
+      <div class="tools">
+        <div class="actions" role="toolbar" aria-label="Actions for ${esc(a.label)}">${buttons}</div>
+        ${iconBtn('menu', a.id, 'more', 'More actions', 'more', `aria-haspopup="menu" aria-expanded="${open}"`, true)}
+        ${pinBtn(a)}
+      </div>`;
   }
 
   /** The status pill is the only control on the card that activates an account. */
   function pill(a) {
     if (a.pending === 'logout') return `<span class="pill">${icon('spinner', 'xs spin')}Signing out</span>`;
     if (ui.switched === a.id) return `<span class="pill switched" role="status">${icon('check', 'xs')}Switched</span>`;
-    if (a.active) return `<span class="pill active"><span class="dot"></span>Active</span>`;
-    if (a.duplicateOf || !a.signedIn) return `<span class="pill inactive"><span class="dot"></span>Inactive</span>`;
-    return `<button type="button" class="pill inactive" data-action="use" data-id="${esc(a.id)}" aria-label="Activate ${esc(a.label)}"><span class="dot"></span>Inactive</button>`;
+    if (a.active) return `<span class="pill active">Active</span>`;
+    if (a.duplicateOf || !a.signedIn) return `<span class="pill inactive">Inactive</span>`;
+    return `<button type="button" class="pill inactive" data-action="use" data-id="${esc(a.id)}" aria-label="Activate ${esc(a.label)}">Inactive</button>`;
   }
 
-  function statusCol(a) {
-    return `<div class="status-col">${actions(a)}${pill(a)}</div>`;
+  /** The email row ends with the status pill, so the name row above has the full width. */
+  function subRow(a, extra = '') {
+    return `<div class="sub-row"><div class="subs">${details(a)}${extra}</div>${pill(a)}</div>`;
   }
 
   function details(a) {
@@ -118,7 +185,6 @@
     if (a.duplicateOf) return line('alert', `Same email as ${a.duplicateOf}`, `${a.email} is already connected as ${a.duplicateOf}`, 'warn');
     if (!a.signedIn) return line('account', 'Not signed in', 'This account is not signed in', 'warn');
     const parts = [line('mail', a.email, `Email: ${a.email}`, '', true)];
-    if (a.org) parts.push(line('organization', a.org, `Organization: ${a.org}`, '', true));
     return parts.join('');
   }
 
@@ -141,23 +207,17 @@
     </div>`;
   }
 
-  function renameCard(a) {
+  /** Rename in place: the name becomes a field with Save and Cancel beside it; nothing else on the card moves. */
+  function renameRow(a, problem) {
     const id = esc(a.id);
-    const problem = ui.errors[`rename:${a.id}`] ? ui.errors[`rename:${a.id}`].message : '';
     return `
-      <li class="card editing ${problem ? 'bad' : ''}" data-id="${id}">
-        ${avatar(a)}
-        <form class="edit" data-form="rename" data-id="${id}">
-          <div class="edit-row">
-            <label class="sr" for="rn-${id}">Account name</label>
-            <input id="rn-${id}" class="field-input" value="${esc(a.label)}" maxlength="60" autocomplete="off" spellcheck="false" ${problem ? 'aria-invalid="true"' : ''} aria-describedby="rn-hint-${id}">
-            ${iconBtn('saveRename', a.id, 'check', 'Save name', 'ok', problem ? 'disabled' : '')}
-            ${iconBtn('cancelRename', a.id, 'close', 'Cancel')}
-          </div>
-          <p id="rn-hint-${id}" class="hint ${problem ? 'err' : ''}" role="${problem ? 'alert' : 'note'}">${problem ? esc(problem) : 'Enter to save · Esc to cancel'}</p>
-          ${a.signedIn ? `<div class="sub">${icon('mail', 'sm')}<span class="sub-text">${esc(a.email)}</span></div>` : ''}
-        </form>
-      </li>`;
+      <form class="top edit-inline" data-form="rename" data-id="${id}">
+        <label class="sr" for="rn-${id}">Account name</label>
+        <input id="rn-${id}" class="name-input" value="${esc(a.label)}" maxlength="60" autocomplete="off" spellcheck="false"
+          ${problem ? 'aria-invalid="true"' : ''} aria-describedby="rn-hint-${id}">
+        ${iconBtn('saveRename', a.id, 'check', 'Save name', 'ok', problem ? 'disabled' : '')}
+        ${iconBtn('cancelRename', a.id, 'close', 'Cancel')}
+      </form>`;
   }
 
   function confirmCard(a) {
@@ -246,26 +306,26 @@
   function accountCard(a) {
     // Signing in again keeps the card and shows the steps under it; a new or signed-out account shows only the steps.
     if (a.pending === 'login' && !a.again) return signInCard(a);
-    if (ui.renaming === a.id) return renameCard(a);
     if (ui.confirming === a.id) return confirmCard(a);
     const again = a.pending === 'login';
     const tag = again ? 'div' : 'li';
-    const cls = ['card', a.active && 'active', !a.signedIn && 'signedout', a.duplicateOf && 'bad'].filter(Boolean).join(' ');
-    const status = a.duplicateOf ? 'duplicate' : a.active ? (state.pinned ? 'active, pinned to this project' : 'active') : a.signedIn ? 'signed in' : 'not signed in';
+    const editing = ui.renaming === a.id;
+    const problem = editing && ui.errors[`rename:${a.id}`] ? ui.errors[`rename:${a.id}`].message : '';
+    const cls = ['card', editing && 'editing', problem && 'bad', a.active && 'active', state.pinnedId === a.id && 'pinned', !a.signedIn && 'signedout', a.duplicateOf && 'bad'].filter(Boolean).join(' ');
+    const status =
+      (a.duplicateOf ? 'duplicate' : a.active ? 'active' : a.signedIn ? 'signed in' : 'not signed in') +
+      (state.pinnedId === a.id ? ', pinned to this project' : '');
     const card = `
       <${tag} class="${cls}" data-id="${esc(a.id)}" tabindex="-1" aria-label="${esc(a.label)}, ${esc(again ? 'signing in again' : status)}">
-        ${avatar(a)}
+        ${ringAvatar(a)}
         <div class="body">
-          <div class="top">
-            <span class="name" data-tip-trunc>${esc(a.label)}</span>
-            ${planBadge(a.plan)}
-            ${a.active && state.pinned ? `<span class="pin" data-tip="Pinned to this project">${icon('pin', 'sm')}</span>` : ''}
-          </div>
-          ${details(a)}
+          ${editing ? renameRow(a, problem) : `<div class="top"><span class="name" data-tip-trunc>${esc(a.label)}</span></div>`}
+          ${subRow(a, editing ? `<p id="rn-hint-${esc(a.id)}" class="rename-err" role="alert">${esc(problem)}</p>` : '')}
           ${cardNotice(a)}
           ${duplicateActions(a)}
         </div>
-        ${statusCol(a)}
+        ${editing ? '' : actions(a)}
+        ${moreDetails(a)}
         ${signInForm(a) ? `<div class="card-extra">${signInForm(a)}</div>` : ''}
         ${expiredOverlay(a)}
         ${again ? codeOverlay(a) : ''}
@@ -500,8 +560,9 @@
         if (typeof caret === 'number' && el.setSelectionRange && el.type !== 'email' && el.type !== 'checkbox') el.setSelectionRange(caret, caret);
       }
     }
+    app.querySelectorAll('.fill[data-pct]').forEach((el) => (el.style.width = `${el.dataset.pct}%`));
     placeMenu();
-    vscode.setState({ addOpen: ui.addOpen, folderEdited: ui.folderEdited });
+    vscode.setState({ addOpen: ui.addOpen, folderEdited: ui.folderEdited, more: ui.more });
   }
 
   /** Continue stays disabled until a code is pasted; most sign-ins finish on their own without one. */
@@ -586,6 +647,15 @@
     const wasOpen = !!ui.menu && action !== 'menu';
     if (wasOpen) ui.menu = null;
     switch (action) {
+      case 'pin':
+      case 'unpin':
+        // The pin changes on the card at once; the extension saves it (and switches, if needed) in the background.
+        state.pinnedId = action === 'pin' ? id : '';
+        render();
+        return vscode.postMessage({ type: action, id });
+      case 'toggleMore':
+        ui.more = ui.more.includes(id) ? ui.more.filter((x) => x !== id) : ui.more.concat(id);
+        return render();
       case 'menu': {
         if (ui.menu && ui.menu.id === id) return closeMenu();
         const r = btn.getBoundingClientRect();
@@ -691,8 +761,7 @@
       card.classList.toggle('bad', !!problem);
       el.toggleAttribute('aria-invalid', !!problem);
       if (problem) el.setAttribute('aria-invalid', 'true');
-      hint.textContent = problem || 'Enter to save · Esc to cancel';
-      hint.classList.toggle('err', !!problem);
+      hint.textContent = problem;
       save.disabled = !!problem;
       if (problem) ui.errors[`rename:${id}`] = { field: 'label', message: problem };
       else delete ui.errors[`rename:${id}`];
@@ -746,7 +815,11 @@
 
   // Below 260 px wide the row icons fold into one "more" button.
   const fit = () => document.body.classList.toggle('narrow', window.innerWidth < 260);
-  window.addEventListener('resize', fit);
+  // The ⋯ menu is placed for the old width, and ⋯ itself may have gone: close it.
+  window.addEventListener('resize', () => {
+    fit();
+    if (ui.menu) closeMenu();
+  });
   fit();
 
   // The sign-in countdown ticks without re-rendering the whole list.

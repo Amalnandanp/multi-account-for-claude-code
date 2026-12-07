@@ -134,16 +134,6 @@
           "group": "navigation@2"
         },
         {
-          "command": "claudeMultiAccount.pin",
-          "when": "view == claudeMultiAccount.accounts && workspaceFolderCount > 0 && !claudeMultiAccount.pinned",
-          "group": "1_project@1"
-        },
-        {
-          "command": "claudeMultiAccount.unpin",
-          "when": "view == claudeMultiAccount.accounts && claudeMultiAccount.pinned",
-          "group": "1_project@1"
-        },
-        {
           "command": "claudeMultiAccount.openConfig",
           "when": "view == claudeMultiAccount.accounts",
           "group": "2_more@1"
@@ -188,6 +178,11 @@
             "Reload right away as part of switching",
             "Never reload; apply it yourself later"
           ]
+        },
+        "claudeMultiAccount.pinReminder": {
+          "type": "boolean",
+          "default": true,
+          "description": "When a project opens with an account other than its pinned one, show a notification that offers to switch (only while the pinned account has limit left)."
         },
         "claudeMultiAccount.terminalFollowsAccount": {
           "type": "boolean",
@@ -260,7 +255,7 @@
     "icons": "node scripts/build-icons.js",
     "package": "node -e \"require('fs').mkdirSync('dist',{recursive:true})\" && vsce package --out dist/",
     "publish": "vsce publish",
-    "test": "node test/usage-refresh.test.js && node test/process-kill.test.js && node test/quick-add.test.js && node test/tooltip.test.js && node test/rating.test.js && node test/alerts.test.js && node test/help.test.js",
+    "test": "node test/usage-refresh.test.js && node test/process-kill.test.js && node test/quick-add.test.js && node test/tooltip.test.js && node test/rating.test.js && node test/alerts.test.js && node test/help.test.js && node test/card-usage.test.js && node test/pin.test.js",
     "audit": "npm audit --omit=optional"
   },
   "bugs": {

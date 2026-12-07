@@ -100,9 +100,10 @@ button, input, select { font: inherit; color: inherit; }
 
 /* ---------- account card ---------- */
 .card {
+  --card-bg: var(--card);
   position: relative;
   display: grid;
-  grid-template-columns: 32px minmax(0, 1fr) auto;
+  grid-template-columns: 40px minmax(0, 1fr);
   gap: 12px;
   align-items: center;
   padding: 8px 12px;
@@ -111,10 +112,10 @@ button, input, select { font: inherit; color: inherit; }
   background: var(--card);
 }
 .card:hover, .card:focus-within { border-color: var(--line-strong); }
-.card.active { border-color: var(--lilac); background: var(--active-card); }
+.card.active { --card-bg: var(--active-card); border-color: var(--lilac); background: var(--active-card); }
 .card.editing { border-color: var(--lilac); }
 .card.bad, .card.confirm { border-color: var(--error); }
-.card.editing, .card.confirm { grid-template-columns: 32px minmax(0, 1fr); align-items: start; }
+.card.confirm { grid-template-columns: 32px minmax(0, 1fr); align-items: start; }
 
 .avatar {
   display: grid;
@@ -134,7 +135,57 @@ button, input, select { font: inherit; color: inherit; }
 .card.signedout .avatar { opacity: .7; }
 .avatar.sm { width: 24px; height: 24px; font-size: 8.5px; }
 
-.body { display: grid; gap: 4px; }
+/* Avatar inside a ring that fills clockwise with the 5-hour use. Pointing at it (or focusing it) shows the %. */
+.avatar-ring { position: relative; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; }
+.avatar-ring .ring { position: absolute; inset: 0; width: 40px; height: 40px; }
+.ring-track, .ring-fill { fill: none; stroke-width: 3; }
+.ring-track { stroke: var(--soft); }
+.ring-fill { stroke: var(--lilac); stroke-linecap: round; }
+.avatar-ring.high .ring-fill { stroke: var(--lilac-text); }
+.ring-pct {
+  position: absolute;
+  inset: 4px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--bg);
+  font-size: 10px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  opacity: 0;
+  transition: opacity .12s;
+}
+.avatar-ring:hover .ring-pct, .avatar-ring:focus-visible .ring-pct { opacity: 1; }
+.avatar-ring:focus-visible { outline: 1px solid var(--vscode-focusBorder, var(--lilac)); outline-offset: 1px; }
+
+/* More details: a divider across the card, then a fold with the plan, organization and both limits. */
+.more-details { grid-column: 1 / -1; margin: 2px -12px -8px; border-top: 1px solid var(--line); }
+.more-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 5px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--faint);
+  font: inherit;
+  font-size: 10px;
+  text-align: left;
+  cursor: pointer;
+}
+.more-toggle:hover { color: var(--ink); }
+.more-toggle .i { transform: rotate(90deg); transition: transform .12s; }
+.more-toggle[aria-expanded="true"] .i { transform: rotate(-90deg); }
+.more-body { display: grid; gap: 8px; padding: 0 12px 10px; }
+.more-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; font-size: 11px; color: var(--muted); }
+.more-row b { color: var(--ink); font-weight: 600; }
+.more-val { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.more-limit { display: grid; gap: 4px; }
+.more-limit .caption { margin-top: 0; }
+
+.body { display: grid; gap: 6px; }
 .top { display: flex; align-items: center; gap: 8px; min-height: 20px; }
 .name { font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .spacer { flex: 1; }
@@ -165,11 +216,29 @@ button, input, select { font: inherit; color: inherit; }
 .badge.plain { padding: 2px 7px; }
 
 /* ---------- status column: hover actions above the status pill ---------- */
-.status-col { display: flex; flex-direction: column; align-items: flex-end; align-self: stretch; gap: 4px; }
-.status-col .pill { margin-top: auto; }
-.actions { display: flex; gap: 0; visibility: hidden; }
-.card:hover .actions, .card:focus-within .actions { visibility: visible; }
-@media (hover: none) { .actions { visibility: visible; } }
+/* The email row: the email (or a warning) trims first; the status pill keeps its width at the end. */
+.sub-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.subs { flex: 1; display: grid; gap: 4px; min-width: 0; }
+.sub-row .pill { flex: none; height: 18px; padding: 0 8px; }
+/* Hover icons sit in the card's top-right corner, over the end of the name row (a short fade hides the text under
+   them), so the name has the full width. In a narrow sidebar ⋯ takes the same place, where Remove is otherwise. */
+.tools {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  z-index: 1;
+  display: flex;
+  padding-left: 14px;
+  background: linear-gradient(to right, transparent, var(--card-bg) 14px);
+  visibility: hidden;
+}
+.card:hover .tools, .card:focus-within .tools, .tools:has([aria-expanded="true"]) { visibility: visible; }
+/* A pinned project keeps its pin in view; the name row leaves room for it. */
+.tools .icon-btn.pinned { visibility: visible; color: var(--lilac-text); }
+.card.pinned .top { padding-right: 24px; }
+@media (hover: none) { .tools { visibility: visible; } }
+/* Slim, as wide as its word, no dot: the green fill marks the active account. */
+.actions { display: flex; gap: 0; }
 
 .icon-btn {
   display: inline-grid;
@@ -187,7 +256,6 @@ button, input, select { font: inherit; color: inherit; }
 .icon-btn:hover, .icon-btn[aria-expanded="true"] { background: var(--soft); color: var(--ink); }
 .icon-btn.danger:hover { background: color-mix(in srgb, var(--error) 22%, transparent); color: var(--error); }
 .icon-btn:disabled { opacity: .45; cursor: default; background: transparent; }
-.icon-btn.more { display: none; }
 
 
 .pill {
@@ -204,9 +272,7 @@ button, input, select { font: inherit; color: inherit; }
   font-weight: 500;
   white-space: nowrap;
 }
-.pill .dot { width: 6px; height: 6px; border-radius: 50%; border: 1px solid currentColor; }
 .pill.active, .pill.switched { border-color: var(--ok-bg); background: var(--ok-bg); color: var(--ok-fg); }
-.pill.active .dot { background: currentColor; }
 button.pill { cursor: pointer; }
 .card:hover button.pill.inactive, button.pill.inactive:hover, button.pill.inactive:focus-visible {
   border-color: var(--lilac);
@@ -215,10 +281,8 @@ button.pill { cursor: pointer; }
 }
 .pill:disabled { cursor: default; opacity: .6; }
 
-/* Narrow sidebar: the icons fold into one "more" button; the same menu opens on right-click. */
+/* Narrow sidebar: only ⋯ (and a pinned pin); the same menu opens on right-click. */
 body.narrow .card .actions { display: none; }
-body.narrow .card .icon-btn.more { display: inline-grid; visibility: hidden; }
-body.narrow .card:hover .icon-btn.more, body.narrow .card:focus-within .icon-btn.more { visibility: visible; }
 
 .menu {
   position: fixed;
@@ -253,8 +317,30 @@ body.narrow .card:hover .icon-btn.more, body.narrow .card:focus-within .icon-btn
 .menu .danger { color: var(--error); }
 
 /* ---------- rename ---------- */
-.edit { display: grid; gap: 6px; }
-.edit-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 4px; align-items: center; }
+.edit-inline { gap: 2px; margin: 0; }
+/* The name row is 20 px tall; the field and its buttons keep it that way. */
+.edit-inline .icon-btn { height: 20px; }
+.name-input {
+  flex: 1;
+  min-width: 0;
+  box-sizing: border-box;
+  height: 20px;
+  margin: 0 0 0 -5px;
+  padding: 0 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  background: var(--field);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+}
+.name-input:focus { outline: none; border-color: var(--lilac); }
+.name-input[aria-invalid="true"] { border-color: var(--error); }
+/* A rename problem covers the email line, so the card keeps its height. */
+.subs { position: relative; }
+.rename-err { position: absolute; inset: 0; display: flex; align-items: center; margin: 0; background: var(--card-bg); color: var(--error); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rename-err:empty { display: none; }
 .field-input {
   width: 100%;
   height: 30px;
@@ -267,8 +353,7 @@ body.narrow .card:hover .icon-btn.more, body.narrow .card:focus-within .icon-btn
 }
 .field-input:focus { outline: none; border-color: var(--lilac); }
 .field-input[aria-invalid="true"] { border-color: var(--error); }
-.edit .ok { width: 26px; height: 26px; }
-.edit .ok:not(:disabled) { background: var(--ok-bg); color: var(--ok-fg); }
+.edit-inline .ok:not(:disabled) { background: var(--ok-bg); color: var(--ok-fg); }
 .hint { margin: 0; font-size: 10px; line-height: 16px; color: var(--muted); }
 .hint.err { color: var(--error); }
 
