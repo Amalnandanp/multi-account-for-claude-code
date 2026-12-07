@@ -15,6 +15,7 @@
   const TIPS = {
     reload: 'Claude Code reads the account when it starts, so the window reloads to use the new one. Unsaved files are kept.',
     terminal: 'The claude command in new terminals runs as the active account. Open terminals keep theirs.',
+    pinReminder: "When a project opens with an account other than its pinned one, a notification offers to switch. It shows only while the pinned account has limit left.",
     signIn: "A day before an account's sign-in runs out, you get a notification. From there, you can sign in again.",
   };
   const LEVELS = [50, 80, 100];
@@ -62,6 +63,7 @@
           <h3 id="set-switching">Switching</h3>
           ${check('reload', 'Reload window after switching', state.reload, TIPS.reload)}
           ${check('terminal', 'New terminals use the active account', state.terminal, TIPS.terminal)}
+          ${check('pinReminder', 'Remind me to use the pinned account', state.pinReminder, TIPS.pinReminder)}
         </section>
         <section aria-labelledby="set-alerts">
           <h3 id="set-alerts">Usage alerts</h3>

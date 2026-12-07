@@ -516,12 +516,11 @@ const usageFetch = { accountId: '', tried: new Map(), unsupported: false };
  * plugins and MCP servers from starting, only your user settings are loaded (a project's settings
  * could set env or apiKeyHelper), it runs in a new empty private folder, and no session is saved.
  * The network call is Claude Code's own: this extension still never reads credentials or contacts
- * Anthropic itself. A pin from a workspace you haven't trusted never starts a run.
+ * Anthropic itself.
  */
 function refreshUsage(force = false) {
   const acc = activeAccount();
   if (!acc || usageFetch.accountId || usageFetch.unsupported || !accountInfo(acc).signedIn) return;
-  if (isPinned() && !vscode.workspace.isTrusted) return;
   const cache = readConfig(acc).cachedUsageUtilization;
   const age = cache && typeof cache.fetchedAtMs === 'number' ? Date.now() - cache.fetchedAtMs : Infinity;
   const sinceTry = Date.now() - (usageFetch.tried.get(acc.id) || 0);
@@ -590,13 +589,14 @@ function claudeEnvInspect() {
   return vscode.workspace.getConfiguration('claudeCode').inspect('environmentVariables') || {};
 }
 
+/** This project has a pinned account (see "pin" below). */
 function isPinned() {
-  return !!vscode.workspace.workspaceFolders && claudeEnvInspect().workspaceValue !== undefined;
+  return !!pinnedAccount();
 }
 
+/** Claude Code declares claudeCode.environmentVariables as a machine setting: only the User value counts. */
 function activeDir() {
-  const i = claudeEnvInspect();
-  const env = (isPinned() ? i.workspaceValue : i.globalValue) || [];
+  const env = claudeEnvInspect().globalValue || [];
   const v = env.find((e) => e && e.name === ENV_KEY);
   return v ? v.value : '';
 }
@@ -606,12 +606,10 @@ function activeAccount(accounts = getAccounts()) {
   return accounts.find((a) => (dir ? a.configDir && sameDir(a.configDir, dir) : !a.configDir));
 }
 
-async function writeActive(acc, target) {
-  const i = claudeEnvInspect();
-  const base = target === vscode.ConfigurationTarget.Workspace ? i.workspaceValue ?? i.globalValue : i.globalValue;
-  const env = (base || []).filter((e) => e && e.name !== ENV_KEY);
+async function writeActive(acc) {
+  const env = (claudeEnvInspect().globalValue || []).filter((e) => e && e.name !== ENV_KEY);
   if (acc.configDir) env.push({ name: ENV_KEY, value: expand(acc.configDir) });
-  await vscode.workspace.getConfiguration('claudeCode').update('environmentVariables', env, target);
+  await vscode.workspace.getConfiguration('claudeCode').update('environmentVariables', env, vscode.ConfigurationTarget.Global);
 }
 
 async function maybeReload(message) {
@@ -621,11 +619,18 @@ async function maybeReload(message) {
     vscode.window.setStatusBarMessage(`$(sync~spin) ${message} Reloading…`);
     // A short pause lets the sidebar show "Switched" before the window reloads.
     await new Promise((r) => setTimeout(r, 900));
-    return vscode.commands.executeCommand('workbench.action.reloadWindow');
+    return reloadForSwitch();
   }
   if (mode === 'never') return vscode.window.showInformationMessage(message);
   const pick = await vscode.window.showInformationMessage(message + ' Reload to apply.', 'Reload Now');
-  if (pick === 'Reload Now') vscode.commands.executeCommand('workbench.action.reloadWindow');
+  if (pick === 'Reload Now') reloadForSwitch();
+}
+
+/** Right after you switch away from this project's pinned account, the reload that follows doesn't ask to switch back. */
+async function reloadForSwitch() {
+  const pin = pinnedAccount();
+  if (pin && !isActive(pin)) await projectState.update(PIN_SKIP_KEY, true);
+  return vscode.commands.executeCommand('workbench.action.reloadWindow');
 }
 
 async function useAccount(acc) {
@@ -638,11 +643,11 @@ async function useAccount(acc) {
     );
   }
   if (acc.configDir) fs.mkdirSync(expand(acc.configDir), { recursive: true });
-  const pinned = isPinned();
-  await writeActive(acc, pinned ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global);
+  await writeActive(acc);
   await saveRating({ switches: (ratingState().switches || 0) + 1 });
   const info = accountInfo(acc);
-  const scope = pinned ? ' for this project' : '';
+  const pin = pinnedAccount();
+  const scope = pin && pin.id !== acc.id ? ` (this project is pinned to ${pin.label})` : '';
   await maybeReload(
     info.signedIn
       ? `Claude switched to ${acc.label}${scope} (${info.email}).`
@@ -864,11 +869,19 @@ function signIn(acc, opts = {}) {
 
 async function signOut(acc) {
   const info = accountInfo(acc);
+  // Signing out the active account switches to another signed-in account, so Claude Code keeps working.
+  const { active, infos, duplicateOf } = snapshot();
+  const next =
+    active && active.id === acc.id
+      ? getAccounts().find((a) => a.id !== acc.id && infos.get(a.id) && infos.get(a.id).signedIn && !duplicateOf.has(a.id))
+      : undefined;
   const ok = await vscode.window.showWarningMessage(
     `Sign out of "${acc.label}"?`,
     {
       modal: true,
-      detail: `${info.email || 'This account'} will be signed out of Claude Code in ${contract(folderOf(acc))}. Its settings and history are kept.`,
+      detail:
+        `${info.email || 'This account'} will be signed out of Claude Code in ${contract(folderOf(acc))}. Its settings and history are kept.` +
+        (next ? ` Then "${next.label}" becomes the active account.` : ''),
     },
     'Sign Out'
   );
@@ -882,9 +895,11 @@ async function signOut(acc) {
   pending.delete(acc.id);
   statusCache.delete(acc.id);
   const after = await probeStatus(acc);
-  if (after && !after.signedIn) setNotice(acc.id, 'info', 'Signed out.');
+  const done = after && !after.signedIn;
+  if (done) setNotice(acc.id, 'info', 'Signed out.');
   else setNotice(acc.id, 'error', `Sign-out did not finish. ${res ? lastMessage(res.stdout + res.stderr) : ''}`.trim());
   refreshAll();
+  if (done && next && accountInfo(next).signedIn) await useAccount(next);
 }
 
 function cancelPending(acc) {
@@ -1100,19 +1115,84 @@ async function removeAccount(acc, deleteFolder) {
   }
 }
 
-async function pinProject() {
-  const acc = activeAccount();
+// ---------- pin: the account a project should use ----------
+
+/**
+ * The pin is kept per project in workspaceState (on this computer, not in the repo). It is a reminder: when the project
+ * opens with another account, a notification offers to switch, only if the pinned account can be used (signed in, with
+ * limit left). Claude Code reads the account only from the User setting, shared by all windows, so the extension never
+ * switches by itself. It asks on every start, opening or reload, except the reload that follows a switch away from it.
+ */
+let projectState;
+const PIN_KEY = 'pin.accountId';
+const PIN_SKIP_KEY = 'pin.skipNextReminder';
+
+function pinnedAccount() {
+  if (!projectState || !vscode.workspace.workspaceFolders) return undefined;
+  const id = projectState.get(PIN_KEY);
+  return id ? findAccount(id) : undefined;
+}
+
+/** A pin from before 2.5.0 is a CLAUDE_CONFIG_DIR in the project's own settings. */
+function legacyPinnedAccount() {
+  // Read from the project's files, so only in a trusted workspace.
+  const env = vscode.workspace.workspaceFolders && vscode.workspace.isTrusted && claudeEnvInspect().workspaceValue;
+  if (!Array.isArray(env)) return undefined;
+  const v = env.find((e) => e && e.name === ENV_KEY);
+  const dir = v ? v.value : '';
+  return getAccounts().find((a) => (dir ? a.configDir && sameDir(a.configDir, dir) : !a.configDir));
+}
+
+const isActive = (acc) => (activeAccount() || {}).id === acc.id;
+
+/** Signed in, not a duplicate, sign-in not expired, and neither the 5-hour nor the weekly limit used up. */
+function canUse(acc) {
+  const info = accountInfo(acc);
+  if (!info.signedIn || isExpired(acc, info) || snapshot().duplicateOf.has(acc.id)) return false;
+  const u = cardUsage(acc, info);
+  return !u || [u.five, u.weekly].every((l) => !l || l.percent < 100);
+}
+
+async function pinProject(acc = activeAccount()) {
   if (!acc) return vscode.window.showWarningMessage('The current account is not in your list, so it cannot be pinned.');
-  await writeActive(acc, vscode.ConfigurationTarget.Workspace);
-  vscode.window.showInformationMessage(`This project now always uses "${acc.label}".`);
+  if (!vscode.workspace.workspaceFolders) return;
+  await projectState.update(PIN_KEY, acc.id);
+  // A green confirmation in the sidebar, at once. The account in use stays as it is.
+  setNotice(acc.id, 'info', `${acc.label} is pinned to this project.`);
+  refreshAll();
+}
+
+/** At start-up: offer the pinned account when the project opens with another one. Never switches by itself. */
+async function pinOnStart() {
+  const legacy = !projectState.get(PIN_KEY) && legacyPinnedAccount();
+  if (legacy) await projectState.update(PIN_KEY, legacy.id);
+  if (projectState.get(PIN_SKIP_KEY)) return projectState.update(PIN_SKIP_KEY, undefined);
+  if (vscode.workspace.getConfiguration('claudeMultiAccount').get('pinReminder') === false) return;
+  const acc = pinnedAccount();
+  if (!acc || isActive(acc) || !canUse(acc)) return;
+  const now = activeAccount();
+  const pick = await vscode.window.showInformationMessage(
+    `This project is pinned to "${acc.label}", but Claude is using ${now ? `"${now.label}"` : 'another account'}. Switch to "${acc.label}"?`,
+    'Switch',
+    'Not now'
+  );
+  if (pick === 'Switch' && pinnedAccount() && !isActive(acc)) return useAccount(acc);
 }
 
 async function unpinProject() {
-  await vscode.workspace
-    .getConfiguration('claudeCode')
-    .update('environmentVariables', undefined, vscode.ConfigurationTarget.Workspace);
-  const acc = activeAccount();
-  await maybeReload(`This project is no longer pinned and follows your default account${acc ? ` (${acc.label})` : ''}.`);
+  const was = pinnedAccount();
+  if (projectState) {
+    await projectState.update(PIN_KEY, undefined);
+    await projectState.update(PIN_SKIP_KEY, undefined);
+  }
+  if (was) setNotice(was.id, 'info', `${was.label} is no longer pinned to this project.`);
+  refreshAll();
+  // The account in use stays; only a pin from before 2.5.0 left a project setting to remove.
+  if (claudeEnvInspect().workspaceValue !== undefined) {
+    await Promise.resolve(
+      vscode.workspace.getConfiguration('claudeCode').update('environmentVariables', undefined, vscode.ConfigurationTarget.Workspace)
+    ).catch(() => {});
+  }
 }
 
 // ---------- rating prompt ----------
@@ -1252,6 +1332,27 @@ const HOUR_MS = 60 * 60 * 1000;
 const ALERT_LEVELS = [50, 80, 100];
 // 50% is off unless turned on in Settings: nothing needs doing that early, and fewer pop-ups keep the 100% one noticed.
 const DEFAULT_ALERT_LEVELS = [80, 100];
+
+/**
+ * What an account card shows: the 5-hour and weekly limits from the saved /usage copy (no network). A limit whose
+ * reset time has passed reads 0%, because Claude Code has not saved the new window yet.
+ */
+function cardUsage(acc, info) {
+  if (!info.signedIn) return null;
+  const u = usageOf(acc, info);
+  if (!u) return null;
+  const pick = (group) => {
+    const all = u.limits.filter((l) => limitGroup(l.kind) === group);
+    const l = all.find((x) => x.kind === 'seven_day' || x.kind === 'weekly_all') || all[0];
+    if (!l) return null;
+    const t = Date.parse(l.resetsAt);
+    const over = !isNaN(t) && t <= Date.now();
+    return { percent: over ? 0 : Math.max(0, Math.min(100, Math.round(l.percent))), resetsAt: over ? '' : l.resetsAt };
+  };
+  const five = pick('fiveHour');
+  const weekly = pick('weekly');
+  return five || weekly ? { five, weekly } : null;
+}
 
 /** Which setting a limit belongs to: the 5-hour session limit or one of the weekly limits. */
 const limitGroup = (kind) =>
@@ -1405,6 +1506,7 @@ class AccountsViewProvider {
     return {
       type: 'state',
       pinned: isPinned(),
+      pinnedId: (pinnedAccount() || {}).id || '',
       hasWorkspace: !!vscode.workspace.workspaceFolders,
       deps: { ...deps, cli: !!deps.cli },
       // Never during a sign-in: one thing at a time.
@@ -1435,6 +1537,7 @@ class AccountsViewProvider {
           notice: notices.get(a.id) || null,
           again: !!(p && p.again),
           expired: !p && isExpired(a, info),
+          usage: dup ? null : cardUsage(a, info),
         };
       }),
     };
@@ -1528,7 +1631,7 @@ class AccountsViewProvider {
         await saveRating({ done: true });
         return this.post();
       case 'pin':
-        return pinProject();
+        return pinProject(acc || undefined);
       case 'unpin':
         return unpinProject();
     }
@@ -1623,6 +1726,7 @@ class SettingsViewProvider extends AccountsViewProvider {
       type: 'state',
       reload: c.get('reloadAfterSwitch') === 'always',
       terminal: c.get('terminalFollowsAccount') !== false,
+      pinReminder: c.get('pinReminder') !== false,
       alerts: alertSettings(),
       version: this.version,
       updated: updatedLabel(this.released),
@@ -1635,7 +1739,7 @@ class SettingsViewProvider extends AccountsViewProvider {
     if (m.type !== 'set' || typeof m.value !== 'boolean') return;
     const c = vscode.workspace.getConfiguration('claudeMultiAccount');
     const G = vscode.ConfigurationTarget.Global;
-    const KEYS = { terminal: 'terminalFollowsAccount', fiveHour: 'alerts.fiveHourLimit', weekly: 'alerts.weeklyLimit', signIn: 'alerts.signInExpiry' };
+    const KEYS = { terminal: 'terminalFollowsAccount', pinReminder: 'pinReminder', fiveHour: 'alerts.fiveHourLimit', weekly: 'alerts.weeklyLimit', signIn: 'alerts.signInExpiry' };
     if (m.key === 'reload') await c.update('reloadAfterSwitch', m.value ? 'always' : 'ask', G);
     else if (KEYS[m.key]) await c.update(KEYS[m.key], m.value, G);
     else if (ALERT_LEVELS.includes(m.level)) {
@@ -1944,6 +2048,8 @@ let refreshAll = () => {};
 
 function activate(context) {
   memento = context.globalState;
+  projectState = context.workspaceState;
+  pinOnStart().catch(() => {});
   if (!ratingState().firstSeen) saveRating({ firstSeen: Date.now() });
   const provider = new AccountsViewProvider(context.extensionUri);
   const usageProvider = new UsageViewProvider(context.extensionUri);
@@ -1959,7 +2065,8 @@ function activate(context) {
     const { accounts, active: acc, infos, duplicateOf } = snapshot();
     const usable = (a) => infos.get(a.id).signedIn && !duplicateOf.has(a.id);
     const hover = { canSwitch: accounts.some((a) => a !== acc && usable(a)), anySignedIn: accounts.some((a) => infos.get(a.id).signedIn) };
-    const pinned = isPinned();
+    // The pin mark shows while the account in use is the one this project is pinned to.
+    const pinned = !!acc && (pinnedAccount() || {}).id === acc.id;
     const info = acc ? accountInfo(acc) : { signedIn: false };
     const flags = `${pinned ? ' $(pin)' : ''}${acc && duplicateOf.has(acc.id) ? ' $(error)' : ''}`;
     const usage = acc && info.signedIn ? usageOf(acc, info) : undefined;
@@ -1992,15 +2099,13 @@ function activate(context) {
     bar.show();
 
     const followTerminal = vscode.workspace.getConfiguration('claudeMultiAccount').get('terminalFollowsAccount');
-    // Terminals only get a folder that belongs to one of your accounts, and in Restricted Mode
-    // a project's own setting is ignored: a cloned repo must not choose Claude's config folder.
-    const trustedPin = !pinned || vscode.workspace.isTrusted;
-    const dir = acc && acc.configDir && trustedPin ? expand(acc.configDir) : '';
+    // Terminals only get a folder that belongs to one of your accounts (the account comes from User settings only).
+    const dir = acc && acc.configDir ? expand(acc.configDir) : '';
     if (followTerminal && dir) terminalEnv.replace(ENV_KEY, dir);
     else terminalEnv.delete(ENV_KEY);
     terminalEnv.description = `Claude account: ${acc ? acc.label : 'unknown'}`;
 
-    vscode.commands.executeCommand('setContext', 'claudeMultiAccount.pinned', pinned);
+    vscode.commands.executeCommand('setContext', 'claudeMultiAccount.pinned', isPinned());
     provider.post();
     usageProvider.post();
     settingsProvider.post();
@@ -2025,7 +2130,7 @@ function activate(context) {
     vscode.window.registerWebviewViewProvider('claudeMultiAccount.settingsView', settingsProvider),
     vscode.commands.registerCommand('claudeMultiAccount.switch', async () => {
       const reloads = vscode.workspace.getConfiguration('claudeMultiAccount').get('reloadAfterSwitch') === 'always';
-      const base = isPinned() ? 'Switch Claude account for this project' : 'Switch Claude account';
+      const base = 'Switch Claude account';
       const acc = await pickAccount(reloads ? `${base} (the window reloads)` : base);
       if (acc && acc !== activeAccount()) await useAccount(acc);
     }),

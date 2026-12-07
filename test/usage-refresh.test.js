@@ -144,7 +144,7 @@ const usage = () => { const a = t.activeAccount(); return t.usageOf(a, t.account
   assert.strictEqual(calls().length, 4);
   ok('old CLI: flagged unsupported, no retries');
 
-  // 6b. Pinned account in an untrusted workspace: no run; trusted: runs.
+  // 6b. A project's own setting never chooses the account: Claude Code reads only the User value.
   process.env.FAKE_MODE = '';
   t.usageFetch.unsupported = false; t.usageFetch.tried.clear();
   vscodeStub.workspace.workspaceFolders = [{ uri: { fsPath: '/repo' } }];
@@ -152,16 +152,14 @@ const usage = () => { const a = t.activeAccount(); return t.usageOf(a, t.account
   vscodeStub.workspace.getConfiguration = (sec) => ({
     get: () => undefined,
     inspect: (k) => sec === 'claudeMultiAccount' && k === 'claudePath' ? { globalValue: FAKE }
-      : sec === 'claudeCode' ? { workspaceValue: [{ name: 'CLAUDE_CONFIG_DIR', value: '~/.claude-out' }] } : {},
+      : sec === 'claudeCode' ? { globalValue: [{ name: 'CLAUDE_CONFIG_DIR', value: '~/.claude-out' }], workspaceValue: [{ name: 'CLAUDE_CONFIG_DIR', value: '~/.claude-elsewhere' }] } : {},
   });
-  assert.strictEqual(t.activeAccount().id, 'a2');
-  t.refreshUsage(true); await wait(300);
-  assert.strictEqual(calls().length, 4, 'untrusted pin must not run');
-  vscodeStub.workspace.isTrusted = true;
+  assert.strictEqual(t.activeAccount().id, 'a2', 'the project setting is ignored');
   t.refreshUsage(true);
   await until(() => t.usageFetch.accountId === '' && calls().length === 5);
+  vscodeStub.workspace.isTrusted = true;
   vscodeStub.workspace.workspaceFolders = undefined;
-  ok('pin from an untrusted workspace never runs; trusted pin does');
+  ok('a project setting never chooses the account');
 
   // 7. Workspace-chosen claudePath is ignored (only the user's global setting counts).
   delete process.env.FAKE_MODE;
