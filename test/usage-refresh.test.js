@@ -61,7 +61,7 @@ Module._load = function (req, ...rest) {
 
 // Load extension.js with test hooks appended (refreshAll is a module-level let, so it can be replaced).
 const code = fs.readFileSync(SRC, 'utf8') +
-  '\nmodule.exports.__t = { refreshUsage, usageOf, accountInfo, activeAccount, usageFetch, setRefreshAll: (f) => { refreshAll = f; } };\n';
+  '\nmodule.exports.__t = { refreshUsage, usageOf, accountInfo, activeAccount, findAccount, usageFetch, setRefreshAll: (f) => { refreshAll = f; } };\n';
 const m = new Module(SRC, null);
 m.filename = SRC;
 m.paths = Module._nodeModulePaths(path.dirname(SRC));
@@ -161,6 +161,13 @@ const usage = () => { const a = t.activeAccount(); return t.usageOf(a, t.account
   vscodeStub.workspace.workspaceFolders = undefined;
   ok('a project setting never chooses the account');
 
+  // 6c. The Usage view's Refresh fetches the account picked there, even when it isn't the active one.
+  t.usageFetch.tried.clear();
+  t.refreshUsage(true, t.findAccount('a1'));
+  await until(() => t.usageFetch.accountId === '' && calls().length === 6);
+  assert.strictEqual(calls()[5].dir, null, 'runs with the picked (default) account, not the active one');
+  ok('Refresh in the Usage view updates the account picked there');
+
   // 7. Workspace-chosen claudePath is ignored (only the user's global setting counts).
   delete process.env.FAKE_MODE;
   t.usageFetch.unsupported = false; t.usageFetch.tried.clear();
@@ -170,7 +177,7 @@ const usage = () => { const a = t.activeAccount(); return t.usageOf(a, t.account
   });
   process.env.PATH = '/nonexistent';
   t.refreshUsage(true); await wait(500);
-  assert.strictEqual(calls().length, 5, 'workspace claudePath must not run');
+  assert.strictEqual(calls().length, 6, 'workspace claudePath must not run');
   ok('workspace claudePath is never run');
 
   console.log(results.join('\n'));

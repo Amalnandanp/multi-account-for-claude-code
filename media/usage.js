@@ -1,4 +1,6 @@
-// Usage view: the active account's limits, as Claude Code last saved them.
+// Usage view: a chart of one account's use over time. Row 1: the account picker (only with two or more signed-in
+// accounts) and the Day | Week | Models pill. Row 2: the period with ‹ ›. Then the chart, one card with the total,
+// forecast and figures, and when the numbers were last updated.
 (function () {
   'use strict';
   const vscode = acquireVsCodeApi();
@@ -6,31 +8,47 @@
   document.body.classList.add('usage-view');
   const ICONS = window.ICONS || {};
   let state = { account: null };
+  let menuOpen = false;
 
   const esc = (v) =>
     String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const icon = (name, cls = '') =>
     `<span class="i ${cls}" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none">${ICONS[name] || ''}</svg></span>`;
-
-  const initials = (label) => {
-    const words = String(label).trim().split(/\s+/).map((w) => w.match(/[\p{L}\p{N}]/gu) || []).filter((w) => w.length);
-    if (!words.length) return '?';
-    const pair = words.length > 1 ? [words[0][0], words[1][0]] : words[0].slice(0, 2);
-    return pair.join('').toUpperCase();
+  const chevron = (dir) => {
+    const d = { left: 'M9.5 4L5.5 8L9.5 12', right: 'M6.5 4L10.5 8L6.5 12', down: 'M4.5 6.5L8 10L11.5 6.5' }[dir];
+    return `<svg class="chev" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="${d}" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   };
-  const PLAN_ICONS = { free: 'plan-free', pro: 'plan-pro', max: 'plan-max', ultra: 'plan-ultra', team: 'plan-team', enterprise: 'plan-enterprise' };
-  const planBadge = (plan) => {
-    if (!plan) return '';
-    const name = PLAN_ICONS[plan.toLowerCase()];
-    const glyph = name && ICONS[name] ? icon(name, 'xs') : '';
-    return `<span class="badge ${glyph ? '' : 'plain'}">${glyph}${esc(plan)}</span>`;
-  };
+  const initial = (label) => ((String(label).match(/[\p{L}\p{N}]/u) || ['?'])[0] || '?').toUpperCase();
 
-  // ---------- time formatting ----------
+  // ---------- numbers and dates ----------
 
   const MIN = 60000;
   const HOUR = 60 * MIN;
   const DAY = 24 * HOUR;
+
+  /** 0.4 → "<1%", 1.63 → "1.6%", 18.2 → "18%". */
+  function pct(v) {
+    if (v == null) return '';
+    if (v > 0 && v < 1) return '<1%';
+    if (v < 10) return `${Math.round(v * 10) / 10}%`;
+    return `${Math.round(v)}%`;
+  }
+  const whole = (v) => (v > 0 && v < 1 ? '<1%' : `${Math.round(v)}%`);
+  const weekday = (t) => new Date(t).toLocaleDateString([], { weekday: 'short' });
+  const date = (t) => new Date(t).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
+  const shortDate = (t) => new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short' });
+  const clock = (t) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  // Hours on the Day chart, its tooltips and the forecast: always am/pm ("3 pm", "3–4 pm", "11 am–12 pm").
+  const hour = (t) => {
+    const h = new Date(t).getHours();
+    return `${h % 12 || 12} ${h < 12 ? 'am' : 'pm'}`;
+  };
+  const hourRange = (t) => {
+    const a = hour(t);
+    const b = hour(t + HOUR);
+    return a.slice(-2) === b.slice(-2) ? `${a.slice(0, -3)}–${b}` : `${a}–${b}`;
+  };
+  const sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
 
   function ago(ms) {
     const d = Date.now() - ms;
@@ -40,24 +58,14 @@
     const days = Math.round(d / DAY);
     return `${days} day${days === 1 ? '' : 's'} ago`;
   }
-
-  /** "Resets in 53 min · 17:40", "Resets Sun 6 Dec · 16:30". */
-  function resetText(iso) {
-    if (!iso) return '';
-    const t = new Date(iso).getTime();
-    if (isNaN(t)) return '';
+  function resetsIn(iso) {
+    const t = Date.parse(iso || '');
+    if (isNaN(t) || t <= Date.now()) return '';
     const d = t - Date.now();
-    if (d <= 0) return 'Has reset since this was saved';
-    const time = new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-    if (d < 5 * HOUR) {
-      const h = Math.floor(d / HOUR);
-      const m = Math.max(1, Math.round((d % HOUR) / MIN));
-      return `Resets in ${h ? `${h} hr ` : ''}${m} min · ${time}`;
-    }
-    if (new Date(t).toDateString() === new Date().toDateString()) return `Resets today · ${time}`;
-    return `Resets ${new Date(t).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })} · ${time}`;
+    const h = Math.floor(d / HOUR);
+    const m = Math.max(1, Math.round((d % HOUR) / MIN));
+    return `resets in ${h ? `${h} hr ` : ''}${m} min`;
   }
-
   const money = (v, cur) => {
     try {
       return new Intl.NumberFormat([], { style: 'currency', currency: cur || 'USD' }).format(v);
@@ -66,73 +74,219 @@
     }
   };
 
-  /** "Current week (all models)" reads as "This week · all models". */
-  const meterName = (label) =>
-    label.replace(/^Current week \((.+)\)$/, (_m, s) => `This week · ${s}`).replace(/^Current week$/, 'This week');
-
-  // ---------- rendering ----------
-
-  /** What the screen reader label says: how much of the limit is left, and the amounts when Claude Code has them. */
-  function leftText(l, pct) {
-    const lines = [`${Math.max(0, 100 - pct)}% of this limit left`];
-    const d = l.dollars;
-    if (d && d.remaining != null && d.limit != null) lines.push(`${money(d.remaining)} left of ${money(d.limit)}`);
-    else if (d && d.remaining != null) lines.push(`${money(d.remaining)} left`);
-    else lines.push('Your plan reports this limit as a percentage only');
-    return lines;
+  /** The top of the scale: a round number a little above the tallest bar. */
+  function scale(max) {
+    const steps = [2, 4, 10, 20, 30, 40, 50, 60, 80, 100];
+    return steps.find((s) => s >= max * 1.1) || Math.ceil(max / 10) * 10;
   }
 
-  function meter(l) {
-    const stale = l.resetsAt && new Date(l.resetsAt).getTime() <= Date.now();
-    const pct = Math.max(0, Math.min(100, Math.round(l.percent)));
-    const shown = l.percent > 0 && l.percent < 1 ? '&lt;1' : String(pct);
-    const high = l.severity === 'critical' || l.severity === 'warning' || pct >= 80;
-    const left = leftText(l, pct);
-    const caption = resetText(l.resetsAt);
-    const name = meterName(l.label);
+  // ---------- chart ----------
+
+  /**
+   * cols: [{ h: 0..1 or null, cls, tip, parts?: [0..1] }]; x: [{ text, short, pos?, now? }].
+   * Heights and positions are set through the CSSOM after rendering (the CSP blocks inline styles).
+   */
+  function chart({ cols, top, x, bands = [], kind }) {
+    const ticks = [0, top / 2, top].map((v, i) => ({ pos: i / 2, text: `${Math.round(v * 10) / 10}%` }));
+    const col = (c) => {
+      const inner = c.parts
+        ? `<div class="bar stack" data-h="${c.h}">${c.parts.map((p, i) => `<i class="part s${i}" data-h="${p}"></i>`).join('')}</div>`
+        : `<div class="bar ${c.cls}" ${c.h != null ? `data-h="${c.h}"` : ''}></div>`;
+      return `<div class="col" ${c.tip ? `data-tip="${esc(c.tip)}" tabindex="0" aria-label="${esc(c.tip)}"` : ''}>${inner}</div>`;
+    };
+    const xs = x
+      .map((l) => `<span class="${l.now ? 'now' : ''}" ${l.pos != null ? `data-l="${l.pos}"` : ''}><span class="long">${esc(l.text)}</span><span class="short">${esc(l.short || l.text)}</span></span>`)
+      .join('');
     return `
-      <div class="meter ${stale ? 'stale' : ''}" tabindex="0" aria-label="${esc(`${name}: ${pct}% used. ${left.join('. ')}. ${caption}`)}">
-        <div class="meter-head">
-          <span class="meter-name">${esc(name)}</span>
-          <span class="pct ${high ? 'high' : ''}">${shown}%</span>
+      <div class="chart ${kind}">
+        <div class="yaxis" aria-hidden="true">${ticks.map((t) => `<span data-b="${t.pos}">${esc(t.text)}</span>`).join('')}</div>
+        <div class="plot">
+          ${ticks.map((t) => `<i class="gridline" data-b="${t.pos}"></i>`).join('')}
+          ${bands.map((b) => `<i class="band" data-l="${b.l}" data-w="${b.w}"></i>`).join('')}
+          <div class="cols">${cols.map(col).join('')}</div>
         </div>
-        <div class="track" aria-hidden="true"><div class="fill ${high ? 'high' : ''}" data-pct="${pct}"></div></div>
-        <div class="caption">${esc(caption)}</div>
+        <div class="xaxis ${x.some((l) => l.pos != null) ? 'placed' : ''}" aria-hidden="true">${xs}</div>
       </div>`;
   }
 
-  function spendMeter(sp) {
-    const pct = typeof sp.percent === 'number' ? Math.max(0, Math.min(100, Math.round(sp.percent))) : null;
-    const tip =
-      sp.left != null
-        ? `${esc(money(sp.left, sp.currency))} left${sp.limit != null ? ` of ${esc(money(sp.limit, sp.currency))}` : ''}`
-        : `${esc(money(sp.used, sp.currency))} used`;
-    return `
-      <div class="meter" tabindex="0" aria-label="Extra usage: ${esc(money(sp.used, sp.currency))} used. ${tip}">
-        <div class="meter-head">
-          <span class="meter-name">Extra usage</span>
-          <span class="pct">${esc(money(sp.used, sp.currency))}</span>
-        </div>
-        ${pct != null ? `<div class="track" aria-hidden="true"><div class="fill ${pct >= 80 ? 'high' : ''}" data-pct="${pct}"></div></div>` : ''}
-        <div class="caption">${sp.limit != null ? `of ${esc(money(sp.limit, sp.currency))} this month` : 'No monthly limit set'}</div>
-      </div>`;
-  }
+  const both = (long, short) => `<span class="long">${esc(long)}</span><span class="short">${esc(short == null ? long : short)}</span>`;
+  /** A figure in the card; the narrow sidebar uses the short label and value when given. */
+  const row = (label, value, cls = '', short = {}) =>
+    `<div class="stat"><span class="label">${both(label, short.label)}</span><span class="value ${cls}">${both(value, short.value)}</span></div>`;
+  const totalLine = (value, long, short) =>
+    `<div class="total"><b>${esc(value)}</b><span class="long">${esc(long)}</span><span class="short">${esc(short || long)}</span></div>`;
+  const line = (text, short, cls = '') =>
+    `<p class="note ${cls}"><span class="long">${esc(text)}</span><span class="short">${esc(short || text)}</span></p>`;
+  const card = (parts) => `<div class="sum-card">${parts.filter(Boolean).join('')}</div>`;
+  const divider = '<hr>';
 
-  function body(a) {
-    const u = a.usage;
-    if (!u || !u.limits.length) {
-      return a.updating
-        ? `<p class="muted">Getting usage from Claude Code…</p>`
-        : `<p class="muted">No usage saved yet. Press refresh, or use Claude Code with this account.</p>`;
+  // ---------- views ----------
+
+  function weekHeading(w) {
+    if (w.current) return 'This week';
+    if (w.offset === 1) return 'Last week';
+    return `${shortDate(w.start)} – ${shortDate(w.reset)}`;
+  }
+  const weekDates = (w) => [`${date(w.start)} ${clock(w.start)} – ${date(w.reset)} ${clock(w.reset)}`, `${shortDate(w.start)} – ${shortDate(w.reset)}`];
+
+  function forecastLine(w) {
+    if (!w.current) return '';
+    const f = w.forecast;
+    if (f && f.reached) return line(`You’ve reached the weekly limit. It resets ${date(w.reset)} at ${clock(w.reset)}.`, `Limit reached · resets ${weekday(w.reset)}`, 'accent');
+    if (f && f.hitAt) {
+      const when = sameDay(f.hitAt, state.now) ? 'today' : `on ${weekday(f.hitAt)}`;
+      return line(`At this pace you’ll hit 100% ${when} around ${hour(f.hitAt)}`, `100% by ${sameDay(f.hitAt, state.now) ? 'today' : weekday(f.hitAt)} ~${hour(f.hitAt)}`, 'accent');
     }
-    const old = !a.updating && u.fetchedAt && Date.now() - u.fetchedAt > 2 * HOUR;
-    const note = a.updating ? ' · updating…' : old ? '. Couldn’t update it: check you’re online, then press refresh.' : '';
+    if (f) return line(`At this pace you’ll be at about ${whole(f.end)} when it resets`, `~${whole(f.end)} by the reset`, 'accent');
+    if (w.firstDays) return line('Not enough days yet for a forecast. It appears after 2 full days.', 'Forecast after 2 full days', 'muted');
+    return line('The forecast appears after the first day of the week.', 'Forecast after day 1', 'muted');
+  }
+
+  function weekView(w) {
+    const vals = w.slots.map((s) => (s.value != null ? s.value : s.predicted || 0));
+    const top = scale(Math.max(...vals, w.current ? 0 : 1, 1));
+    const cols = w.slots.map((s) => {
+      // The first and last days are part days: the week starts and ends at its reset time.
+      const d = `${date(s.start)}${s.part === 'from' ? ` from ${clock(s.start)}` : s.part === 'until' ? ` until ${clock(s.end)}` : ''}`;
+      if (s.kind === 'future') return { h: s.predicted / top, cls: 'pred', tip: `${d} · predicted ~${pct(s.predicted)}` };
+      if (s.kind === 'none') return { h: null, cls: 'none', tip: `${d} · ${s.start > state.now ? 'no forecast yet' : 'before history started'}` };
+      const last = s.lastWeek != null ? ` · last week ${pct(s.lastWeek)}` : '';
+      return {
+        h: s.value / top,
+        cls: `${s.kind === 'today' ? 'today' : 'past'} ${s.value > 0 ? '' : 'zero'}`,
+        tip: `${d} · ${pct(s.value)}${s.kind === 'today' ? ' so far' : ''}${last}`,
+      };
+    });
+    const x = w.slots.map((s) => ({ text: weekday(s.start), short: weekday(s.start).slice(0, 1), now: s.kind === 'today' }));
+    const u = state.usage;
+    const extras = w.current && u ? [...u.extras.map((e) => row(e.label.replace(/^\w/, (c) => c.toUpperCase()), whole(e.percent)))] : [];
+    if (w.current && u && u.spend) {
+      const sp = u.spend;
+      extras.push(row('Extra usage', sp.limit != null ? `${money(sp.used, sp.currency)} of ${money(sp.limit, sp.currency)}` : money(sp.used, sp.currency)));
+    }
+    let compare = '';
+    if (w.compare != null) {
+      const c = w.compare;
+      const same = Math.abs(c) < 0.5;
+      compare = row('Compared with last week', same ? 'About the same' : `${pct(Math.abs(c))} ${c > 0 ? 'more' : 'less'} by now`, 'accent', {
+        label: 'Vs last week',
+        value: same ? 'Same' : `${c > 0 ? '+' : '−'}${pct(Math.abs(c))}`,
+      });
+    }
+    const stats = [
+      w.average > 0 ? row('Average per day', pct(w.average)) : '',
+      w.most ? row('Most used day', `${weekday(w.most.start)} · ${pct(w.most.value)}`) : '',
+      compare,
+      ...extras,
+    ].filter(Boolean);
+    return {
+      heading: weekHeading(w),
+      dates: weekDates(w),
+      body: chart({ cols, top, x, kind: 'week' }),
+      card: card([
+        totalLine(whole(w.total), w.current ? 'of the weekly limit used' : 'of the weekly limit used that week', 'used'),
+        forecastLine(w),
+        stats.length ? divider + `<div class="stats">${stats.join('')}</div>` : '',
+      ]),
+    };
+  }
+
+  function dayView(d, week) {
+    const vals = d.hours.map((h) => (h.value != null ? h.value : h.predicted || 0));
+    const top = scale(Math.max(...vals, 1));
+    const cols = d.hours.map((h) => {
+      const r = hourRange(h.start);
+      if (h.kind === 'future') return { h: h.predicted / top, cls: 'pred', tip: `${r} · usually ~${pct(h.predicted)}` };
+      if (h.kind === 'none' || h.value == null) return { h: null, cls: 'blank' };
+      return { h: h.value / top, cls: `${h.kind === 'today' ? 'today' : 'past'} ${h.value > 0 ? '' : 'zero'}`, tip: `${r} · ${pct(h.value)}` };
+    });
+    const x = [0, 6, 12, 18].map((h) => ({ text: hour(d.day + h * HOUR), pos: h / 24 }));
+    const bands = d.windows.map((w) => {
+      const l = Math.max(0, (w.start - d.day) / DAY);
+      const r = Math.min(1, (w.end - d.day) / DAY);
+      return { l, w: Math.max(0, r - l) };
+    });
+    const s = state.session;
+    const session = d.today && s && s.resetsAt ? line(`5-hour session: ${s.percent}% · ${resetsIn(s.resetsAt)}`, `5-hour: ${s.percent}%`) : '';
+    const stats = [
+      d.most ? row('Most used hour', `${hourRange(d.most.start)} · ${pct(d.most.value)}`, '', { label: 'Top hour' }) : '',
+      row(d.today ? '5-hour windows today' : '5-hour windows that day', String(d.windows.length), '', { label: '5-hour windows' }),
+      week && week.average > 0 ? row('Average per day', pct(week.average)) : '',
+    ].filter(Boolean);
+    const heading = d.today ? 'Today' : d.offset === 1 ? 'Yesterday' : weekday(d.day);
+    return {
+      heading,
+      dates: [date(d.day), date(d.day)],
+      body: chart({ cols, top, x, bands, kind: 'day' }),
+      card: card([
+        totalLine(pct(d.total) || '0%', d.today ? 'of the weekly limit used today' : 'of the weekly limit used that day', 'used'),
+        session,
+        divider + `<div class="stats">${stats.join('')}</div>`,
+      ]),
+    };
+  }
+
+  function modelsView(w, m) {
+    const head = { heading: weekHeading(w), dates: ['Claude Code on this computer', 'On this computer'] };
+    const x = w.slots.map((s) => ({ text: weekday(s.start), short: weekday(s.start).slice(0, 1), now: s.kind === 'today' }));
+    const empty = (text) => ({
+      ...head,
+      body: chart({ cols: w.slots.map(() => ({ h: null, cls: 'none' })), top: 10, x, kind: 'week' }),
+      card: card([line(text, text, 'muted')]),
+    });
+    if (!m) return empty('Reading Claude Code’s files on this computer…');
+    if (!m.total) return empty('No Claude Code replies on this computer in this week.');
+    const sums = m.days.map((d) => d.parts.reduce((a, b) => a + b, 0));
+    const top = scale(Math.max(...sums, 1));
+    const cols = m.days.map((d, i) => {
+      const future = w.current && w.slots[i].kind !== 'past' && w.slots[i].kind !== 'today';
+      if (future) return { h: null, cls: 'none' };
+      const tot = sums[i];
+      if (!tot) return { h: 0, cls: 'past zero', tip: `${date(d.start)} · no replies` };
+      // Others is always the last legend entry: give it the faintest shade.
+      const parts = d.parts.map((p) => p / tot);
+      return { h: tot / top, parts, tip: `${date(d.start)} · ${pct(tot)} of the week’s tokens` };
+    });
+    const legend = m.models
+      .map((md, i) => `<div class="stat"><span class="label"><i class="swatch s${md.others ? 3 : i}"></i>${esc(md.name)}</span><span class="value">${esc(pct(md.share))}</span></div>`)
+      .join('');
+    return { ...head, body: chart({ cols, top, x, kind: 'week models' }), card: card([`<div class="stats">${legend}</div>`]) };
+  }
+
+  // ---------- page ----------
+
+  function picker() {
+    const list = state.accounts || [];
+    if (list.length < 2) return '';
+    const a = state.account;
+    const items = list
+      .map(
+        (x) => `<button type="button" role="menuitemradio" aria-checked="${x.id === a.id}" data-act="pick" data-id="${esc(x.id)}">
+          <span class="av" aria-hidden="true">${esc(initial(x.label))}</span><span class="nm">${esc(x.label)}</span>${x.active ? '<span class="tag-active">Active</span>' : ''}</button>`
+      )
+      .join('');
     return `
-      ${u.limits.map(meter).join('')}
-      ${u.spend ? spendMeter(u.spend) : ''}
-      <p class="updated ${old ? 'old' : ''}" aria-live="polite">
-        ${icon('history')}Updated ${esc(ago(u.fetchedAt))}${esc(note)}
-      </p>`;
+      <div class="picker">
+        <button type="button" class="acct-pick" data-act="menu" aria-haspopup="menu" aria-expanded="${menuOpen}" aria-label="Account: ${esc(a.label)}">
+          <span class="av" aria-hidden="true">${esc(initial(a.label))}</span><span class="nm" data-tip-trunc>${esc(a.label)}</span>${chevron('down')}
+        </button>
+        ${menuOpen ? `<div class="menu pick-menu" role="menu" data-menu>${items}</div>` : ''}
+      </div>`;
+  }
+
+  function pill() {
+    const v = state.view;
+    const seg = (id, text) =>
+      `<button type="button" role="tab" aria-selected="${v === id}" class="${v === id ? 'on' : ''}" data-act="view" data-view="${id}">${text}</button>`;
+    return `<div class="seg" role="tablist" aria-label="Show usage by">${seg('day', 'Day')}<i></i>${seg('week', 'Week')}<i></i>${seg('models', 'Models')}</div>`;
+  }
+
+  function updated() {
+    const u = state.usage;
+    if (!u || !u.fetchedAt) return '';
+    const old = !u.updating && Date.now() - u.fetchedAt > 2 * HOUR;
+    const note = u.updating ? ' · updating…' : old ? '. Couldn’t update it: check you’re online, then press refresh.' : '';
+    return `<p class="updated ${old ? 'old' : ''}" aria-live="polite">Updated ${esc(ago(u.fetchedAt))}${esc(note)}</p>`;
   }
 
   function render() {
@@ -145,20 +299,83 @@
       app.innerHTML = `<p class="empty">The active Claude account is not in your list.</p>`;
       return;
     }
-    const who = `
-      <div class="who">
-        <span class="avatar solid sm" aria-hidden="true">${esc(initials(a.label))}</span>
-        <span class="name">${esc(a.label)}</span>
-        ${planBadge(a.plan)}
-      </div>`;
+    const top = `<div class="hist-top ${(state.accounts || []).length < 2 ? 'solo' : ''}">${picker()}${pill()}</div>`;
     if (!a.signedIn) {
-      app.innerHTML = `<div class="usage">${who}<p class="muted">Not signed in. Sign in from Accounts to see its usage.</p></div>`;
+      app.innerHTML = `<div class="hist">${top}<p class="muted">Not signed in. Sign in from Accounts to see its usage.</p></div>`;
       return;
     }
-    app.innerHTML = `<div class="usage">${who}${body(a)}</div>`;
-    // Widths are set through the CSSOM because the webview's CSP blocks inline style attributes.
-    app.querySelectorAll('.fill').forEach((el) => (el.style.width = `${el.dataset.pct}%`));
+    let v;
+    if (state.view === 'day' && state.day) v = { ...dayView(state.day, state.week), nav: state.day, unit: 'day' };
+    else if (state.view === 'models' && state.week) v = { ...modelsView(state.week, state.models), nav: state.week, unit: 'week' };
+    else if (state.week) v = { ...weekView(state.week), nav: state.week, unit: 'week' };
+    if (!v) {
+      const msg = state.usage && state.usage.updating ? 'Getting usage from Claude Code…' : 'No usage saved yet. Press refresh, or use Claude Code with this account.';
+      app.innerHTML = `<div class="hist">${top}<p class="muted">${msg}</p></div>`;
+      return;
+    }
+    const nav = `
+      <div class="nav">
+        <button type="button" class="nav-btn" data-act="nav" data-dir="-1" aria-label="Previous ${v.unit}" ${v.nav.hasPrev ? '' : 'disabled'}>${chevron('left')}</button>
+        <button type="button" class="nav-btn" data-act="nav" data-dir="1" aria-label="Next ${v.unit}" ${v.nav.hasNext ? '' : 'disabled'}>${chevron('right')}</button>
+      </div>`;
+    app.innerHTML = `
+      <div class="hist">
+        ${top}
+        <div class="hist-head">
+          <div class="period"><div class="title">${esc(v.heading)}</div><div class="dates">${both(v.dates[0], v.dates[1])}</div></div>
+          ${nav}
+        </div>
+        ${v.body}
+        ${v.card}
+        ${updated()}
+      </div>`;
+    // Sizes go through the CSSOM because the webview's CSP blocks inline style attributes.
+    app.querySelectorAll('[data-h]').forEach((el) => (el.style.height = `${Math.max(0, Math.min(1, Number(el.dataset.h))) * 100}%`));
+    app.querySelectorAll('[data-b]').forEach((el) => (el.style.bottom = `${Number(el.dataset.b) * 100}%`));
+    app.querySelectorAll('[data-l]').forEach((el) => (el.style.left = `${Number(el.dataset.l) * 100}%`));
+    app.querySelectorAll('[data-w]').forEach((el) => (el.style.width = `${Number(el.dataset.w) * 100}%`));
   }
+
+  app.addEventListener('click', (e) => {
+    const el = e.target.closest('[data-act]');
+    if (!el) {
+      if (menuOpen && !e.target.closest('[data-menu]')) {
+        menuOpen = false;
+        render();
+      }
+      return;
+    }
+    const act = el.dataset.act;
+    if (act === 'menu') {
+      menuOpen = !menuOpen;
+      render();
+      if (menuOpen) {
+        const first = app.querySelector('[data-menu] [aria-checked="true"]') || app.querySelector('[data-menu] button');
+        if (first) first.focus();
+      }
+      return;
+    }
+    menuOpen = false;
+    if (act === 'pick') vscode.postMessage({ type: 'pick', id: el.dataset.id });
+    else if (act === 'view') vscode.postMessage({ type: 'view', view: el.dataset.view });
+    else if (act === 'nav') vscode.postMessage({ type: 'nav', dir: Number(el.dataset.dir) });
+    render();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && menuOpen) {
+      menuOpen = false;
+      render();
+      const b = app.querySelector('.acct-pick');
+      if (b) b.focus();
+    }
+    if (menuOpen && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+      const items = [...app.querySelectorAll('[data-menu] button')];
+      const i = items.indexOf(document.activeElement);
+      const next = items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length];
+      if (next) next.focus();
+      e.preventDefault();
+    }
+  });
 
   window.addEventListener('message', ({ data: m }) => {
     if (m.type === 'state') {

@@ -77,12 +77,12 @@ The status bar shows the active account and its usage (`Personal · 30%`). At 80
 
 <p align="center"><img src="images/readme/sidebar-dark-light.png" width="688" alt="The Account Switcher sidebar in a dark and a light theme: two account cards, Add account, the Reload window after switching checkbox and the Usage section with session and weekly limits."></p>
 
-The sidebar takes its surfaces from your VS Code theme and adds a single lilac accent, with green for the active account and pale red only for errors. The **Usage** section at the bottom shows the active account's session and weekly limits, like Claude Code's `/usage`.
+The sidebar takes its surfaces from your VS Code theme and adds a single lilac accent, with green for the active account and pale red only for errors. The **Usage** section is a chart of how an account uses its limits: **Week** (one bar per day from reset to reset, with a forecast of when you'll reach 100%), **Day** (hour by hour, with the 5-hour session windows) and **Models** (which models used the most tokens). With two or more accounts, pick which one to show.
 
 ## Features
 
 - **One-click switching** from a card's status pill, the status bar or the quick pick.
-- **Usage at a glance:** session and weekly limits with reset times in the status bar, its hover card and the Usage section. When the saved numbers are more than 10 minutes old, the extension asks Claude Code to fetch fresh ones in the background (`claude -p /usage`, which starts no conversation and uses nothing from your limits).
+- **Usage at a glance:** session and weekly limits with reset times in the status bar and its hover card, and a usage history chart with a forecast in the Usage section. When the saved numbers are more than 10 minutes old, the extension asks Claude Code to fetch fresh ones in the background (`claude -p /usage`, which starts no conversation and uses nothing from your limits).
 - **Sign in from the sidebar:** no terminal needed. You can sign out from the sidebar too.
 - **Clear account cards:** two-letter avatar, email, organization and plan badge (Free, Pro, Max, Team, Enterprise and others).
 - **Tells you what's missing:** if Claude Code is not installed or is too old, a banner says so and offers to install it.

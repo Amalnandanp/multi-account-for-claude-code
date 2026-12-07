@@ -1,0 +1,524 @@
+// Usage history for the Usage view. Two sources, both already on this computer:
+// - readings of each account's weekly and 5-hour % that Claude Code saves in .claude.json (`cachedUsageUtilization`),
+//   kept by the extension in ~/.claude-multi-account-history.json each time Claude Code saves a new value;
+// - for the Models view, the model name, token counts and time of each reply in Claude Code's session files
+//   (<config folder>/projects/**/*.jsonl). Nothing else is read from those files and nothing leaves the computer.
+'use strict';
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const readline = require('readline');
+
+const MIN = 60000;
+const HOUR = 60 * MIN;
+const DAY = 24 * HOUR;
+const WEEK = 7 * DAY;
+/** Readings older than this are dropped. */
+const KEEP_MS = 10 * WEEK;
+/** Reset times this close together belong to the same limit window (Claude Code reports them to the microsecond). */
+const SAME_WINDOW = HOUR;
+
+let historyFile = path.join(os.homedir(), '.claude-multi-account-history.json');
+/** Tests point the history at a temp file. */
+const setFile = (f) => {
+  historyFile = f;
+  cache = undefined;
+};
+
+// ---------- the readings file ----------
+
+/** { key, data: { version, accounts: { id: [[t, weekly, weeklyReset, five, fiveReset], …] } } } */
+let cache;
+
+function load() {
+  try {
+    const st = fs.statSync(historyFile);
+    const key = `${st.mtimeMs}:${st.size}`;
+    if (cache && cache.key === key) return cache.data;
+    const data = JSON.parse(fs.readFileSync(historyFile, 'utf8'));
+    const ok = data && typeof data === 'object' && data.accounts && typeof data.accounts === 'object';
+    cache = { key, data: ok ? data : { version: 1, accounts: {} } };
+  } catch {
+    cache = { key: '', data: { version: 1, accounts: {} } };
+  }
+  return cache.data;
+}
+
+function save(data) {
+  const text = JSON.stringify(data) + '\n';
+  const tmp = `${historyFile}.${process.pid}.${Date.now()}.tmp`;
+  try {
+    fs.writeFileSync(tmp, text, { mode: 0o600 });
+    fs.renameSync(tmp, historyFile);
+  } catch {
+    try {
+      fs.unlinkSync(tmp);
+    } catch {
+      /* nothing to clean up */
+    }
+    return;
+  }
+  cache = undefined;
+}
+
+const num = (v) => (typeof v === 'number' && isFinite(v) ? v : null);
+const ms = (iso) => {
+  const t = Date.parse(iso || '');
+  return isNaN(t) ? null : t;
+};
+
+/** The all-models weekly limit and the 5-hour limit from usageOf(). */
+function pickLimits(usage) {
+  const limits = (usage && usage.limits) || [];
+  const weekly = limits.find((l) => l.kind === 'seven_day' || l.kind === 'weekly_all');
+  const five = limits.find((l) => l.kind === 'five_hour' || l.kind === 'session');
+  return { weekly, five };
+}
+
+/**
+ * Saves a new reading when Claude Code has saved a newer copy of the account's usage. `usage` is usageOf().
+ * Returns true when a reading was added.
+ */
+function record(accountId, usage, now = Date.now()) {
+  if (!accountId || !usage) return false;
+  const t = num(usage.fetchedAt);
+  const { weekly, five } = pickLimits(usage);
+  const reset = weekly && ms(weekly.resetsAt);
+  if (!t || !weekly || !reset || t > now + MIN) return false;
+  const data = load();
+  const list = Array.isArray(data.accounts[accountId]) ? data.accounts[accountId] : [];
+  const last = list[list.length - 1];
+  if (last && last[0] >= t) return false;
+  const row = [t, Math.max(0, num(weekly.percent) || 0), reset];
+  const fiveReset = five && ms(five.resetsAt);
+  if (five && fiveReset) row.push(Math.max(0, num(five.percent) || 0), fiveReset);
+  const kept = list.filter((r) => Array.isArray(r) && r[0] >= now - KEEP_MS);
+  kept.push(row);
+  data.version = 1;
+  data.accounts[accountId] = kept;
+  save(data);
+  return true;
+}
+
+/** Removes an account's readings (when the account is removed). */
+function forget(accountId) {
+  const data = load();
+  if (!data.accounts[accountId]) return;
+  delete data.accounts[accountId];
+  save(data);
+}
+
+/** Readings of one account, oldest first: { t, p, reset, five, fiveReset }. */
+function readingsOf(accountId) {
+  const list = load().accounts[accountId];
+  if (!Array.isArray(list)) return [];
+  return list
+    .filter((r) => Array.isArray(r) && num(r[0]) && num(r[1]) !== null && num(r[2]))
+    .map((r) => ({ t: r[0], p: r[1], reset: r[2], five: num(r[3]), fiveReset: num(r[4]) }))
+    .sort((a, b) => a.t - b.t);
+}
+
+// ---------- from readings to use over time ----------
+
+/** Groups readings by weekly window (same reset time). Oldest first: [{ reset, readings }]. */
+function windowsOf(readings) {
+  const out = [];
+  for (const r of readings) {
+    let w = out.find((x) => Math.abs(x.reset - r.reset) < SAME_WINDOW);
+    if (!w) out.push((w = { reset: r.reset, readings: [] }));
+    w.readings.push(r);
+  }
+  return out.sort((a, b) => a.reset - b.reset);
+}
+
+/**
+ * Turns readings into amounts used at a time: each reading adds what the weekly % grew since the previous
+ * reading of the same window (the first reading of a window adds all of it). { t, inc, reset }.
+ */
+function eventsOf(readings) {
+  const events = [];
+  for (const w of windowsOf(readings)) {
+    let prev = 0;
+    for (const r of w.readings) {
+      const inc = r.p - prev;
+      if (inc > 0) events.push({ t: r.t, inc, reset: w.reset });
+      prev = Math.max(prev, r.p);
+    }
+  }
+  return events.sort((a, b) => a.t - b.t);
+}
+
+const sum = (arr) => arr.reduce((a, b) => a + b, 0);
+
+/** The weekly windows that can be shown, newest first: the current one (even without readings yet), then older ones. */
+function weekList(readings, now = Date.now()) {
+  const wins = windowsOf(readings).map((w) => w.reset);
+  if (!wins.length) return [];
+  let current = wins[wins.length - 1];
+  // The newest saved window has reset already: the current week starts where it ended.
+  while (current <= now) current += WEEK;
+  const list = wins.filter((r) => r <= now && Math.abs(r - current) >= SAME_WINDOW);
+  return [current, ...list.reverse()];
+}
+
+const startOfDay = (t) => {
+  const d = new Date(t);
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
+};
+const addDays = (t, n) => {
+  const d = new Date(t);
+  d.setDate(d.getDate() + n);
+  return d.getTime();
+};
+
+/**
+ * The calendar days of a weekly window, as boundaries: [start, next midnight, …, reset]. The week rarely starts at
+ * midnight, so the first and last days are part days (e.g. Sun from 16:30, then Sun until 16:30). A part of under
+ * two hours joins the day next to it.
+ */
+function weekBounds(start, reset) {
+  const b = [start];
+  for (let t = addDays(startOfDay(start), 1); t < reset; t = addDays(t, 1)) b.push(t);
+  b.push(reset);
+  if (b.length > 2 && b[1] - b[0] < 2 * HOUR) b.splice(1, 1);
+  if (b.length > 2 && b[b.length - 1] - b[b.length - 2] < 2 * HOUR) b.splice(b.length - 2, 1);
+  return b;
+}
+const slotOf = (bounds, t) => {
+  if (t < bounds[0]) return 0; // saved just before the window opened (clock drift)
+  for (let i = 0; i < bounds.length - 1; i++) if (t < bounds[i + 1]) return i;
+  return bounds.length - 2;
+};
+
+/** Use in each day of a window, from the events of that window. */
+function slotValues(events, reset, bounds) {
+  const values = Array(bounds.length - 1).fill(0);
+  for (const e of events) if (Math.abs(e.reset - reset) < SAME_WINDOW) values[slotOf(bounds, e.t)] += e.inc;
+  return values;
+}
+
+/** The weekly % at a time inside a window: the newest reading of that window at or before it. */
+function valueAt(readings, reset, t) {
+  let v = null;
+  for (const r of readings) if (Math.abs(r.reset - reset) < SAME_WINDOW && r.t <= t) v = Math.max(v || 0, r.p);
+  return v;
+}
+
+/**
+ * The Week view: one bar per calendar day from one weekly reset to the next. offset 0 is the current week.
+ * Returns null when nothing has been saved for this account yet.
+ */
+function weekView(readings, offset = 0, now = Date.now()) {
+  const list = weekList(readings, now);
+  if (!list.length) return null;
+  const idx = Math.max(0, Math.min(offset, list.length - 1));
+  const reset = list[idx];
+  const start = reset - WEEK;
+  const bounds = weekBounds(start, reset);
+  const n = bounds.length - 1;
+  const len = (i) => bounds[i + 1] - bounds[i];
+  const current = idx === 0;
+  const historyStart = readings[0].t;
+  const events = eventsOf(readings);
+  const values = slotValues(events, reset, bounds);
+  const inWindow = readings.filter((r) => Math.abs(r.reset - reset) < SAME_WINDOW);
+  const total = inWindow.length ? Math.max(...inWindow.map((r) => r.p)) : 0;
+  const todayIdx = current ? slotOf(bounds, now) : n;
+  const firstIdx = historyStart > start ? (historyStart >= reset ? n : slotOf(bounds, historyStart)) : 0;
+
+  // Other weeks line up day by day when their days match this week's (same reset time).
+  const daysOf = (r) => {
+    const b = weekBounds(r - WEEK, r);
+    return b.length === bounds.length ? slotValues(events, r, b) : null;
+  };
+  // Last week: the window that reset when this one opened.
+  const prevReset = list.find((r) => Math.abs(r - (reset - WEEK)) < 2 * HOUR);
+  const prevKnown = prevReset !== undefined && historyStart <= prevReset - WEEK + HOUR;
+  const lastWeek = prevReset !== undefined && prevKnown ? daysOf(prevReset) : null;
+
+  // Forecast: the average day so far, or the usual amount for each weekday once two full past weeks are saved.
+  const elapsedDays = Math.max((now - start) / DAY, 1);
+  const average = current ? total / elapsedDays : total / 7;
+  const fullWeeks = list
+    .slice(1)
+    .filter((r) => r - WEEK >= historyStart - HOUR && Math.abs(r - reset) >= SAME_WINDOW)
+    .slice(0, 4)
+    .map(daysOf)
+    .filter(Boolean);
+  const usual = fullWeeks.length >= 2 ? Array.from({ length: n }, (_, i) => sum(fullWeeks.map((w) => w[i])) / fullWeeks.length) : null;
+  /** What a whole day is expected to hold, scaled to the day's length (the part days at each end are shorter). */
+  const expect = (i) => (usual ? usual[i] : (average * len(i)) / DAY);
+  const canForecast = current && now - start >= DAY && now - historyStart >= 2 * DAY;
+  const predicted = Array(n).fill(null);
+  let forecast = null;
+  if (canForecast) {
+    for (let i = todayIdx + 1; i < n; i++) predicted[i] = expect(i);
+    // Walk forward from now: the rest of today at the day's pace, then each predicted day.
+    let used = total;
+    let hitAt = null;
+    const todayRate = Math.max(usual ? usual[todayIdx] / len(todayIdx) : 0, average / DAY);
+    const restToday = todayRate * (bounds[todayIdx + 1] - now);
+    if (used < 100 && used + restToday >= 100 && todayRate > 0) hitAt = now + (100 - used) / todayRate;
+    used += restToday;
+    for (let i = todayIdx + 1; i < n && hitAt === null; i++) {
+      const p = predicted[i];
+      if (used < 100 && used + p >= 100 && p > 0) hitAt = bounds[i] + ((100 - used) / p) * len(i);
+      used += p;
+    }
+    forecast = { hitAt: total >= 100 ? null : hitAt, end: Math.min(100, used), reached: total >= 100 };
+  }
+
+  const slots = values.map((v, i) => {
+    let kind = 'past';
+    if (current && i === todayIdx) kind = 'today';
+    else if (current && i > todayIdx) kind = predicted[i] !== null ? 'future' : 'none';
+    else if (i < firstIdx) kind = 'none';
+    return {
+      start: bounds[i],
+      end: bounds[i + 1],
+      // The part days at each end: the time the week starts or ends.
+      part: len(i) < 22 * HOUR ? (i === 0 ? 'from' : 'until') : '',
+      value: kind === 'future' || kind === 'none' ? null : v,
+      predicted: predicted[i],
+      lastWeek: lastWeek ? lastWeek[i] : null,
+      kind,
+    };
+  });
+  const known = slots.filter((s) => s.value !== null);
+  const most = known.length ? known.reduce((a, b) => (b.value > a.value ? b : a)) : null;
+  // Compared with last week at the same point of its week.
+  let compare = null;
+  if (current && prevReset !== undefined) {
+    const sameTime = prevReset - WEEK + (now - start);
+    const then = historyStart <= sameTime ? valueAt(readings, prevReset, sameTime) : null;
+    if (then !== null) compare = total - then;
+  }
+  return {
+    start,
+    reset,
+    bounds,
+    current,
+    total,
+    slots,
+    forecast,
+    canForecast,
+    firstDays: current && !canForecast && now - historyStart < 2 * DAY,
+    average,
+    most: most && most.value > 0 ? { start: most.start, end: most.end, value: most.value } : null,
+    compare,
+    hasPrev: idx < list.length - 1,
+    hasNext: idx > 0,
+    offset: idx,
+  };
+}
+
+const hourStarts = (day) =>
+  Array.from({ length: 25 }, (_, h) => {
+    const d = new Date(day);
+    d.setHours(h, 0, 0, 0);
+    return d.getTime();
+  });
+
+/** The Day view: one bar per hour of a day (offset 0 is today), with the 5-hour windows that day. */
+function dayView(readings, offset = 0, now = Date.now()) {
+  if (!readings.length) return null;
+  const historyDay = startOfDay(readings[0].t);
+  const maxOffset = Math.max(0, Math.round((startOfDay(now) - historyDay) / DAY));
+  const idx = Math.max(0, Math.min(offset, maxOffset));
+  const day = addDays(startOfDay(now), -idx);
+  const bounds = hourStarts(day);
+  const events = eventsOf(readings);
+  const hourly = (d) => {
+    const b = hourStarts(d);
+    const v = Array(24).fill(0);
+    for (const e of events) {
+      if (e.t < b[0] || e.t >= b[24]) continue;
+      let h = 0;
+      while (h < 23 && e.t >= b[h + 1]) h++;
+      v[h] += e.inc;
+    }
+    return v;
+  };
+  const values = hourly(day);
+  const today = idx === 0;
+  // Coming hours today: the usual amount for that hour over the past days (at least two days saved).
+  const pastDays = [];
+  for (let k = 1; k <= 7; k++) {
+    const d = addDays(day, -k);
+    if (d >= historyDay) pastDays.push(hourly(d));
+  }
+  const nowHour = today ? bounds.findIndex((b, h) => h < 24 && now >= b && now < bounds[h + 1]) : 24;
+  const hours = values.map((v, h) => {
+    const future = today && h > nowHour;
+    const pred = future && pastDays.length >= 2 ? sum(pastDays.map((d) => d[h])) / pastDays.length : null;
+    return {
+      start: bounds[h],
+      value: future ? null : bounds[h] < readings[0].t - HOUR ? null : v,
+      predicted: pred && pred > 0 ? pred : null,
+      kind: future ? (pred ? 'future' : 'none') : today && h === nowHour ? 'today' : 'past',
+    };
+  });
+  // 5-hour windows that overlap this day.
+  const windows = [];
+  for (const r of readings) {
+    if (!r.fiveReset || !(r.five > 0)) continue;
+    const from = r.fiveReset - 5 * HOUR;
+    if (r.fiveReset <= bounds[0] || from >= bounds[24]) continue;
+    if (windows.some((w) => Math.abs(w.end - r.fiveReset) < 10 * MIN)) continue;
+    windows.push({ start: from, end: r.fiveReset });
+  }
+  windows.sort((a, b) => a.start - b.start);
+  const known = hours.filter((h) => h.value !== null);
+  const most = known.length ? known.reduce((a, b) => (b.value > a.value ? b : a)) : null;
+  return {
+    day,
+    today,
+    total: sum(values),
+    hours,
+    windows,
+    most: most && most.value > 0 ? { start: most.start, value: most.value } : null,
+    hasPrev: idx < maxOffset,
+    hasNext: idx > 0,
+    offset: idx,
+  };
+}
+
+// ---------- models, from Claude Code's session files ----------
+
+const FAMILIES = ['opus', 'sonnet', 'haiku', 'fable'];
+
+/** "claude-opus-5-5" → "Opus 5.5", "claude-3-5-sonnet-20241022" → "Sonnet 3.5", "claude-sonnet-4-20250514" → "Sonnet 4". */
+function modelName(id) {
+  const raw = String(id || '').split('[')[0].trim();
+  const parts = raw.replace(/^claude-/, '').split('-').filter((p) => p && !/^\d{8}$/.test(p));
+  const fam = parts.find((p) => FAMILIES.includes(p));
+  if (!fam) return raw || 'Other';
+  const nums = parts.filter((p) => /^\d{1,2}$/.test(p));
+  return `${fam[0].toUpperCase()}${fam.slice(1)}${nums.length ? ` ${nums.join('.')}` : ''}`;
+}
+
+/** Tokens of one reply: input, cache writes and output (cache reads are left out: they are a re-read of earlier text). */
+function tokensOf(u) {
+  if (!u || typeof u !== 'object') return 0;
+  const one = (x) => (num(x.input_tokens) || 0) + (num(x.cache_creation_input_tokens) || 0) + (num(x.output_tokens) || 0);
+  const top = one(u);
+  if (top > 0 || !Array.isArray(u.iterations)) return top;
+  return sum(u.iterations.filter((x) => x && typeof x === 'object').map(one));
+}
+
+/** Session files changed since `since`, under projects/ (two levels of subfolders for sub-agent files). No links followed. */
+function sessionFiles(folder, since) {
+  const root = path.join(folder, 'projects');
+  const out = [];
+  const walk = (dir, depth) => {
+    let entries;
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory() && depth < 3) walk(p, depth + 1);
+      else if (e.isFile() && e.name.endsWith('.jsonl')) {
+        try {
+          if (fs.statSync(p).mtimeMs >= since) out.push(p);
+        } catch {
+          /* gone meanwhile */
+        }
+      }
+    }
+  };
+  walk(root, 0);
+  return out;
+}
+
+/** Reads replies (time, model, tokens) from one file. Only lines with usage are parsed; text is never kept. */
+function readReplies(file, from, to, seen) {
+  return new Promise((resolve) => {
+    const replies = [];
+    let stream;
+    try {
+      stream = fs.createReadStream(file, { encoding: 'utf8' });
+    } catch {
+      return resolve(replies);
+    }
+    stream.on('error', () => resolve(replies));
+    const rl = readline.createInterface({ input: stream, crlfDelay: Infinity });
+    rl.on('line', (line) => {
+      if (!line.includes('"usage"') || !line.includes('"assistant"')) return;
+      let o;
+      try {
+        o = JSON.parse(line);
+      } catch {
+        return;
+      }
+      const m = o && o.type === 'assistant' && o.message;
+      if (!m || typeof m.model !== 'string' || m.model.startsWith('<')) return;
+      const t = ms(o.timestamp);
+      if (!t || t < from || t >= to) return;
+      const tokens = tokensOf(m.usage);
+      if (!tokens) return;
+      // A reply can be written several times while it streams: count each message once, with its largest count.
+      const key = `${m.id || ''}:${o.requestId || ''}`;
+      if (m.id && seen.has(key)) {
+        const r = seen.get(key);
+        r.tokens = Math.max(r.tokens, tokens);
+        return;
+      }
+      const r = { t, model: modelName(m.model), tokens };
+      if (m.id) seen.set(key, r);
+      replies.push(r);
+    });
+    rl.on('close', () => resolve(replies));
+  });
+}
+
+/**
+ * The Models view for one weekly window (its day boundaries from weekBounds): each day's tokens split by model (top three by name, the rest as Others),
+ * and each model's share of the week. `folder` is the account's Claude folder.
+ */
+async function modelsView(folder, bounds) {
+  const start = bounds[0];
+  const reset = bounds[bounds.length - 1];
+  const seen = new Map();
+  const files = sessionFiles(folder, start);
+  const replies = [];
+  for (const f of files) replies.push(...(await readReplies(f, start, reset, seen)));
+  const total = sum(replies.map((r) => r.tokens));
+  const byModel = new Map();
+  for (const r of replies) byModel.set(r.model, (byModel.get(r.model) || 0) + r.tokens);
+  const ranked = [...byModel.entries()].sort((a, b) => b[1] - a[1]);
+  const top = ranked.slice(0, 3).map(([name]) => name);
+  const others = ranked.slice(3);
+  const models = ranked.slice(0, 3).map(([name, t]) => ({ name, share: total ? (t / total) * 100 : 0 }));
+  if (others.length) models.push({ name: `Others (${others.length})`, share: total ? (sum(others.map((o) => o[1])) / total) * 100 : 0, others: true });
+  const days = bounds.slice(0, -1).map((b) => ({ start: b, parts: Array(models.length).fill(0) }));
+  for (const r of replies) {
+    const i = slotOf(bounds, r.t);
+    const m = top.indexOf(r.model);
+    const k = m >= 0 ? m : models.length - 1;
+    days[i].parts[k] += total ? (r.tokens / total) * 100 : 0;
+  }
+  return { total, models, days };
+}
+
+module.exports = {
+  setFile,
+  record,
+  forget,
+  readingsOf,
+  windowsOf,
+  eventsOf,
+  weekList,
+  weekView,
+  weekBounds,
+  dayView,
+  modelsView,
+  modelName,
+  tokensOf,
+  WEEK,
+  DAY,
+  HOUR,
+};

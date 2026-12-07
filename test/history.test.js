@@ -1,0 +1,147 @@
+// history.js: saved readings, the Week and Day views built from them, and model use from session files. Run: npm test
+const fs = require('fs'), path = require('path'), os = require('os'), assert = require('assert');
+const h = require(path.join(__dirname, '..', 'src', 'history.js'));
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'history-'));
+h.setFile(path.join(tmp, 'history.json'));
+const { DAY, HOUR, WEEK } = h;
+const iso = (t) => new Date(t).toISOString();
+const usage = (t, p, reset, five = 10, fiveReset = t + 2 * HOUR) => ({
+  fetchedAt: t,
+  limits: [{ kind: 'session', percent: five, resetsAt: iso(fiveReset) }, { kind: 'weekly_all', percent: p, resetsAt: iso(reset) }],
+});
+const near = (a, b, msg) => assert.ok(Math.abs(a - b) < 0.01, `${msg}: ${a} vs ${b}`);
+
+// --- saving readings ---
+const now = Date.UTC(2026, 11, 10, 12, 0, 0);
+const reset = now + 2.5 * DAY;
+const start = reset - WEEK;
+assert.ok(h.record('a', usage(now - 3 * HOUR, 5, reset), now));
+assert.ok(!h.record('a', usage(now - 3 * HOUR, 6, reset), now), 'the same saved copy is not added twice');
+assert.ok(!h.record('a', { fetchedAt: now, limits: [] }, now), 'no weekly limit, nothing saved');
+assert.ok(!h.record('a', usage(now - 11 * WEEK, 5, reset), now), 'older than the newest reading');
+assert.strictEqual(h.readingsOf('a').length, 1);
+assert.strictEqual((fs.statSync(path.join(tmp, 'history.json')).mode & 0o777).toString(8), '600', 'only you can read the file');
+h.forget('a');
+assert.strictEqual(h.readingsOf('a').length, 0, 'removing an account removes its readings');
+console.log('PASS readings are saved once per saved copy, privately, and removed with the account');
+
+// --- Week view ---
+// Times are set from local midnights so the calendar days are the same in any time zone.
+const day0 = new Date(2026, 11, 10).getTime(); // today, local midnight
+const at = (d, hr) => new Date(2026, 11, 10 + d, hr).getTime();
+const wnow = at(0, 12);
+const wreset = at(3, 6); // the week runs from 06:00 four days ago to 06:00 in three days
+const wstart = wreset - WEEK;
+assert.strictEqual(wstart, at(-4, 6));
+const b = h.weekBounds(wstart, wreset);
+assert.deepStrictEqual(b, [at(-4, 6), at(-3, 0), at(-2, 0), at(-1, 0), day0, at(1, 0), at(2, 0), at(3, 0), wreset], 'calendar days, with part days at each end');
+assert.deepStrictEqual(h.weekBounds(at(-4, 23), at(3, 23)).length, 8, 'a part day under two hours joins the next day');
+// One reading in the evening of each day: 8, +3, +14, +18, then today +9 = 52%.
+[8, 11, 25, 43].forEach((p, i) => h.record('w', usage(at(-4 + i, 20), p, wreset), wnow));
+h.record('w', usage(at(0, 11), 52, wreset), wnow);
+let w = h.weekView(h.readingsOf('w'), 0, wnow);
+assert.deepStrictEqual(w.slots.slice(0, 5).map((s) => s.value), [8, 3, 14, 18, 9], 'each day holds what was used on that calendar day');
+assert.deepStrictEqual(w.slots.map((s) => s.kind), ['past', 'past', 'past', 'past', 'today', 'future', 'future', 'future']);
+assert.deepStrictEqual([w.slots[0].part, w.slots[7].part], ['from', 'until']);
+assert.strictEqual(w.total, 52);
+near(w.average, 52 / 4.25, 'average per day');
+assert.strictEqual(w.most.value, 18);
+assert.ok(w.canForecast && w.forecast && w.forecast.hitAt === null, 'this pace stays under the limit');
+near(w.forecast.end, 52 + (w.average * (wreset - wnow)) / DAY, 'where the week ends at this pace');
+near(w.slots[7].predicted, w.average / 4, 'the last part day (6 hours) expects a quarter of a day');
+assert.ok(!w.hasPrev && !w.hasNext);
+console.log('PASS Week: one bar per calendar day, average, most used day and the end-of-week forecast');
+
+h.record('w', usage(at(0, 11) + HOUR / 2, 90, wreset), wnow);
+w = h.weekView(h.readingsOf('w'), 0, wnow);
+assert.ok(w.forecast.hitAt > wnow && w.forecast.hitAt < wreset, 'a fast week reaches 100% before the reset');
+console.log('PASS Week: the forecast says when 100% is reached');
+
+// Use before the reset time on a calendar day belongs to that day (here: today at 10:00, the week reset at 16:30 yesterday).
+h.forget('w');
+const r2 = at(6, 16) + 30 * 60000;
+h.record('m', usage(at(0, 10), 4.5, r2), at(0, 18));
+w = h.weekView(h.readingsOf('m'), 0, at(0, 18));
+assert.strictEqual(w.slots[1].kind, 'today');
+assert.strictEqual(w.slots[1].value, 4.5, 'today shows what was used today');
+h.forget('m');
+console.log('PASS Week: a day shows its own use when the week resets in the afternoon');
+
+// First days: history began yesterday, so earlier days are unknown and no forecast yet.
+h.record('n', usage(wnow - 20 * HOUR, 20, wreset), wnow);
+h.record('n', usage(wnow - HOUR, 30, wreset), wnow);
+w = h.weekView(h.readingsOf('n'), 0, wnow);
+assert.deepStrictEqual(w.slots.map((s) => s.kind), ['none', 'none', 'none', 'past', 'today', 'none', 'none', 'none']);
+assert.ok(w.firstDays && !w.forecast, 'no forecast before two days of history');
+console.log('PASS Week: in the first days, unknown days stay empty and the forecast waits');
+
+// Last week: compared at the same point of its week, and ‹ goes back to it.
+h.forget('n');
+const prev = wreset - WEEK;
+h.record('c', usage(prev - WEEK + 2 * HOUR, 1, prev), wnow);
+h.record('c', usage(prev - WEEK + (wnow - wstart) - HOUR, 30, prev), wnow);
+h.record('c', usage(prev - 2 * HOUR, 60, prev), wnow);
+h.record('c', usage(wnow - HOUR, 40, wreset), wnow);
+w = h.weekView(h.readingsOf('c'), 0, wnow);
+near(w.compare, 10, 'ten points more than last week by now');
+assert.ok(w.hasPrev);
+const last = h.weekView(h.readingsOf('c'), 1, wnow);
+assert.strictEqual(last.total, 60);
+assert.ok(!last.current && last.hasNext && last.slots.every((s) => s.kind === 'past'));
+console.log('PASS Week: compared with last week, and a past week can be shown');
+
+// --- Day view ---
+h.forget('c');
+const midnight = new Date(now);
+midnight.setHours(0, 0, 0, 0);
+const t0 = midnight.getTime();
+const dnow = t0 + 11 * HOUR + 30 * 60000;
+h.record('d', usage(t0 - 2 * DAY, 1, reset), dnow);
+h.record('d', usage(t0 + 9 * HOUR + 5 * 60000, 3, reset, 20, t0 + 13 * HOUR), dnow);
+h.record('d', usage(t0 + 9 * HOUR + 40 * 60000, 4.5, reset, 30, t0 + 13 * HOUR), dnow);
+h.record('d', usage(t0 + 11 * HOUR + 10 * 60000, 6, reset, 50, t0 + 13 * HOUR), dnow);
+const d = h.dayView(h.readingsOf('d'), 0, dnow);
+near(d.hours[9].value, 3.5, '9–10 holds both readings');
+near(d.hours[11].value, 1.5, '11–12');
+near(d.total, 5, 'today');
+assert.strictEqual(d.hours[11].kind, 'today');
+assert.strictEqual(d.windows.length, 1, 'one 5-hour window');
+assert.strictEqual(d.windows[0].start, t0 + 8 * HOUR);
+assert.ok(d.hasPrev && !d.hasNext);
+console.log('PASS Day: one bar per hour, and the 5-hour windows of the day');
+
+// --- models ---
+assert.strictEqual(h.modelName('claude-opus-5-5'), 'Opus 5.5');
+assert.strictEqual(h.modelName('claude-opus-4-5-20251101'), 'Opus 4.5');
+assert.strictEqual(h.modelName('claude-3-5-sonnet-20241022'), 'Sonnet 3.5');
+assert.strictEqual(h.modelName('claude-sonnet-4-20250514[1m]'), 'Sonnet 4');
+assert.strictEqual(h.tokensOf({ input_tokens: 0, output_tokens: 0, iterations: [{ input_tokens: 2, output_tokens: 8, cache_read_input_tokens: 99 }] }), 10);
+const folder = path.join(tmp, 'acct');
+fs.mkdirSync(path.join(folder, 'projects', 'p', 'sess', 'subagents'), { recursive: true });
+const reply = (id, model, out, t, extra = {}) =>
+  JSON.stringify({ type: 'assistant', timestamp: iso(t), requestId: `r${id}`, message: { id, model, usage: { input_tokens: 0, output_tokens: out }, content: [{ type: 'text', text: 'secret' }] }, ...extra });
+fs.writeFileSync(
+  path.join(folder, 'projects', 'p', 'a.jsonl'),
+  [
+    reply('m1', 'claude-opus-5-5', 50, start + HOUR),
+    reply('m1', 'claude-opus-5-5', 60, start + HOUR), // the same reply written again while streaming
+    reply('m2', 'claude-sonnet-5-5', 30, start + DAY + HOUR),
+    JSON.stringify({ type: 'user', timestamp: iso(start + HOUR), message: { content: 'usage' } }),
+    reply('m3', 'claude-opus-5-5', 999, start - HOUR), // before this week
+    'not json',
+  ].join('\n')
+);
+fs.writeFileSync(path.join(folder, 'projects', 'p', 'sess', 'subagents', 'b.jsonl'), [reply('m4', 'claude-haiku-5-5', 5, start + DAY), reply('m5', 'claude-fable-5-2', 3, start + DAY), reply('m6', '<synthetic>', 40, start + DAY)].join('\n'));
+h.modelsView(folder, h.weekBounds(start, reset)).then((m) => {
+  assert.strictEqual(m.total, 98, 'each reply once, with its largest count; other weeks and synthetic replies left out');
+  assert.deepStrictEqual(m.models.map((x) => x.name), ['Opus 5.5', 'Sonnet 5.5', 'Haiku 5.5', 'Others (1)']);
+  near(m.models[0].share, (60 / 98) * 100, 'Opus share');
+  const bs = h.weekBounds(start, reset);
+  const dayOf = (t) => bs.findIndex((x, i) => t >= x && t < bs[i + 1]);
+  assert.strictEqual(m.days.length, bs.length - 1, 'one entry per calendar day of the week');
+  const sumDay = (t) => m.days[dayOf(t)].parts.reduce((a, b) => a + b, 0);
+  near(sumDay(start + DAY) + (dayOf(start + DAY) === dayOf(start + DAY + HOUR) ? 0 : sumDay(start + DAY + HOUR)), (38 / 98) * 100, 'the replies a day later');
+  assert.ok(!JSON.stringify(m).includes('secret'), 'no text is kept');
+  console.log('PASS Models: tokens per model and day from session files, nothing else kept');
+  fs.rmSync(tmp, { recursive: true, force: true });
+});

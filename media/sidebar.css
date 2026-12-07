@@ -214,6 +214,8 @@ button, input, select { font: inherit; color: inherit; }
   white-space: nowrap;
 }
 .badge.plain { padding: 2px 7px; }
+/* In More details the plan reads like the other values: its glyph and name, no outline. */
+.more-row .badge { height: auto; padding: 0; border: 0; background: none; color: var(--ink); font-size: 11px; font-weight: 600; }
 
 /* ---------- status column: hover actions above the status pill ---------- */
 /* The email row: the email (or a warning) trims first; the status pill keeps its width at the end. */
@@ -583,24 +585,107 @@ body.vscode-light .code-row .btn:not(:disabled) { color: #ffffff; }
 .banner code { font-family: var(--vscode-editor-font-family); }
 
 /* ---------- usage view ---------- */
-/* The Usage view sits in a short panel: its own 12 px bottom padding is all it needs, so no extra body padding (that made it scroll). */
+/* The Usage view sits in a short panel: its own bottom padding is all it needs, so no extra body padding (that made it scroll). */
 body.usage-view { padding-bottom: 0; }
-.usage { display: grid; gap: 18px; padding: 10px 16px 12px; }
-.who { display: flex; align-items: center; gap: 10px; }
-.who .name { font-size: 11px; }
-.meter { position: relative; display: grid; border-radius: 4px; }
-.meter-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
-.meter-name { font-size: 11px; font-weight: 600; }
 .pct { flex: none; font-size: 20px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
 .pct.high { color: var(--lilac-text); }
 .track { height: 6px; border-radius: 3px; overflow: hidden; background: var(--soft); }
 .fill { height: 100%; border-radius: 3px; background: var(--lilac); }
 .fill.high { background: var(--lilac-text); }
 .caption { margin-top: 4px; font-size: 10px; color: var(--muted); }
-.meter.stale .track, .meter.stale .pct { opacity: .45; }
 .updated { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 10px; color: var(--muted); }
-.updated .i { width: 12px; height: 12px; } /* the clock matches the 10 px text */
 .updated.old { color: var(--error); }
+
+/* History: row 1 (picker and pill), row 2 (period and ‹ ›), chart, card, updated line. */
+.hist { display: grid; gap: 14px; padding: 6px 16px 14px; }
+.hist .muted { margin: 0; font-size: 11px; }
+.hist .short { display: none; }
+.hist-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.hist-top.solo { justify-content: flex-end; }
+
+.picker { position: relative; min-width: 0; }
+.acct-pick { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; height: 22px; padding: 0 8px 0 4px; border: 1px solid var(--pill-line); border-radius: 6px; background: transparent; color: var(--ink); font: inherit; font-size: 10px; cursor: pointer; }
+.acct-pick:hover { background: var(--lilac-fill); }
+.acct-pick .nm { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.acct-pick .chev { flex: none; width: 12px; height: 12px; color: var(--muted); }
+.hist .av { flex: none; display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: var(--lilac); color: var(--primary-fg); font-size: 9px; font-weight: 500; line-height: 1; }
+body.vscode-light .hist .av { color: #fff; }
+.pick-menu { position: absolute; top: 26px; left: 0; min-width: 180px; background: var(--vscode-menu-background, var(--vscode-editorWidget-background, var(--card))); }
+.pick-menu .nm { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.pick-menu button[aria-checked="true"] { font-weight: 600; }
+.tag-active { margin-left: auto; font-size: 10px; color: var(--muted); font-weight: 400; }
+
+.seg { flex: none; display: inline-flex; align-items: stretch; height: 20px; border: 1px solid var(--pill-line); border-radius: 10px; overflow: hidden; }
+.seg > i { width: 1px; background: var(--pill-line); }
+.seg button { padding: 0 8px; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 10px; font-weight: 500; cursor: pointer; }
+.seg button:hover { color: var(--ink); }
+.seg button.on { background: var(--lilac); color: var(--primary-fg); font-weight: 600; }
+body.vscode-light .seg button.on { color: #fff; }
+.seg button:focus-visible, .nav-btn:focus-visible, .acct-pick:focus-visible, .col:focus-visible { outline: 1px solid var(--vscode-focusBorder, var(--lilac)); outline-offset: 1px; }
+
+.hist-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.period { min-width: 0; }
+.period .title { font-size: 11px; font-weight: 600; }
+.period .dates { margin-top: 1px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 9px; color: var(--muted); }
+.nav { flex: none; display: flex; gap: 4px; }
+.nav-btn { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 1px solid var(--pill-line); border-radius: 6px; background: transparent; color: var(--ink); cursor: pointer; }
+.nav-btn:hover:not(:disabled) { background: var(--lilac-fill); }
+.nav-btn:disabled { opacity: .4; cursor: default; }
+.nav-btn .chev { width: 14px; height: 14px; }
+
+/* Chart: y labels on the left, grid lines, bars from the bottom, labels below. */
+.chart { display: grid; grid-template-columns: 26px 1fr; grid-template-rows: 110px auto; row-gap: 5px; }
+.yaxis { position: relative; }
+.yaxis span { position: absolute; left: 0; transform: translateY(50%); font-size: 9px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.plot { position: relative; }
+.gridline { position: absolute; left: 0; right: 0; height: 1px; background: var(--line); }
+.band { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.cols { position: absolute; inset: 0; display: flex; align-items: flex-end; gap: 6px; }
+.chart.day .cols { gap: 2px; }
+.col { flex: 1; height: 100%; display: flex; align-items: flex-end; border-radius: 3px; }
+.bar { width: 100%; border-radius: 3px 3px 0 0; }
+.bar.past { background: color-mix(in srgb, var(--lilac) 55%, var(--bg)); }
+.bar.today { background: var(--lilac); }
+.bar.pred { border: 1px dashed var(--lilac); border-bottom: 0; background: color-mix(in srgb, var(--lilac) 8%, transparent); }
+.bar.zero { height: 2px !important; background: var(--line-strong); }
+.bar.none { height: 2px; border-top: 1px dashed var(--line-strong); border-radius: 0; }
+.bar.blank { height: 0; }
+.chart.day .bar.zero { background: transparent; }
+.bar.stack { display: flex; flex-direction: column-reverse; overflow: hidden; }
+.part { display: block; width: 100%; flex: none; }
+.s0 { background: var(--lilac); }
+.s1 { background: color-mix(in srgb, var(--lilac) 65%, var(--bg)); }
+.s2 { background: color-mix(in srgb, var(--lilac) 40%, var(--bg)); }
+.s3 { background: color-mix(in srgb, var(--ink) 25%, var(--bg)); }
+.xaxis { grid-column: 2; display: flex; gap: 6px; font-size: 9px; color: var(--muted); }
+.xaxis > span { flex: 1; text-align: center; }
+.xaxis > span.now { color: var(--ink); font-weight: 600; }
+.xaxis.placed { position: relative; height: 12px; }
+.xaxis.placed > span { position: absolute; flex: none; text-align: left; white-space: nowrap; }
+.xaxis.placed > span::before { content: ""; position: absolute; left: 0; top: -5px; width: 1px; height: 3px; background: var(--line-strong); }
+
+/* The card under the chart: total, forecast, then figures. */
+.sum-card { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
+.sum-card hr { width: 100%; margin: 0; border: 0; border-top: 1px solid var(--line); }
+.total { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.total b { font-size: 20px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.total span { font-size: 11px; color: var(--muted); }
+.note { margin: 0; font-size: 11px; font-weight: 500; }
+.note.accent { color: var(--lilac-text); }
+.note.muted { font-weight: 400; color: var(--muted); }
+.stats { display: grid; gap: 8px; }
+.stat { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 11px; }
+.stat .label { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--muted); }
+.stat .value { flex: none; font-weight: 600; font-variant-numeric: tabular-nums; }
+.stat .value.accent { color: var(--lilac-text); }
+.swatch { flex: none; width: 8px; height: 8px; border-radius: 2px; }
+
+/* Narrow sidebar: picker and pill stack, days become letters, shorter forecast. */
+@media (max-width: 269px) {
+  .hist-top { flex-direction: column; align-items: flex-start; }
+  .hist .long { display: none; }
+  .hist .short { display: inline; }
+}
 .empty { margin: 0; padding: 12px 16px; color: var(--muted); }
 
 /* What is left of a limit; shown in the shared tooltip on hover and keyboard focus. */

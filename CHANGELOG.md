@@ -2,6 +2,22 @@
 
 All notable changes to Account Switcher for Claude. Each release groups its changes under **New features**, **Design and usability**, **Fixes**, **Security and privacy** and **Under the hood**.
 
+## 2.6.0 — 2026-12-07
+
+### New features
+- **Usage history.** The **Usage** section is now a chart of how an account uses its limits. **Week** shows one bar per calendar day of your weekly limit window, from the day it started to the day it resets (the first and last days only count from or until the reset time): past days, today so far, and dashed bars for the days ahead at your current pace. Below the chart a card shows the % of the weekly limit used, when you'll reach 100% at this pace (or where the week will end), your average per day, your most used day and how this week compares with last week at the same point. Use ‹ › to look at earlier weeks. Point at a bar to see that day's % and the same day last week.
+- **Day** shows today hour by hour, with the 5-hour session windows shaded, the current 5-hour session and its reset time, and your most used hour. Use ‹ › to look at earlier days.
+- **Models** shows each day split by the models Claude Code used on this computer (the top three by name, the rest as Others) and each model's share of the week's tokens.
+- With two or more signed-in accounts, a picker at the top of the Usage section shows the history of any of them, not only the active one, in the same order as the Accounts view. **Refresh** in the Usage section fetches fresh numbers for the account shown there.
+
+### Design and usability
+- In a card's **More details**, the plan reads like the other values: its icon and name, without an outline.
+- The extra weekly limits some plans have (for example a separate Opus limit) and extra usage in dollars now show as lines in the Week card.
+
+### Security and privacy
+- The history is built from the usage numbers Claude Code already saves on your computer. The extension keeps a small reading of each signed-in account's weekly and 5-hour % in `~/.claude-multi-account-history.json` (readable only by you) for 10 weeks, and removes an account's readings when you remove the account. History starts when you install this version.
+- **Models** reads the model name, token counts and time of each reply from Claude Code's session files in the account's folder, only while the Models view is open. It never reads or keeps what you or Claude wrote, and nothing is sent anywhere.
+
 ## 2.5.0 — 2026-12-06
 
 ### New features

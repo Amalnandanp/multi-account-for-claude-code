@@ -2,7 +2,7 @@
   "name": "claude-account-manager",
   "displayName": "Account Switcher for Claude",
   "description": "Switch between Claude accounts and see session and weekly usage, right inside VS Code.",
-  "version": "2.5.0",
+  "version": "2.6.0",
   "publisher": "amalnandanp",
   "license": "MIT",
   "icon": "images/icon.png",
@@ -51,6 +51,12 @@
       {
         "command": "claudeMultiAccount.refresh",
         "title": "Refresh",
+        "category": "Account Switcher",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "claudeMultiAccount.refreshUsage",
+        "title": "Refresh Usage",
         "category": "Account Switcher",
         "icon": "$(refresh)"
       },
@@ -144,7 +150,7 @@
           "group": "2_more@2"
         },
         {
-          "command": "claudeMultiAccount.refresh",
+          "command": "claudeMultiAccount.refreshUsage",
           "when": "view == claudeMultiAccount.usage",
           "group": "navigation@1"
         },
@@ -255,7 +261,7 @@
     "icons": "node scripts/build-icons.js",
     "package": "node -e \"require('fs').mkdirSync('dist',{recursive:true})\" && vsce package --out dist/",
     "publish": "vsce publish",
-    "test": "node test/usage-refresh.test.js && node test/process-kill.test.js && node test/quick-add.test.js && node test/tooltip.test.js && node test/rating.test.js && node test/alerts.test.js && node test/help.test.js && node test/card-usage.test.js && node test/pin.test.js",
+    "test": "node test/usage-refresh.test.js && node test/process-kill.test.js && node test/quick-add.test.js && node test/tooltip.test.js && node test/rating.test.js && node test/alerts.test.js && node test/help.test.js && node test/card-usage.test.js && node test/pin.test.js && node test/history.test.js",
     "audit": "npm audit --omit=optional"
   },
   "bugs": {
