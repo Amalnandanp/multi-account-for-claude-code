@@ -1,8 +1,8 @@
 {
   "name": "claude-account-manager",
-  "displayName": "Account Switcher for Claude",
-  "description": "Switch between Claude accounts and see session and weekly usage, right inside VS Code.",
-  "version": "2.7.0",
+  "displayName": "Account Hub for Claude",
+  "description": "Switch Claude Code accounts in one click and track your 5-hour and weekly usage limits, sessions and models, right inside VS Code.",
+  "version": "2.8.0",
   "publisher": "amalnandanp",
   "license": "MIT",
   "icon": "images/icon.png",
@@ -18,17 +18,28 @@
     "vscode": "^1.94.0"
   },
   "categories": [
+    "AI",
     "Other"
   ],
   "keywords": [
     "claude",
     "claude code",
+    "anthropic",
     "accounts",
     "account switcher",
-    "usage",
     "multi-account",
-    "productivity",
-    "anthropic"
+    "switch account",
+    "usage",
+    "claude usage",
+    "usage limit",
+    "usage tracker",
+    "rate limit",
+    "5-hour limit",
+    "weekly limit",
+    "limits",
+    "sessions",
+    "tokens",
+    "productivity"
   ],
   "main": "./src/extension.js",
   "activationEvents": [
@@ -39,67 +50,67 @@
       {
         "command": "claudeMultiAccount.switch",
         "title": "Switch Account",
-        "category": "Account Switcher",
+        "category": "Account Hub",
         "icon": "$(arrow-swap)"
       },
       {
         "command": "claudeMultiAccount.add",
         "title": "Add Account",
-        "category": "Account Switcher",
+        "category": "Account Hub",
         "icon": "$(add)"
       },
       {
         "command": "claudeMultiAccount.refresh",
         "title": "Refresh",
-        "category": "Account Switcher",
+        "category": "Account Hub",
         "icon": "$(refresh)"
       },
       {
         "command": "claudeMultiAccount.refreshUsage",
         "title": "Refresh Usage",
-        "category": "Account Switcher",
+        "category": "Account Hub",
         "icon": "$(refresh)"
       },
       {
         "command": "claudeMultiAccount.pin",
         "title": "Pin Current Account to This Project",
-        "category": "Account Switcher",
+        "category": "Account Hub",
         "icon": "$(pin)"
       },
       {
         "command": "claudeMultiAccount.unpin",
         "title": "Unpin This Project",
-        "category": "Account Switcher",
+        "category": "Account Hub",
         "icon": "$(pinned)"
       },
       {
         "command": "claudeMultiAccount.openConfig",
         "title": "Open Accounts File",
-        "category": "Account Switcher"
+        "category": "Account Hub"
       },
       {
         "command": "claudeMultiAccount.manage",
         "title": "Manage Accounts",
-        "category": "Account Switcher",
+        "category": "Account Hub",
         "icon": "$(settings)"
       },
       {
         "command": "claudeMultiAccount.settings",
         "title": "Open Settings",
-        "category": "Account Switcher",
+        "category": "Account Hub",
         "icon": "$(settings-gear)"
       },
       {
         "command": "claudeMultiAccount.rate",
         "title": "Rate the Extension",
-        "category": "Account Switcher"
+        "category": "Account Hub"
       }
     ],
     "viewsContainers": {
       "activitybar": [
         {
           "id": "claudeMultiAccount",
-          "title": "Account Switcher for Claude",
+          "title": "Account Hub for Claude",
           "icon": "images/activity-bar.svg"
         }
       ]
@@ -168,7 +179,7 @@
       ]
     },
     "configuration": {
-      "title": "Account Switcher for Claude",
+      "title": "Account Hub for Claude",
       "properties": {
         "claudeMultiAccount.reloadAfterSwitch": {
           "type": "string",
@@ -237,7 +248,7 @@
     },
     "icons": {
       "account-switcher-accounts": {
-        "description": "Account Switcher for Claude",
+        "description": "Account Hub for Claude",
         "default": {
           "fontPath": "images/glyphs.woff",
           "fontCharacter": "\\E000"

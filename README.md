@@ -1,4 +1,4 @@
-# Account Switcher for Claude
+# Account Hub for Claude
 
 [![VS Code Marketplace version](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FAmalnandanp%2Fmulti-account-for-claude-code%2Fbadges%2Fversion.json)](https://marketplace.visualstudio.com/items?itemName=amalnandanp.claude-account-manager)
 [![VS Code Marketplace installs](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FAmalnandanp%2Fmulti-account-for-claude-code%2Fbadges%2Finstalls.json)](https://marketplace.visualstudio.com/items?itemName=amalnandanp.claude-account-manager)
@@ -6,7 +6,7 @@
 
 ![Every Claude account, one click away. Switch accounts and keep an eye on usage without leaving VS Code.](images/readme-banner.png)
 
-Use several Claude accounts in VS Code, such as **work** and **personal**, and switch between them in one click. You never have to log out and log in again.
+*Formerly Account Switcher for Claude.* Use several Claude accounts in VS Code, such as **work** and **personal**, and switch between them in one click. You never have to log out and log in again.
 
 **No setup needed.** Install it, and your current Claude login is already the first account. Add another account from the sidebar and sign in in your browser. There is nothing to configure, no terminal and no API key.
 
@@ -31,9 +31,9 @@ Using **Cursor, Windsurf, VSCodium** or another VS Code–based editor? **[Get i
 
 ![Hovering the Work card and clicking its Inactive pill. The pill shows Switched and the status bar changes from Personal · 30% to Work · 12%.](images/readme/switch-account.gif)
 
-Every account is a card in the **Account Switcher** sidebar. The active one has a lilac border and a green **Active** pill. Click another account's **Inactive** pill to switch: it confirms with **Switched**, then settles on **Active**, and the status bar follows straight away.
+Every account is a card in the **Account Hub** sidebar. The active one has a lilac border and a green **Active** pill. Click another account's **Inactive** pill to switch: it confirms with **Switched**, then settles on **Active**, and the status bar follows straight away.
 
-The window reloads so Claude Code starts with the new account. Untick **Reload window after switching** in Settings if you'd rather confirm first. You can also switch from the status bar or with **Account Switcher: Switch Account**.
+The window reloads so Claude Code starts with the new account. Untick **Reload window after switching** in Settings if you'd rather confirm first. You can also switch from the status bar or with **Account Hub: Switch Account**.
 
 ## Add an account without a terminal
 
@@ -99,8 +99,8 @@ The **Settings** view, under Accounts and Usage, holds every option with a short
 
 You need the [Claude Code](https://marketplace.visualstudio.com/items?itemName=anthropic.claude-code) extension. It includes the `claude` program this extension uses to sign in.
 
-1. Install [Account Switcher for Claude](https://marketplace.visualstudio.com/items?itemName=amalnandanp.claude-account-manager) (or from [Open VSX](https://open-vsx.org/extension/amalnandanp/claude-account-manager) in Cursor, Windsurf and VSCodium). Your current Claude login and any `~/.claude-*` folders appear as accounts.
-2. Open **Account Switcher** in the activity bar and click **Add account**.
+1. Install [Account Hub for Claude](https://marketplace.visualstudio.com/items?itemName=amalnandanp.claude-account-manager) (or from [Open VSX](https://open-vsx.org/extension/amalnandanp/claude-account-manager) in Cursor, Windsurf and VSCodium). Your current Claude login and any `~/.claude-*` folders appear as accounts.
+2. Open **Account Hub** in the activity bar and click **Add account**.
 3. Sign in in your browser. The account is added and named after your login.
 4. Click the account's **Inactive** pill to make it active. The window reloads with the new account.
 
@@ -125,15 +125,15 @@ All of these are in the **Settings** view; you can also set them in VS Code's se
 
 | Command | What it does |
 | --- | --- |
-| `Account Switcher: Switch Account` | Pick the active account |
-| `Account Switcher: Add Account` | Add a new account |
-| `Account Switcher: Manage Accounts` | Open the accounts sidebar |
-| `Account Switcher: Refresh Usage` | Fetch fresh usage for the account shown in the Usage view |
-| `Account Switcher: Pin Current Account to This Project` | Pin the active account to this project |
-| `Account Switcher: Unpin This Project` | Remove the project's pin |
-| `Account Switcher: Open Accounts File` | Edit the account list as JSON |
-| `Account Switcher: Open Settings` | This extension's settings |
-| `Account Switcher: Rate the Extension` | Open the store's review page |
+| `Account Hub: Switch Account` | Pick the active account |
+| `Account Hub: Add Account` | Add a new account |
+| `Account Hub: Manage Accounts` | Open the accounts sidebar |
+| `Account Hub: Refresh Usage` | Fetch fresh usage for the account shown in the Usage view |
+| `Account Hub: Pin Current Account to This Project` | Pin the active account to this project |
+| `Account Hub: Unpin This Project` | Remove the project's pin |
+| `Account Hub: Open Accounts File` | Edit the account list as JSON |
+| `Account Hub: Open Settings` | This extension's settings |
+| `Account Hub: Rate the Extension` | Open the store's review page |
 
 ## How it works
 

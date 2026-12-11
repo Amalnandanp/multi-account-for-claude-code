@@ -1,4 +1,4 @@
-# Account Switcher for Claude (formerly Multi-Account for Claude Code)
+# Account Hub for Claude (formerly Account Switcher for Claude, and Multi-Account for Claude Code)
 
 A VS Code extension that switches the Claude Code extension (and the `claude` CLI in integrated terminals) between several Claude accounts. It works by pointing `CLAUDE_CONFIG_DIR` at a separate config folder for each account. Plain JavaScript, no build step.
 

@@ -1,5 +1,5 @@
 // Accounts sidebar. Renders the state sent by src/extension.js and sends user actions back.
-// Layout follows the Account Switcher design: account cards, a sign-in card while adding,
+// Layout follows the Account Hub design: account cards, a sign-in card while adding,
 // inline rename and remove, and a menu on right-click (or "more" in a narrow sidebar).
 (function () {
   'use strict';
@@ -444,7 +444,7 @@
       <section class="rate" aria-labelledby="rate-title">
         <div class="rate-head">
           ${logo ? `<img class="rate-logo" src="${esc(logo)}" alt="" width="28" height="28">` : ''}
-          <h2 id="rate-title">Enjoying Account Switcher?</h2>
+          <h2 id="rate-title">Enjoying Account Hub?</h2>
           <p>If it's been useful, a quick rating helps us improve and helps others find it.</p>
         </div>
         <div class="rate-actions">

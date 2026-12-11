@@ -1,4 +1,4 @@
-/* Account Switcher sidebar. Layout and colour follow the Figma design: one lilac hue for the product UI,
+/* Account Hub sidebar. Layout and colour follow the Figma design: one lilac hue for the product UI,
    neutral cards, a status pill to activate, outline plan badges. Surfaces and text come from VS Code
    theme tokens where they exist, so the views sit well in any theme; hex values are the extension's own accents. */
 :root {

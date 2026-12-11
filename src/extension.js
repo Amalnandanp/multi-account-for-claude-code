@@ -668,7 +668,7 @@ async function useAccount(acc) {
   await maybeReload(
     info.signedIn
       ? `Claude switched to ${acc.label}${scope} (${info.email}).`
-      : `Claude switched to ${acc.label}${scope}. It is not signed in yet: sign in from the Account Switcher sidebar.`
+      : `Claude switched to ${acc.label}${scope}. It is not signed in yet: sign in from the Account Hub sidebar.`
   );
 }
 
@@ -1501,7 +1501,7 @@ async function checkSignInExpiry() {
 // ---------- sidebar (webview) ----------
 
 class AccountsViewProvider {
-  constructor(extensionUri, script = 'sidebar.js', title = 'Account Switcher') {
+  constructor(extensionUri, script = 'sidebar.js', title = 'Account Hub') {
     this.extensionUri = extensionUri;
     this.script = script;
     this.title = title;
@@ -1796,7 +1796,7 @@ class UsageViewProvider extends AccountsViewProvider {
 /** "Settings" view: switching and usage alerts, in plain words. Each box writes a user setting. */
 class SettingsViewProvider extends AccountsViewProvider {
   constructor(extensionUri) {
-    super(extensionUri, 'settings.js', 'Account Switcher Settings');
+    super(extensionUri, 'settings.js', 'Account Hub Settings');
     this.version = extVersion();
     let changelog = '';
     try {
@@ -2150,7 +2150,7 @@ function activate(context) {
   const settingsProvider = new SettingsViewProvider(context.extensionUri);
   // Right side, low priority: it sits near the right edge and doesn't move when other items (line, language) come and go.
   const bar = vscode.window.createStatusBarItem('claudeMultiAccount.status', vscode.StatusBarAlignment.Right, -100);
-  bar.name = 'Account Switcher for Claude';
+  bar.name = 'Account Hub for Claude';
   avatarDir = path.join(context.globalStorageUri.fsPath, 'avatars');
   bar.command = 'claudeMultiAccount.switch';
   const terminalEnv = context.environmentVariableCollection;

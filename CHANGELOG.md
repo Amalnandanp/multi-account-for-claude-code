@@ -2,6 +2,13 @@
 
 All notable changes to Account Switcher for Claude. Each release groups its changes under **New features**, **Design and usability**, **Fixes**, **Security and privacy** and **Under the hood**.
 
+## 2.8.0 — 2026-12-11
+
+### Design and usability
+- **New name: Account Hub for Claude.** The extension was called Account Switcher for Claude. Your accounts, settings, pins and usage history stay as they are, and the extension updates in place.
+- The sidebar, settings and commands use the new name (for example **Account Hub: Switch Account**).
+- The extension is now listed in the **AI** category of the stores.
+
 ## 2.7.0 — 2026-12-11
 
 ### New features
