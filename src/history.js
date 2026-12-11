@@ -17,6 +17,11 @@ const WEEK = 7 * DAY;
 const KEEP_MS = 10 * WEEK;
 /** Reset times this close together belong to the same limit window (Claude Code reports them to the microsecond). */
 const SAME_WINDOW = HOUR;
+/** Readings whose 5-hour reset times are this close belong to the same session. */
+const SAME_SESSION = 10 * MIN;
+const FIVE_HOURS = 5 * HOUR;
+/** The most of the weekly % a session can add per point of its own 5-hour % (real sessions add about 0.1–0.2). */
+const FITS_IN_SESSION = 0.35;
 /** A weekly % that shows as 100% counts as the limit reached (Claude reports fractions such as 99.8). */
 const REACHED = 99.5;
 
@@ -139,15 +144,72 @@ function windowsOf(readings) {
  */
 function eventsOf(readings) {
   const events = [];
+  const first = readings.length ? readings[0].t : 0;
   for (const w of windowsOf(readings)) {
     let prev = 0;
+    // Before the first reading of a window: its start, if history already ran then.
+    let prevT = first <= w.reset - WEEK ? w.reset - WEEK : null;
     for (const r of w.readings) {
       const inc = r.p - prev;
-      if (inc > 0) events.push({ t: r.t, inc, reset: w.reset });
+      // The growth goes to this reading's 5-hour session when that session began less than 5 hours after the
+      // previous reading (no whole session can hide in between), or when it is small enough to fit in what this
+      // session has used so far (a 5-hour session adds well under a third of its own % to the week). Otherwise
+      // it may come from sessions without a reading, so it stays unsplit.
+      const near = prevT !== null && r.fiveReset - FIVE_HOURS - prevT < FIVE_HOURS;
+      const fits = prevT !== null && inc <= r.five * FITS_IN_SESSION;
+      const fiveReset = r.fiveReset && r.five > 0 && (near || fits) ? r.fiveReset : null;
+      if (inc > 0) events.push({ t: r.t, inc, reset: w.reset, fiveReset });
       prev = Math.max(prev, r.p);
+      prevT = r.t;
     }
   }
   return events.sort((a, b) => a.t - b.t);
+}
+
+/**
+ * The 5-hour sessions in the readings, oldest first: { start, end, peak } where end is the session's reset and
+ * peak the highest 5-hour % seen. Readings whose reset times are within 10 minutes belong to the same session.
+ */
+function sessionsOf(readings) {
+  const out = [];
+  for (const r of readings) {
+    if (!r.fiveReset || !(r.five > 0) || r.t > r.fiveReset) continue;
+    let s = out.find((x) => Math.abs(x.end - r.fiveReset) < SAME_SESSION);
+    if (!s) out.push((s = { start: r.fiveReset - FIVE_HOURS, end: r.fiveReset, peak: 0 }));
+    s.peak = Math.max(s.peak, r.five);
+  }
+  return out.sort((a, b) => a.start - b.start);
+}
+
+/**
+ * Splits the use between from and to into sessions: [{ start, end, peak, value, total }] in time order, where value
+ * is the part inside from..to and total the whole session's weekly %. Use that can't be given to a session is one
+ * { unknown: true, value } entry at the end.
+ */
+function sessionParts(events, sessions, from, to) {
+  const find = (e) => (e.fiveReset ? sessions.find((s) => Math.abs(s.end - e.fiveReset) < SAME_SESSION) : null);
+  const parts = new Map();
+  let unknown = 0;
+  for (const e of events) {
+    if (e.t < from || e.t >= to) continue;
+    const s = find(e);
+    if (!s) {
+      unknown += e.inc;
+      continue;
+    }
+    if (!parts.has(s)) parts.set(s, 0);
+    parts.set(s, parts.get(s) + e.inc);
+  }
+  const totals = new Map();
+  for (const e of events) {
+    const s = find(e);
+    if (s && parts.has(s)) totals.set(s, (totals.get(s) || 0) + e.inc);
+  }
+  const list = [...parts.entries()]
+    .sort((a, b) => a[0].start - b[0].start)
+    .map(([s, value]) => ({ start: s.start, end: s.end, peak: s.peak, value, total: totals.get(s) }));
+  if (unknown > 0) list.push({ unknown: true, value: unknown });
+  return list;
 }
 
 const sum = (arr) => arr.reduce((a, b) => a + b, 0);
@@ -282,6 +344,15 @@ function weekView(readings, offset = 0, now = Date.now()) {
     forecast = { hitAt, end: used, reached: false, reachedAt: null };
   }
 
+  // 5-hour sessions in each day; a session that crosses midnight is in both days, each with its own part.
+  const weekEvents = events.filter((e) => Math.abs(e.reset - reset) < SAME_WINDOW);
+  const sessions = sessionsOf(readings);
+  const daySessions = bounds.slice(0, -1).map((b, i) => sessionParts(weekEvents, sessions, b, bounds[i + 1]));
+  const inWeek = sessionParts(weekEvents, sessions, start, reset).filter((x) => !x.unknown);
+  // How much of the week a full (100%) 5-hour session uses, from this week's sessions that reached at least 10%.
+  const big = inWeek.filter((x) => x.peak >= 10);
+  const fullSession = big.length >= 3 ? (sum(big.map((x) => x.total)) / sum(big.map((x) => x.peak))) * 100 : null;
+
   const slots = values.map((v, i) => {
     let kind = 'past';
     if (current && i === todayIdx) kind = 'today';
@@ -295,6 +366,7 @@ function weekView(readings, offset = 0, now = Date.now()) {
       value: kind === 'future' || kind === 'none' || kind === 'limit' ? null : v,
       predicted: predicted[i],
       lastWeek: lastWeek ? lastWeek[i] : null,
+      sessions: kind === 'future' || kind === 'none' || kind === 'limit' ? [] : daySessions[i],
       kind,
     };
   });
@@ -320,6 +392,8 @@ function weekView(readings, offset = 0, now = Date.now()) {
     average,
     most: most && most.value > 0 ? { start: most.start, end: most.end, value: most.value } : null,
     compare,
+    sessionCount: inWeek.length,
+    fullSession,
     hasPrev: idx < list.length - 1,
     hasNext: idx > 0,
     offset: idx,
@@ -382,6 +456,10 @@ function dayView(readings, offset = 0, now = Date.now()) {
     windows.push({ start: from, end: r.fiveReset });
   }
   windows.sort((a, b) => a.start - b.start);
+  // The day's sessions: started the day before (from), going on past midnight (continues), or running now.
+  const sessions = sessionParts(events, sessionsOf(readings), bounds[0], bounds[24]).map((x) =>
+    x.unknown ? x : { ...x, from: x.start < bounds[0], continues: x.end > bounds[24], now: x.start <= now && now < x.end }
+  );
   const known = hours.filter((h) => h.value !== null);
   const most = known.length ? known.reduce((a, b) => (b.value > a.value ? b : a)) : null;
   return {
@@ -390,6 +468,7 @@ function dayView(readings, offset = 0, now = Date.now()) {
     total: sum(values),
     hours,
     windows,
+    sessions,
     most: most && most.value > 0 ? { start: most.start, value: most.value } : null,
     hasPrev: idx < maxOffset,
     hasNext: idx > 0,
@@ -524,6 +603,8 @@ module.exports = {
   readingsOf,
   windowsOf,
   eventsOf,
+  sessionsOf,
+  sessionParts,
   weekList,
   weekView,
   weekBounds,

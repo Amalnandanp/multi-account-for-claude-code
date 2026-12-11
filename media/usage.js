@@ -95,7 +95,13 @@
     const ticks = [0, top / 2, top].map((v, i) => ({ pos: i / 2, text: `${Math.round(v * 10) / 10}%` }));
     const col = (c) => {
       const inner = c.parts
-        ? `<div class="bar stack" data-h="${c.h}">${c.parts.map((p, i) => `<i class="part s${i}" data-h="${p}"></i>`).join('')}</div>`
+        ? `<div class="bar stack ${c.cls || ''}" data-h="${c.h}">${c.parts
+            .map((p, i) =>
+              typeof p === 'number'
+                ? `<i class="part s${i}" data-h="${p}"></i>`
+                : `<i class="part ${p.cls}" data-h="${p.h}" ${p.tip ? `data-tip="${esc(p.tip)}"` : ''}></i>`
+            )
+            .join('')}</div>`
         : `<div class="bar ${c.cls}" ${c.h != null ? `data-h="${c.h}"` : ''}></div>`;
       return `<div class="col" ${c.tip ? `data-tip="${esc(c.tip)}" tabindex="0" aria-label="${esc(c.tip)}"` : ''}>${inner}</div>`;
     };
@@ -155,6 +161,31 @@
     return line('The forecast appears after the first day of the week.', 'Forecast after day 1', 'muted');
   }
 
+  // ---------- 5-hour sessions ----------
+
+  /** "8:20 am – 1:20 pm" ("Wed 8:20 am – 1:20 pm" with days), with both days when the session runs past midnight ("Thu 11:39 pm – Fri 4:39 am"). */
+  const span = (x, days) => {
+    if (!sameDay(x.start, x.end)) return `${weekday(x.start)} ${clock(x.start)} – ${weekday(x.end)} ${clock(x.end)}`;
+    return `${days ? `${weekday(x.start)} ` : ''}${clock(x.start)} – ${clock(x.end)}`;
+  };
+  /** A session's tooltip: time, 5-hour peak and its share of the week (and of the day when it crosses midnight). */
+  function sessionTip(x, day) {
+    if (x.unknown) return `${day} · ${pct(x.value)} not split into sessions (no readings for a while)`;
+    const onDay = Math.abs(x.total - x.value) >= 0.05 ? ` (${pct(x.value)} on ${day})` : '';
+    return `${span(x, true)} · 5-hour ${whole(x.peak)} · +${pct(x.total)} of the week${onDay}`;
+  }
+  /** A day's bar split into its sessions, oldest at the bottom; neighbours alternate shades. */
+  function dayParts(s, today) {
+    const list = s.sessions || [];
+    if (!list.length || !(s.value > 0)) return null;
+    const day = weekday(s.start);
+    return list.map((x, i) => ({
+      h: x.value / s.value,
+      cls: `sess ${x.unknown ? 'sess-u' : i % 2 ? 'sess-b' : 'sess-a'} ${today ? 'on' : ''}`,
+      tip: sessionTip(x, day),
+    }));
+  }
+
   function weekView(w) {
     const vals = w.slots.map((s) => (s.value != null ? s.value : s.predicted || 0));
     const top = scale(Math.max(...vals, w.current ? 0 : 1, 1));
@@ -168,11 +199,11 @@
       }
       if (s.kind === 'none') return { h: null, cls: 'none', tip: `${d} · ${s.start > state.now ? 'no forecast yet' : 'before history started'}` };
       const last = s.lastWeek != null ? ` · last week ${pct(s.lastWeek)}` : '';
-      return {
-        h: s.value / top,
-        cls: `${s.kind === 'today' ? 'today' : 'past'} ${s.value > 0 ? '' : 'zero'}`,
-        tip: `${d} · ${pct(s.value)}${s.kind === 'today' ? ' so far' : ''}${last}`,
-      };
+      const n = (s.sessions || []).filter((x) => !x.unknown).length;
+      const tip = `${d} · ${pct(s.value)}${s.kind === 'today' ? ' so far' : ''}${n ? ` · ${n} session${n === 1 ? '' : 's'}` : ''}${last}`;
+      const parts = dayParts(s, s.kind === 'today');
+      if (parts) return { h: s.value / top, parts, cls: s.kind === 'today' ? 'today' : 'past', tip };
+      return { h: s.value / top, cls: `${s.kind === 'today' ? 'today' : 'past'} ${s.value > 0 ? '' : 'zero'}`, tip };
     });
     const x = w.slots.map((s) => ({ text: weekday(s.start), short: weekday(s.start).slice(0, 1), now: s.kind === 'today' }));
     const u = state.usage;
@@ -192,6 +223,8 @@
     }
     const stats = [
       w.average > 0 ? row('Average per day', pct(w.average)) : '',
+      w.sessionCount ? row(w.current ? '5-hour sessions this week' : '5-hour sessions that week', String(w.sessionCount), '', { label: 'Sessions' }) : '',
+      w.fullSession ? row('A full 5-hour session', `≈ ${pct(w.fullSession)} of the week`, '', { label: 'Full session', value: `≈ ${pct(w.fullSession)}` }) : '',
       w.most ? row('Most used day', `${weekday(w.most.start)} · ${pct(w.most.value)}`) : '',
       compare,
       ...extras,
@@ -226,18 +259,43 @@
       const r = Math.min(1, (w.end - d.day) / DAY);
       return { l, w: Math.max(0, r - l) };
     });
+    // The day's 5-hour sessions, one row each: time, a bar for the 5-hour peak, and its share of the week.
+    const known = (d.sessions || []).filter((x) => !x.unknown);
+    const unknown = (d.sessions || []).find((x) => x.unknown);
+    const heaviest = known.reduce((a, b) => (!a || b.value > a.value ? b : a), null);
+    const tag = (x) => {
+      if (x.now) return `now · ${resetsIn(new Date(x.end).toISOString())}`;
+      if (x.from) return `from ${weekday(x.start)} ${clock(x.start)} · +${pct(x.total)} in all`;
+      if (x.continues) return `continues to ${weekday(x.end)} · +${pct(x.total)} in all`;
+      return '';
+    };
+    const sessRow = (x) => {
+      const t = tag(x);
+      const time = x.now ? `${clock(x.start)} – now` : x.from ? `${clock(d.day)} – ${clock(x.end)}` : x.continues ? `${clock(x.start)} – 12:00 am` : span(x);
+      return `<li class="sess-row ${x === heaviest && known.length > 1 ? 'top' : ''}" data-tip="${esc(sessionTip(x, weekday(d.day)))}" tabindex="0">
+        <span class="sess-time">${esc(time)}${t ? `<small>${esc(t)}</small>` : ''}</span>
+        <span class="sess-peak"><i class="meter-bar"><i data-w="${Math.min(100, x.peak) / 100}"></i></i><span>${esc(whole(x.peak))}</span></span>
+        <span class="sess-add">+${esc(pct(x.value))}</span></li>`;
+    };
+    const list = known.length || unknown
+      ? `<div class="sessions">
+          <div class="sess-head" aria-hidden="true"><span>5-hour sessions</span><span>5-hour</span><span>Week</span></div>
+          <ol class="sess-list">${known.map(sessRow).join('')}${
+            unknown ? `<li class="sess-row unknown"><span class="sess-time">Not split<small>no readings for a while</small></span><span class="sess-peak"></span><span class="sess-add">+${esc(pct(unknown.value))}</span></li>` : ''
+          }</ol></div>`
+      : '';
     const s = state.session;
     const session = d.today && s && s.resetsAt ? line(`5-hour session: ${s.percent}% · ${resetsIn(s.resetsAt)}`, `5-hour: ${s.percent}%`) : '';
     const stats = [
       d.most ? row('Most used hour', `${hourRange(d.most.start)} · ${pct(d.most.value)}`, '', { label: 'Top hour' }) : '',
-      row(d.today ? '5-hour windows today' : '5-hour windows that day', String(d.windows.length), '', { label: '5-hour windows' }),
+      row(d.today ? '5-hour sessions started today' : '5-hour sessions started that day', String(known.filter((x) => !x.from).length), '', { label: 'Sessions' }),
       week && week.average > 0 ? row('Average per day', pct(week.average)) : '',
     ].filter(Boolean);
     const heading = d.today ? 'Today' : d.offset === 1 ? 'Yesterday' : weekday(d.day);
     return {
       heading,
       dates: [date(d.day), date(d.day)],
-      body: chart({ cols, top, x, bands, kind: 'day' }),
+      body: chart({ cols, top, x, bands, kind: 'day' }) + list,
       card: card([
         totalLine(pct(d.total) || '0%', d.today ? 'of the weekly limit used today' : 'of the weekly limit used that day', 'used'),
         session,
