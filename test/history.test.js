@@ -94,6 +94,11 @@ console.log('PASS Week: a limit shown as 100% is reached, with the time it was r
   // A morning reading after a quiet night joins its session when the growth fits in that session's own %.
   h.record('s', usage(at(0, 9), 31, wreset, 8, at(0, 13)), wnow);
   assert.deepStrictEqual(brief(h.weekView(h.readingsOf('s'), 0, wnow).slots[4].sessions), [[8, 1, 1]]);
+  // Just after a session ends, the next window still reads 0%: the growth is the end of the session that ended.
+  h.record('s', usage(at(0, 12, 50) - 2 * 60 * 60000 + 50 * 60000, 33, wreset, 20, at(0, 13)), wnow); // 11:40, +2 to the 9:00 session
+  h.record('s', usage(at(0, 11) + 26 * 60000 + 2 * 60 * 60000, 33.5, wreset, 0, at(0, 18)), at(0, 14)); // 13:26, new window at 0%
+  const after = h.weekView(h.readingsOf('s'), 0, at(0, 14)).slots[4].sessions;
+  assert.deepStrictEqual(brief(after), [[20, 3.5, 3.5]], 'growth read at 0% goes to the session that just ended');
   console.log('PASS Sessions: each day split by 5-hour session, over midnight counted once, unknown use left unsplit');
 }
 

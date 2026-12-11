@@ -149,6 +149,7 @@ function eventsOf(readings) {
     let prev = 0;
     // Before the first reading of a window: its start, if history already ran then.
     let prevT = first <= w.reset - WEEK ? w.reset - WEEK : null;
+    let prevR = null;
     for (const r of w.readings) {
       const inc = r.p - prev;
       // The growth goes to this reading's 5-hour session when that session began less than 5 hours after the
@@ -157,10 +158,16 @@ function eventsOf(readings) {
       // it may come from sessions without a reading, so it stays unsplit.
       const near = prevT !== null && r.fiveReset - FIVE_HOURS - prevT < FIVE_HOURS;
       const fits = prevT !== null && inc <= r.five * FITS_IN_SESSION;
-      const fiveReset = r.fiveReset && r.five > 0 && (near || fits) ? r.fiveReset : null;
+      let fiveReset = r.fiveReset && r.five > 0 && (near || fits) ? r.fiveReset : null;
+      // A new 5-hour window still at 0% has used nothing: the growth is the end of the session the previous
+      // reading was in, when that session ended between the two readings.
+      if (!(r.five > 0) && prevR && prevR.five > 0 && prevR.fiveReset && prevR.fiveReset <= r.t + MIN && r.t - prevR.t < FIVE_HOURS) {
+        fiveReset = prevR.fiveReset;
+      }
       if (inc > 0) events.push({ t: r.t, inc, reset: w.reset, fiveReset });
       prev = Math.max(prev, r.p);
       prevT = r.t;
+      prevR = r;
     }
   }
   return events.sort((a, b) => a.t - b.t);

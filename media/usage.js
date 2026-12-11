@@ -33,6 +33,8 @@
     if (v < 10) return `${Math.round(v * 10) / 10}%`;
     return `${Math.round(v)}%`;
   }
+  /** A share of the week with its sign: "+6.4%", or "under 1%" for tiny amounts. */
+  const plus = (v) => (v > 0 && v < 1 ? 'under 1%' : `+${pct(v)}`);
   const whole = (v) => (v > 0 && v < 1 ? '<1%' : `${Math.round(v)}%`);
   const weekday = (t) => new Date(t).toLocaleDateString([], { weekday: 'short' });
   const date = (t) => new Date(t).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
@@ -170,9 +172,9 @@
   };
   /** A session's tooltip: time, 5-hour peak and its share of the week (and of the day when it crosses midnight). */
   function sessionTip(x, day) {
-    if (x.unknown) return `${day} · ${pct(x.value)} not split into sessions (no readings for a while)`;
+    if (x.unknown) return `${day} · ${pct(x.value)} couldn’t be matched to a session (used before history started, or while no readings were saved)`;
     const onDay = Math.abs(x.total - x.value) >= 0.05 ? ` (${pct(x.value)} on ${day})` : '';
-    return `${span(x, true)} · 5-hour ${whole(x.peak)} · +${pct(x.total)} of the week${onDay}`;
+    return `${span(x, true)} · 5-hour ${whole(x.peak)} · ${plus(x.total)} of the week${onDay}`;
   }
   /** A day's bar split into its sessions, oldest at the bottom; neighbours alternate shades. */
   function dayParts(s, today) {
@@ -265,8 +267,8 @@
     const heaviest = known.reduce((a, b) => (!a || b.value > a.value ? b : a), null);
     const tag = (x) => {
       if (x.now) return `now · ${resetsIn(new Date(x.end).toISOString())}`;
-      if (x.from) return `from ${weekday(x.start)} ${clock(x.start)} · +${pct(x.total)} in all`;
-      if (x.continues) return `continues to ${weekday(x.end)} · +${pct(x.total)} in all`;
+      if (x.from) return `from ${weekday(x.start)} ${clock(x.start)} · ${plus(x.total)} in all`;
+      if (x.continues) return `continues to ${weekday(x.end)} · ${plus(x.total)} in all`;
       return '';
     };
     const sessRow = (x) => {
@@ -275,13 +277,13 @@
       return `<li class="sess-row ${x === heaviest && known.length > 1 ? 'top' : ''}" data-tip="${esc(sessionTip(x, weekday(d.day)))}" tabindex="0">
         <span class="sess-time">${esc(time)}${t ? `<small>${esc(t)}</small>` : ''}</span>
         <span class="sess-peak"><i class="meter-bar"><i data-w="${Math.min(100, x.peak) / 100}"></i></i><span>${esc(whole(x.peak))}</span></span>
-        <span class="sess-add">+${esc(pct(x.value))}</span></li>`;
+        <span class="sess-add">${esc(plus(x.value))}</span></li>`;
     };
     const list = known.length || unknown
       ? `<div class="sessions">
           <div class="sess-head" aria-hidden="true"><span>5-hour sessions</span><span>5-hour</span><span>Week</span></div>
           <ol class="sess-list">${known.map(sessRow).join('')}${
-            unknown ? `<li class="sess-row unknown"><span class="sess-time">Not split<small>no readings for a while</small></span><span class="sess-peak"></span><span class="sess-add">+${esc(pct(unknown.value))}</span></li>` : ''
+            unknown ? `<li class="sess-row unknown" data-tip="${esc(sessionTip(unknown, weekday(d.day)))}" tabindex="0"><span class="sess-time">No session<small>couldn’t be matched to one</small></span><span class="sess-peak"></span><span class="sess-add">${esc(plus(unknown.value))}</span></li>` : ''
           }</ol></div>`
       : '';
     const s = state.session;
