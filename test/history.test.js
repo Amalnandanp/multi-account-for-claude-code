@@ -55,7 +55,19 @@ console.log('PASS Week: one bar per calendar day, average, most used day and the
 h.record('w', usage(at(0, 11) + HOUR / 2, 90, wreset), wnow);
 w = h.weekView(h.readingsOf('w'), 0, wnow);
 assert.ok(w.forecast.hitAt > wnow && w.forecast.hitAt < wreset, 'a fast week reaches 100% before the reset');
-console.log('PASS Week: the forecast says when 100% is reached');
+assert.ok(w.forecast.end <= 100, 'the forecast never goes past 100%');
+assert.deepStrictEqual(w.slots.slice(5).map((s) => s.kind), ['limit', 'limit', 'limit'], 'days after the limit is hit get no predicted bars');
+assert.ok(w.slots.every((s) => s.predicted === null || s.predicted > 0));
+console.log('PASS Week: the forecast says when 100% is reached and predicts nothing after it');
+
+// 99.8% shows as 100%: the limit counts as reached, from the first reading at that level.
+h.record('w', usage(at(0, 11) + 40 * 60000, 99.8, wreset), wnow);
+h.record('w', usage(at(0, 11) + 50 * 60000, 99.9, wreset), wnow);
+w = h.weekView(h.readingsOf('w'), 0, wnow);
+assert.ok(w.forecast.reached && w.forecast.hitAt === null, 'a limit shown as 100% is reached, not predicted');
+assert.strictEqual(w.forecast.reachedAt, at(0, 11) + 40 * 60000, 'reached at the first reading that shows 100%');
+assert.deepStrictEqual(w.slots.slice(5).map((s) => [s.kind, s.predicted]), [['limit', null], ['limit', null], ['limit', null]], 'no bars for the days until the reset');
+console.log('PASS Week: a limit shown as 100% is reached, with the time it was reached');
 
 // Use before the reset time on a calendar day belongs to that day (here: today at 10:00, the week reset at 16:30 yesterday).
 h.forget('w');

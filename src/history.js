@@ -17,6 +17,8 @@ const WEEK = 7 * DAY;
 const KEEP_MS = 10 * WEEK;
 /** Reset times this close together belong to the same limit window (Claude Code reports them to the microsecond). */
 const SAME_WINDOW = HOUR;
+/** A weekly % that shows as 100% counts as the limit reached (Claude reports fractions such as 99.8). */
+const REACHED = 99.5;
 
 let historyFile = path.join(os.homedir(), '.claude-multi-account-history.json');
 /** Tests point the history at a temp file. */
@@ -250,36 +252,47 @@ function weekView(readings, offset = 0, now = Date.now()) {
   /** What a whole day is expected to hold, scaled to the day's length (the part days at each end are shorter). */
   const expect = (i) => (usual ? usual[i] : (average * len(i)) / DAY);
   const canForecast = current && now - start >= DAY && now - historyStart >= 2 * DAY;
+  // The limit is reached once the % shows as 100%; nothing more can be used until the reset.
+  const reached = total >= REACHED;
+  const reachedAt = reached ? Math.min(...inWindow.filter((r) => r.p >= REACHED).map((r) => r.t)) : null;
   const predicted = Array(n).fill(null);
   let forecast = null;
-  if (canForecast) {
-    for (let i = todayIdx + 1; i < n; i++) predicted[i] = expect(i);
-    // Walk forward from now: the rest of today at the day's pace, then each predicted day.
+  let limitFrom = null;
+  if (current && reached) {
+    forecast = { hitAt: null, end: 100, reached: true, reachedAt };
+    limitFrom = todayIdx + 1;
+  } else if (canForecast) {
+    // Walk forward from now: the rest of today at the day's pace, then each predicted day,
+    // never past 100%: the day the limit is hit gets only what is left, and the days after it nothing.
     let used = total;
     let hitAt = null;
     const todayRate = Math.max(usual ? usual[todayIdx] / len(todayIdx) : 0, average / DAY);
     const restToday = todayRate * (bounds[todayIdx + 1] - now);
-    if (used < 100 && used + restToday >= 100 && todayRate > 0) hitAt = now + (100 - used) / todayRate;
-    used += restToday;
-    for (let i = todayIdx + 1; i < n && hitAt === null; i++) {
-      const p = predicted[i];
-      if (used < 100 && used + p >= 100 && p > 0) hitAt = bounds[i] + ((100 - used) / p) * len(i);
+    if (used + restToday >= 100 && todayRate > 0) hitAt = now + (100 - used) / todayRate;
+    used = Math.min(100, used + restToday);
+    if (used >= 100) limitFrom = todayIdx + 1;
+    for (let i = todayIdx + 1; i < n; i++) {
+      const p = Math.min(expect(i), 100 - used);
+      if (hitAt === null && p > 0 && used + expect(i) >= 100) hitAt = bounds[i] + (p / expect(i)) * len(i);
+      if (used >= 100) break;
+      predicted[i] = p;
       used += p;
+      if (used >= 100 && i + 1 < n) limitFrom = i + 1;
     }
-    forecast = { hitAt: total >= 100 ? null : hitAt, end: Math.min(100, used), reached: total >= 100 };
+    forecast = { hitAt, end: used, reached: false, reachedAt: null };
   }
 
   const slots = values.map((v, i) => {
     let kind = 'past';
     if (current && i === todayIdx) kind = 'today';
-    else if (current && i > todayIdx) kind = predicted[i] !== null ? 'future' : 'none';
+    else if (current && i > todayIdx) kind = limitFrom !== null && i >= limitFrom ? 'limit' : predicted[i] !== null ? 'future' : 'none';
     else if (i < firstIdx) kind = 'none';
     return {
       start: bounds[i],
       end: bounds[i + 1],
       // The part days at each end: the time the week starts or ends.
       part: len(i) < 22 * HOUR ? (i === 0 ? 'from' : 'until') : '',
-      value: kind === 'future' || kind === 'none' ? null : v,
+      value: kind === 'future' || kind === 'none' || kind === 'limit' ? null : v,
       predicted: predicted[i],
       lastWeek: lastWeek ? lastWeek[i] : null,
       kind,

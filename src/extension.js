@@ -1937,12 +1937,19 @@ const escHtml = (v) =>
 const shortLimit = (label) =>
   label.replace(/^Current session$/, 'Session').replace(/^Current week \(all models\)$/, 'Week').replace(/^Current week/, 'Week');
 
+/** Every time is am/pm ("5:29 pm"), whatever the system's clock setting. */
+function clock(t) {
+  const d = new Date(t);
+  const h = d.getHours();
+  return `${h % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`;
+}
+
 function resetText(iso, short) {
   const t = Date.parse(iso);
   if (!iso || isNaN(t)) return '';
   const d = t - Date.now();
   if (d <= 0) return 'Reset since saved';
-  const time = new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const time = clock(t);
   if (short) return time;
   if (d < 5 * 3600000) {
     const h = Math.floor(d / 3600000);

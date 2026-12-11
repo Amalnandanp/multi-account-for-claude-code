@@ -37,7 +37,12 @@
   const weekday = (t) => new Date(t).toLocaleDateString([], { weekday: 'short' });
   const date = (t) => new Date(t).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
   const shortDate = (t) => new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short' });
-  const clock = (t) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  // Every time in the extension is am/pm ("5:29 pm"), whatever the system's clock setting.
+  const clock = (t) => {
+    const d = new Date(t);
+    const h = d.getHours();
+    return `${h % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`;
+  };
   // Hours on the Day chart, its tooltips and the forecast: always am/pm ("3 pm", "3–4 pm", "11 am–12 pm").
   const hour = (t) => {
     const h = new Date(t).getHours();
@@ -132,7 +137,15 @@
   function forecastLine(w) {
     if (!w.current) return '';
     const f = w.forecast;
-    if (f && f.reached) return line(`You’ve reached the weekly limit. It resets ${date(w.reset)} at ${clock(w.reset)}.`, `Limit reached · resets ${weekday(w.reset)}`, 'accent');
+    if (f && f.reached) {
+      const at = f.reachedAt;
+      const when = at ? `${sameDay(at, state.now) ? 'today' : `on ${weekday(at)}`} at ${clock(at)}` : '';
+      return line(
+        `You reached the weekly limit${when ? ` ${when}` : ''}. It resets ${date(w.reset)} at ${clock(w.reset)}.`,
+        `Limit reached · resets ${weekday(w.reset)} ${clock(w.reset)}`,
+        'accent'
+      );
+    }
     if (f && f.hitAt) {
       const when = sameDay(f.hitAt, state.now) ? 'today' : `on ${weekday(f.hitAt)}`;
       return line(`At this pace you’ll hit 100% ${when} around ${hour(f.hitAt)}`, `100% by ${sameDay(f.hitAt, state.now) ? 'today' : weekday(f.hitAt)} ~${hour(f.hitAt)}`, 'accent');
@@ -149,6 +162,10 @@
       // The first and last days are part days: the week starts and ends at its reset time.
       const d = `${date(s.start)}${s.part === 'from' ? ` from ${clock(s.start)}` : s.part === 'until' ? ` until ${clock(s.end)}` : ''}`;
       if (s.kind === 'future') return { h: s.predicted / top, cls: 'pred', tip: `${d} · predicted ~${pct(s.predicted)}` };
+      if (s.kind === 'limit') {
+        const why = w.forecast && w.forecast.reached ? 'limit reached' : 'likely at the limit';
+        return { h: null, cls: 'none limit', tip: `${d} · ${why} · resets ${weekday(w.reset)} ${clock(w.reset)}` };
+      }
       if (s.kind === 'none') return { h: null, cls: 'none', tip: `${d} · ${s.start > state.now ? 'no forecast yet' : 'before history started'}` };
       const last = s.lastWeek != null ? ` · last week ${pct(s.lastWeek)}` : '';
       return {
@@ -192,6 +209,9 @@
   }
 
   function dayView(d, week) {
+    // Once the weekly limit is reached, nothing more can be used today: no "usually" bars.
+    const atLimit = d.today && week && week.current && week.forecast && week.forecast.reached;
+    if (atLimit) d = { ...d, hours: d.hours.map((h) => (h.kind === 'future' ? { ...h, kind: 'none', predicted: null } : h)) };
     const vals = d.hours.map((h) => (h.value != null ? h.value : h.predicted || 0));
     const top = scale(Math.max(...vals, 1));
     const cols = d.hours.map((h) => {
