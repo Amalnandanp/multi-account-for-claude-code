@@ -58,12 +58,19 @@
     return `<span class="badge ${glyph ? '' : 'plain'}">${glyph}${esc(plan)}</span>`;
   };
 
-  /** "in 1 hr 40 min", "today 17:40", "Mon 8 Dec 09:00". */
+  /** Times are am/pm ("5:29 pm"), whatever the system's clock setting. */
+  const clock = (t) => {
+    const d = new Date(t);
+    const h = d.getHours();
+    return `${h % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`;
+  };
+
+  /** "in 1 hr 40 min", "today 5:40 pm", "Mon 8 Dec · 9:00 am". */
   function resetText(iso) {
     const t = new Date(iso).getTime();
     if (!iso || isNaN(t)) return '';
     const d = t - Date.now();
-    const time = new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    const time = clock(t);
     if (d < 5 * 3600000) {
       const mins = Math.max(1, Math.ceil(d / 60000));
       const h = Math.floor(mins / 60);

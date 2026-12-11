@@ -2,6 +2,16 @@
 
 All notable changes to Account Switcher for Claude. Each release groups its changes under **New features**, **Design and usability**, **Fixes**, **Security and privacy** and **Under the hood**.
 
+## 2.6.1 — 2026-12-11
+
+### Design and usability
+- Every time is now shown with am/pm ("Resets Sun 13 Dec · 5:29 pm"), in the account cards, the Usage view, the status bar and its hover card, whatever your system's clock setting.
+
+### Fixes
+- When the weekly limit shows 100%, **Usage** now says when you reached it ("You reached the weekly limit today at 4:55 pm. It resets …") instead of predicting when you'll hit 100%.
+- After the weekly limit is reached, the days until the reset show no predicted bars; pointing at one says the limit is reached and when it resets. The **Day** view stops showing "usually" bars for the rest of the day.
+- The forecast no longer goes past 100%: the day you're expected to reach the limit gets only what's left, and the days after it are marked as likely at the limit.
+
 ## 2.6.0 — 2026-12-07
 
 ### New features
