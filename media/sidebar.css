@@ -658,12 +658,18 @@ body.vscode-light .seg button.on { color: #fff; }
 .s2 { background: color-mix(in srgb, var(--lilac) 40%, var(--bg)); }
 .s3 { background: color-mix(in srgb, var(--ink) 25%, var(--bg)); }
 /* 5-hour sessions in a day's bar: oldest at the bottom, neighbours alternate shades, a hairline between them. */
-.part.sess { border-top: 1px solid var(--bg); }
+.part.sess { border-top: 1.5px solid var(--bg); }
 .part.sess:last-child { border-top: 0; }
-.sess-a { background: color-mix(in srgb, var(--lilac) 55%, var(--bg)); }
-.sess-b { background: color-mix(in srgb, var(--lilac) 32%, var(--bg)); }
-.sess-a.on { background: var(--lilac); }
-.sess-b.on { background: color-mix(in srgb, var(--lilac) 70%, var(--bg)); }
+/* Shade by how much of its 5-hour limit the session used: lv1 under 25% … lv4 from 80%. Today's bar is brighter. */
+.part.lv1 { background: color-mix(in srgb, var(--lilac) 25%, var(--bg)); }
+.part.lv2 { background: color-mix(in srgb, var(--lilac) 40%, var(--bg)); }
+.part.lv3 { background: color-mix(in srgb, var(--lilac) 58%, var(--bg)); }
+.part.lv4 { background: color-mix(in srgb, var(--lilac) 78%, var(--bg)); }
+.part.lv1.on { background: color-mix(in srgb, var(--lilac) 40%, var(--bg)); }
+.part.lv2.on { background: color-mix(in srgb, var(--lilac) 58%, var(--bg)); }
+.part.lv3.on { background: color-mix(in srgb, var(--lilac) 78%, var(--bg)); }
+.part.lv4.on { background: var(--lilac); }
+.sess-key { margin: 6px 0 0 26px; font-size: 9px; color: var(--muted); }
 .sess-u { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ink) 18%, var(--bg)) 0 3px, transparent 3px 6px); }
 .part.sess:hover { filter: brightness(1.15); }
 /* Day view: the list of that day's sessions under the chart. */

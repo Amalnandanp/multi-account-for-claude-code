@@ -176,14 +176,16 @@
     const onDay = Math.abs(x.total - x.value) >= 0.05 ? ` (${pct(x.value)} on ${day})` : '';
     return `${span(x, true)} · 5-hour ${whole(x.peak)} · ${plus(x.total)} of the week${onDay}`;
   }
-  /** A day's bar split into its sessions, oldest at the bottom; neighbours alternate shades. */
+  /** How hard a session pushed its 5-hour limit, as a shade: 1 under 25%, 2 under 50%, 3 under 80%, 4 from 80%. */
+  const level = (peak) => (peak >= 80 ? 4 : peak >= 50 ? 3 : peak >= 25 ? 2 : 1);
+  /** A day's bar split into its sessions, oldest at the bottom; darker blocks used more of their 5-hour limit. */
   function dayParts(s, today) {
     const list = s.sessions || [];
     if (!list.length || !(s.value > 0)) return null;
     const day = weekday(s.start);
-    return list.map((x, i) => ({
+    return list.map((x) => ({
       h: x.value / s.value,
-      cls: `sess ${x.unknown ? 'sess-u' : i % 2 ? 'sess-b' : 'sess-a'} ${today ? 'on' : ''}`,
+      cls: `sess ${x.unknown ? 'sess-u' : `lv${level(x.peak)}`} ${today ? 'on' : ''}`,
       tip: sessionTip(x, day),
     }));
   }
@@ -234,7 +236,11 @@
     return {
       heading: weekHeading(w),
       dates: weekDates(w),
-      body: chart({ cols, top, x, kind: 'week' }),
+      body:
+        chart({ cols, top, x, kind: 'week' }) +
+        (w.slots.some((sl) => (sl.sessions || []).some((x) => !x.unknown))
+          ? `<p class="sess-key">${both('Each block is a 5-hour session. The stronger the colour, the more of its 5-hour limit it used.', 'Blocks: 5-hour sessions; stronger = heavier')}</p>`
+          : ''),
       card: card([
         totalLine(whole(w.total), w.current ? 'of the weekly limit used' : 'of the weekly limit used that week', 'used'),
         forecastLine(w),
