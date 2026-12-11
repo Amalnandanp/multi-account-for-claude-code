@@ -2,6 +2,13 @@
 
 All notable changes to Account Switcher for Claude. Each release groups its changes under **New features**, **Design and usability**, **Fixes**, **Security and privacy** and **Under the hood**.
 
+## 2.7.0 — 2026-12-11
+
+### New features
+- **5-hour sessions.** In the **Week** view each day's bar is split into the 5-hour sessions that used it. The stronger a block's colour, the more of its 5-hour limit that session used. Point at a block to see the session's time, how high its 5-hour limit went and how much of the weekly limit it used, for example "Wed 8:20 am – 1:20 pm · 5-hour 93% · +15% of the week". The card below shows how many sessions you had this week and how much of the week a full 5-hour session uses.
+- The **Day** view lists that day's sessions under the chart: the time, a bar for the 5-hour %, and its share of the week. The running session says "now" and when it resets. A session that runs past midnight appears on both days, each with its own part, and counts once.
+- Use that can't be matched to a session, such as the use before the extension was installed or during a long gap without readings, shows as a striped block and a "No session" row.
+
 ## 2.6.1 — 2026-12-11
 
 ### Design and usability

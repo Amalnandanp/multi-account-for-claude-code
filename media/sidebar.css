@@ -657,6 +657,36 @@ body.vscode-light .seg button.on { color: #fff; }
 .s1 { background: color-mix(in srgb, var(--lilac) 65%, var(--bg)); }
 .s2 { background: color-mix(in srgb, var(--lilac) 40%, var(--bg)); }
 .s3 { background: color-mix(in srgb, var(--ink) 25%, var(--bg)); }
+/* 5-hour sessions in a day's bar: oldest at the bottom, neighbours alternate shades, a hairline between them. */
+.part.sess { border-top: 1.5px solid var(--bg); }
+.part.sess:last-child { border-top: 0; }
+/* Shade by how much of its 5-hour limit the session used: lv1 under 25% … lv4 from 80%. Today's bar is brighter. */
+.part.lv1 { background: color-mix(in srgb, var(--lilac) 25%, var(--bg)); }
+.part.lv2 { background: color-mix(in srgb, var(--lilac) 40%, var(--bg)); }
+.part.lv3 { background: color-mix(in srgb, var(--lilac) 58%, var(--bg)); }
+.part.lv4 { background: color-mix(in srgb, var(--lilac) 78%, var(--bg)); }
+.part.lv1.on { background: color-mix(in srgb, var(--lilac) 40%, var(--bg)); }
+.part.lv2.on { background: color-mix(in srgb, var(--lilac) 58%, var(--bg)); }
+.part.lv3.on { background: color-mix(in srgb, var(--lilac) 78%, var(--bg)); }
+.part.lv4.on { background: var(--lilac); }
+.sess-key { margin: 6px 0 0 26px; font-size: 9px; color: var(--muted); }
+.sess-u { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ink) 18%, var(--bg)) 0 3px, transparent 3px 6px); }
+.part.sess:hover { filter: brightness(1.15); }
+/* Day view: the list of that day's sessions under the chart. */
+.sessions { margin-top: 12px; display: grid; gap: 6px; }
+.sess-head, .sess-row { display: grid; grid-template-columns: minmax(0, 1fr) 88px 46px; gap: 8px; align-items: baseline; }
+.sess-head { font-size: 9px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.sess-head span:last-child, .sess-add { text-align: right; }
+.sess-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.sess-row { font-size: 11px; border-radius: 4px; }
+.sess-row.top .sess-time { font-weight: 600; }
+.sess-time { min-width: 0; }
+.sess-time small { display: block; font-size: 9px; color: var(--muted); }
+.sess-peak { display: flex; align-items: center; gap: 6px; font-size: 10px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.meter-bar { position: relative; flex: 1; height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.meter-bar > i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; background: var(--lilac); }
+.sess-add { font-weight: 600; font-variant-numeric: tabular-nums; }
+.sess-row.unknown { color: var(--muted); }
 .xaxis { grid-column: 2; display: flex; gap: 6px; font-size: 9px; color: var(--muted); }
 .xaxis > span { flex: 1; text-align: center; }
 .xaxis > span.now { color: var(--ink); font-weight: 600; }
@@ -685,6 +715,11 @@ body.vscode-light .seg button.on { color: #fff; }
   .hist-top { flex-direction: column; align-items: flex-start; }
   .hist .long { display: none; }
   .hist .short { display: inline; }
+  .sess-head { display: none; }
+  .sess-row { grid-template-columns: minmax(0, 1fr) auto; row-gap: 0; }
+  .sess-peak { grid-column: 1; grid-row: 2; }
+  .sess-peak .meter-bar { display: none; }
+  .sess-add { grid-column: 2; grid-row: 1; }
 }
 .empty { margin: 0; padding: 12px 16px; color: var(--muted); }
 

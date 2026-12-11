@@ -69,6 +69,39 @@ assert.strictEqual(w.forecast.reachedAt, at(0, 11) + 40 * 60000, 'reached at the
 assert.deepStrictEqual(w.slots.slice(5).map((s) => [s.kind, s.predicted]), [['limit', null], ['limit', null], ['limit', null]], 'no bars for the days until the reset');
 console.log('PASS Week: a limit shown as 100% is reached, with the time it was reached');
 
+// 5-hour sessions: each day's use split by session; one crossing midnight is in both days and counts once.
+{
+  const rec = (d, hr, mi, p, five, fd, fhr, fmi = 0) => h.record('s', usage(at(d, hr) + mi * 60000, p, wreset, five, at(fd, fhr) + fmi * 60000), wnow);
+  rec(-3, 9, 0, 1, 5, -3, 14); // the first reading ever: what came before can't be split
+  rec(-3, 10, 0, 3, 20, -3, 14); // session A (9:00 am – 2:00 pm): +2
+  rec(-3, 13, 0, 6, 40, -3, 14); // A: +3
+  rec(-3, 15, 0, 8, 15, -3, 20); // session B (3:00 pm – 8:00 pm): +2
+  rec(-3, 19, 0, 11, 35, -3, 20); // B: +3
+  rec(-3, 23, 30, 12, 10, -2, 4, 30); // session C (11:30 pm – 4:30 am): +1 before midnight
+  rec(-2, 1, 0, 14, 30, -2, 4, 30); // C: +2 after midnight
+  rec(-1, 20, 0, 30, 12, -1, 22); // 43 hours later, +16 is far more than a 12% session can add: not split
+  const sw = h.weekView(h.readingsOf('s'), 0, wnow);
+  const brief = (list) => list.map((x) => (x.unknown ? ['?', x.value] : [x.peak, x.value, x.total]));
+  assert.deepStrictEqual(brief(sw.slots[1].sessions), [[40, 5, 5], [35, 5, 5], [30, 1, 3], ['?', 1]], 'A, B, the evening part of C, and the first reading unsplit');
+  assert.deepStrictEqual(brief(sw.slots[2].sessions), [[30, 2, 3]], 'the rest of C after midnight');
+  assert.deepStrictEqual(brief(sw.slots[3].sessions), [['?', 16]], 'growth after a long gap that no session can explain stays unsplit');
+  assert.strictEqual(sw.sessionCount, 3, 'a session over midnight counts once');
+  near(sw.fullSession, (13 / 105) * 100, 'a full session, from sessions that reached 10% or more');
+  const d1 = h.dayView(h.readingsOf('s'), 3, wnow);
+  assert.deepStrictEqual(d1.sessions.filter((x) => !x.unknown).map((x) => [x.peak, x.from, x.continues]), [[40, false, false], [35, false, false], [30, false, true]]);
+  const d2 = h.dayView(h.readingsOf('s'), 2, wnow);
+  assert.deepStrictEqual(d2.sessions.map((x) => [x.value, x.total, x.from]), [[2, 3, true]], 'the next day shows where the session came from');
+  // A morning reading after a quiet night joins its session when the growth fits in that session's own %.
+  h.record('s', usage(at(0, 9), 31, wreset, 8, at(0, 13)), wnow);
+  assert.deepStrictEqual(brief(h.weekView(h.readingsOf('s'), 0, wnow).slots[4].sessions), [[8, 1, 1]]);
+  // Just after a session ends, the next window still reads 0%: the growth is the end of the session that ended.
+  h.record('s', usage(at(0, 12, 50) - 2 * 60 * 60000 + 50 * 60000, 33, wreset, 20, at(0, 13)), wnow); // 11:40, +2 to the 9:00 session
+  h.record('s', usage(at(0, 11) + 26 * 60000 + 2 * 60 * 60000, 33.5, wreset, 0, at(0, 18)), at(0, 14)); // 13:26, new window at 0%
+  const after = h.weekView(h.readingsOf('s'), 0, at(0, 14)).slots[4].sessions;
+  assert.deepStrictEqual(brief(after), [[20, 3.5, 3.5]], 'growth read at 0% goes to the session that just ended');
+  console.log('PASS Sessions: each day split by 5-hour session, over midnight counted once, unknown use left unsplit');
+}
+
 // Use before the reset time on a calendar day belongs to that day (here: today at 10:00, the week reset at 16:30 yesterday).
 h.forget('w');
 const r2 = at(6, 16) + 30 * 60000;
