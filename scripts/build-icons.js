@@ -13,7 +13,7 @@ for (const file of fs.readdirSync(dir).filter((f) => f.endsWith('.svg')).sort())
   icons[file.replace(/\.svg$/, '')] = body;
 }
 const out =
-  '// Interface icons from the Account Switcher design (16 px, 1.25 px strokes, tinted with currentColor).\n' +
+  '// Interface icons from the Account Hub design (16 px, 1.25 px strokes, tinted with currentColor).\n' +
   '// Generated from media/icons/*.svg by scripts/build-icons.js.\n' +
   'window.ICONS = ' + JSON.stringify(icons, null, 1) + ';\n';
 fs.writeFileSync(path.join(__dirname, '..', 'media', 'icons.js'), out);

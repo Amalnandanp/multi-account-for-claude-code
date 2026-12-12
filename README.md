@@ -1,4 +1,4 @@
-# Account Switcher for Claude
+# Account Hub for Claude
 
 [![VS Code Marketplace version](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FAmalnandanp%2Fmulti-account-for-claude-code%2Fbadges%2Fversion.json)](https://marketplace.visualstudio.com/items?itemName=amalnandanp.claude-account-manager)
 [![VS Code Marketplace installs](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FAmalnandanp%2Fmulti-account-for-claude-code%2Fbadges%2Finstalls.json)](https://marketplace.visualstudio.com/items?itemName=amalnandanp.claude-account-manager)
@@ -6,7 +6,9 @@
 
 ![Every Claude account, one click away. Switch accounts and keep an eye on usage without leaving VS Code.](images/readme-banner.png)
 
-Use several Claude accounts in VS Code, such as **work** and **personal**, and switch between them in one click. You never have to log out and log in again.
+*Formerly Account Switcher for Claude.* Use several Claude accounts in VS Code, such as **work** and **personal**, and switch between them in one click. You never have to log out and log in again.
+
+**No setup needed.** Install it, and your current Claude login is already the first account. Add another account from the sidebar and sign in in your browser. There is nothing to configure, no terminal and no API key.
 
 **[Install from the Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=amalnandanp.claude-account-manager)**, or run `ext install amalnandanp.claude-account-manager` in VS Code's Quick Open (Ctrl+P / Cmd+P).
 
@@ -14,30 +16,28 @@ Using **Cursor, Windsurf, VSCodium** or another VS Code–based editor? **[Get i
 
 > **Unofficial.** This extension is a community project. It is not made, endorsed or supported by Anthropic. "Claude" and "Claude Code" are trademarks of Anthropic, PBC.
 
-## See it in action
+## Features at a glance
 
-### Switch accounts in one click
+- **[Switch in one click](#switch-in-one-click):** from an account's card, the status bar or the quick pick.
+- **[Add an account without a terminal](#add-an-account-without-a-terminal):** sign in in your browser; the sidebar does the rest.
+- **[See every account at a glance](#see-every-account-at-a-glance):** a ring around each avatar shows the 5-hour session; **More details** shows the plan and both limits.
+- **[Usage history](#usage-history):** a Day, Week and Models chart for any account, with a forecast for the week.
+- **[Usage in the status bar](#usage-in-the-status-bar):** the active account and how much is left, wherever you are in the editor.
+- **[Limit alerts](#limit-alerts):** a notification at 80% and 100% of a limit, and a day before a sign-in expires.
+- **[Pin an account to a project](#pin-an-account-to-a-project):** a reminder to use your work account in a work repository.
+- **[Settings in the sidebar](#settings-in-the-sidebar):** every option in plain words, no searching VS Code settings.
 
-<table><tr>
-<td width="340"><img src="images/readme/switch-account.gif" width="320" alt="Hovering the Work card and clicking its Inactive pill. The pill shows Switched and the status bar changes from Personal · 30% to Work · 12%."></td>
-<td>
+## Switch in one click
 
-Every account is a card in the **Account Switcher** sidebar. The active one has a lilac border and a green **Active** pill.
+![Hovering the Work card and clicking its Inactive pill. The pill shows Switched and the status bar changes from Personal · 30% to Work · 12%.](images/readme/switch-account.gif)
 
-1. Hover another account. Its **Inactive** pill lights up.
-2. Click the pill. It confirms with **Switched**, then settles on **Active**.
-3. The status bar follows straight away, showing the new account and how much of its limit is used.
+Every account is a card in the **Account Hub** sidebar. The active one has a lilac border and a green **Active** pill. Click another account's **Inactive** pill to switch: it confirms with **Switched**, then settles on **Active**, and the status bar follows straight away.
 
-The window reloads so Claude Code starts with the new account. Untick **Reload window after switching** under the list if you'd rather confirm first.
+The window reloads so Claude Code starts with the new account. Untick **Reload window after switching** in Settings if you'd rather confirm first. You can also switch from the status bar or with **Account Hub: Switch Account**.
 
-</td>
-</tr></table>
+## Add an account without a terminal
 
-### Add an account without a terminal
-
-<table><tr>
-<td width="340"><img src="images/readme/add-account.gif" width="320" alt="Clicking Add account opens a sign-in card with the sign-in link, a code box and Continue. After sign-in a green Signed in as message appears and the new account joins the list."></td>
-<td>
+![Clicking Add account opens a sign-in card with the sign-in link, a code box and Continue. After sign-in a green Signed in as message appears and the new account joins the list.](images/readme/add-account.gif)
 
 Click **Add account**. A sign-in card appears at the top of the list and your browser opens on Claude's sign-in page.
 
@@ -45,97 +45,109 @@ Click **Add account**. A sign-in card appears at the top of the list and your br
 - If the browser shows a code, paste it and click **Continue**.
 - If the code has expired, the card says so in plain words and you can try again.
 
-When you're signed in, a green **Signed in as …** message appears and the account joins the list, named after your login. Rename it any time.
+When you're signed in, the account joins the list, named after your login. Each email can be connected to one account only, so the same login never appears twice.
 
-</td>
-</tr></table>
+## See every account at a glance
 
-### Rename, remove and more
+![Account cards in a dark and a light theme. Work is active, with More details open showing the plan, the organization, the 5-hour session at 62% and the weekly limit at 35%. Personal is inactive, and Client is not signed in and has a Sign in button.](images/readme/accounts.png)
 
-<table><tr>
-<td width="340"><img src="images/readme/manage-accounts.gif" width="320" alt="Hovering a card shows Rename and Remove. Rename edits the name in place, Remove asks for confirmation inline, and right-clicking a card opens a menu."></td>
-<td>
+Each card shows the name and email. The ring around the avatar fills as the 5-hour session is used; point at the avatar to see the exact %. Open **More details** for the plan, the organization, and both limits with when each resets.
 
-Hover a card for quiet **Rename**, **Sign out** (on the active account) and **Remove** buttons.
+- **Rename** happens in place: the name turns into a field with save and cancel.
+- The **⋯** menu has **Sign out** and **Remove…**. Remove asks once and signs the account out; your Claude account and chats are not deleted.
+- An account that isn't signed in has a **Sign in** button; one whose sign-in has expired offers **Sign in again**.
 
-- **Rename** happens in place. Enter saves and Esc cancels. Duplicate or empty names are caught while you type.
-- **Remove** asks once, inside the card. It signs the account out of VS Code; your Claude account and chats are not deleted.
-- **Right-click** a card (or use **…** in a narrow sidebar) for **Activate this account**, **Rename**, **Open config folder** and **Remove…**.
+The sidebar takes its colours from your VS Code theme and adds one lilac accent, with green for the active account and pale red only for errors.
 
-</td>
-</tr></table>
+## Usage history
 
-### Usage in the status bar
+![The Usage view in three modes. Week: one bar per day with a forecast, 48% of the weekly limit used. Day: one bar per hour, 6.3% used today. Models: Opus 5.5 58%, Sonnet 5.5 30%, Haiku 5.5 9%.](images/readme/usage-history.png)
+
+The **Usage** view charts how an account uses its limits. With two or more accounts, pick which one to show.
+
+- **Week:** one bar per day, from one weekly reset to the next. Today is bright, and dashed bars show the forecast. The card below says where the week is heading, your average day, your busiest day and how this week compares with last week.
+- **Day:** hour by hour, with the 5-hour session windows of that day.
+- **Models:** which models used the most tokens this week, read from Claude Code's session files on this computer.
+
+Use ‹ › to go back through earlier weeks and days. History starts when you install the extension and is kept for 10 weeks. When the numbers are more than 10 minutes old, the extension asks Claude Code to fetch fresh ones in the background (`claude -p /usage`, which starts no conversation and uses nothing from your limits).
+
+## Usage in the status bar
 
 ![The status bar reads Personal · 30%. Its hover card shows the account, its plan, a ring each for the session and weekly limits with reset times, and links to switch account, refresh and settings.](images/readme/status-bar-hover.png)
 
-The status bar shows the active account and its usage (`Personal · 30%`). At 80% the text turns lilac, and when a limit is reached it shows the reset time instead. Hover it to see both limits as rings, with reset times and quick links. Click it to open the quick pick:
+The status bar shows the active account and its usage (`Personal · 30%`). At 80% the text turns lilac, and when a limit is reached it shows the reset time instead. Hover it to see both limits as rings with reset times. Click it to open the quick pick:
 
 ![Quick pick listing each account with its avatar, plan, email and session usage, plus Add account and Manage accounts.](images/readme/quick-pick.png)
 
-### Dark and light themes
+## Limit alerts
 
-<p align="center"><img src="images/readme/sidebar-dark-light.png" width="688" alt="The Account Switcher sidebar in a dark and a light theme: two account cards, Add account, the Reload window after switching checkbox and the Usage section with session and weekly limits."></p>
+![VS Code notifications in a dark and a light theme: Work has used 50% of its 5-hour limit, Work has used 80% of its weekly limit, Work has reached its 5-hour limit, and Work's sign-in expires tomorrow with a Sign in again button.](images/readme/limit-alerts.png)
 
-The sidebar takes its surfaces from your VS Code theme and adds a single lilac accent, with green for the active account and pale red only for errors. The **Usage** section is a chart of how an account uses its limits: **Week** (one bar per day from reset to reset, with a forecast of when you'll reach 100%), **Day** (hour by hour, with the 5-hour session windows) and **Models** (which models used the most tokens). With two or more accounts, pick which one to show.
+A notification appears when the active account reaches 80% and 100% of its 5-hour or weekly limit, once per limit window, with a button to switch to another account. A day before an account's sign-in expires, you get a notification with **Sign in again**. Choose the levels (50%, 80%, 100%) or turn alerts off in Settings.
 
-## Features
+## Pin an account to a project
 
-- **One-click switching** from a card's status pill, the status bar or the quick pick.
-- **Usage at a glance:** session and weekly limits with reset times in the status bar and its hover card, and a usage history chart with a forecast in the Usage section. When the saved numbers are more than 10 minutes old, the extension asks Claude Code to fetch fresh ones in the background (`claude -p /usage`, which starts no conversation and uses nothing from your limits).
-- **Sign in from the sidebar:** no terminal needed. You can sign out from the sidebar too.
-- **Clear account cards:** two-letter avatar, email, organization and plan badge (Free, Pro, Max, Team, Enterprise and others).
-- **Tells you what's missing:** if Claude Code is not installed or is too old, a banner says so and offers to install it.
-- **Each account only once:** an email can be connected to one account only. A sign-in with an email that is already in the list is signed out again, and existing duplicates are marked so you can fix them.
-- **Terminal follows the account:** the `claude` command in new integrated terminals uses the selected account.
-- **Pin an account to a project:** a work repository can always use your work account, whatever your default is.
-- **Shared across VS Code profiles:** every profile sees the same account list, and each profile remembers its own active account.
-- **Existing accounts detected automatically:** on first run, your current login and any `~/.claude-*` folders are added for you.
+Click the pin on an account's card to pin it to the open project. When the project opens with another account, a notification asks whether to switch to the pinned one (**Switch** or **Not now**). It only asks while the pinned account is signed in and has limit left, and nothing switches without asking. Click the filled pin to unpin, or turn the reminder off in Settings.
+
+## Settings in the sidebar
+
+![The Settings view: Switching (reload window, terminals, pinned account reminder), Usage alerts (5-hour limit, weekly limit, levels 50/80/100%, sign-in expiry) and Help (How switching works, What's new, Report a problem, Rate the extension).](images/readme/settings.png)
+
+The **Settings** view, under Accounts and Usage, holds every option with a short ⓘ explanation. **Help** links to how switching works, what's new in each version and a pre-filled problem report.
 
 ## Getting started
 
 You need the [Claude Code](https://marketplace.visualstudio.com/items?itemName=anthropic.claude-code) extension. It includes the `claude` program this extension uses to sign in.
 
-1. Install [Account Switcher for Claude](https://marketplace.visualstudio.com/items?itemName=amalnandanp.claude-account-manager) from the Marketplace (or from [Open VSX](https://open-vsx.org/extension/amalnandanp/claude-account-manager) in Cursor, Windsurf and VSCodium). Your current Claude login appears as the first account.
-2. Open **Account Switcher** in the activity bar and click **Add account**.
-3. Sign in in your browser. The account is added and named after your login. Rename it any time.
+1. Install [Account Hub for Claude](https://marketplace.visualstudio.com/items?itemName=amalnandanp.claude-account-manager) (or from [Open VSX](https://open-vsx.org/extension/amalnandanp/claude-account-manager) in Cursor, Windsurf and VSCodium). Your current Claude login and any `~/.claude-*` folders appear as accounts.
+2. Open **Account Hub** in the activity bar and click **Add account**.
+3. Sign in in your browser. The account is added and named after your login.
 4. Click the account's **Inactive** pill to make it active. The window reloads with the new account.
 
 From then on, click the account name in the status bar to switch.
 
-## How it works
+## Settings
 
-Claude Code keeps its login, settings and history in a config folder. By default that folder is `~/.claude`, but it can be changed with the `CLAUDE_CONFIG_DIR` environment variable. Each account in this extension gets its own folder. Switching sets `CLAUDE_CONFIG_DIR` through the Claude Code extension's `claudeCode.environmentVariables` setting, and through the integrated terminal environment. Your credentials never pass through this extension.
+All of these are in the **Settings** view; you can also set them in VS Code's settings.
 
-- The account list is stored in `~/.claude-multi-account.json`.
-- The active account is stored in your user settings, or in the workspace settings when a project is pinned.
-- Switching reloads the window so the Claude Code extension starts with the new account. Running Claude sessions restart; untick **Reload window after switching** in the sidebar (or set `reloadAfterSwitch` to `ask`) if you'd rather confirm first.
+| Setting | Default | Description |
+| --- | --- | --- |
+| `claudeMultiAccount.reloadAfterSwitch` | `always` | `always` reloads the window as part of switching, `ask` asks first, `never` leaves it to you |
+| `claudeMultiAccount.terminalFollowsAccount` | `true` | The `claude` command in new integrated terminals uses the active account |
+| `claudeMultiAccount.pinReminder` | `true` | When a project opens with an account other than its pinned one, offer to switch |
+| `claudeMultiAccount.alerts.fiveHourLimit` | `true` | Notify when the 5-hour limit reaches an alert level |
+| `claudeMultiAccount.alerts.weeklyLimit` | `true` | Notify when the weekly limit reaches an alert level |
+| `claudeMultiAccount.alerts.levels` | `[80, 100]` | Usage levels (percent used) that show a notification; any of 50, 80 and 100 |
+| `claudeMultiAccount.alerts.signInExpiry` | `true` | Notify a day before an account's sign-in expires |
+| `claudeMultiAccount.claudePath` | empty | Full path to the `claude` program. Empty means find it automatically, including the copy inside the Claude Code extension. User setting only: projects cannot set it |
 
 ## Commands
 
 | Command | What it does |
 | --- | --- |
-| `Account Switcher: Switch Account` | Pick the active account |
-| `Account Switcher: Add Account` | Add a new account |
-| `Account Switcher: Manage Accounts` | Open the accounts sidebar |
-| `Account Switcher: Pin Current Account to This Project` | Always use the current account in this workspace |
-| `Account Switcher: Unpin This Project` | Follow the default account again |
-| `Account Switcher: Open Accounts File` | Edit the account list as JSON |
-| `Account Switcher: Open Settings` | This extension's settings |
+| `Account Hub: Switch Account` | Pick the active account |
+| `Account Hub: Add Account` | Add a new account |
+| `Account Hub: Manage Accounts` | Open the accounts sidebar |
+| `Account Hub: Refresh Usage` | Fetch fresh usage for the account shown in the Usage view |
+| `Account Hub: Pin Current Account to This Project` | Pin the active account to this project |
+| `Account Hub: Unpin This Project` | Remove the project's pin |
+| `Account Hub: Open Accounts File` | Edit the account list as JSON |
+| `Account Hub: Open Settings` | This extension's settings |
+| `Account Hub: Rate the Extension` | Open the store's review page |
 
-## Settings
+## How it works
 
-| Setting | Default | Description |
-| --- | --- | --- |
-| `claudeMultiAccount.reloadAfterSwitch` | `always` | `always` reloads the window as part of switching, `ask` asks first, `never` leaves it to you |
-| `claudeMultiAccount.terminalFollowsAccount` | `true` | Set `CLAUDE_CONFIG_DIR` in new integrated terminals |
-| `claudeMultiAccount.claudePath` | empty | Full path to the `claude` program. Empty means find it automatically, including the copy inside the Claude Code extension. User setting only: projects cannot set it |
+Claude Code keeps its login, settings and history in a config folder. By default that folder is `~/.claude`, but it can be changed with the `CLAUDE_CONFIG_DIR` environment variable. Each account in this extension gets its own folder. Switching sets `CLAUDE_CONFIG_DIR` through the Claude Code extension's `claudeCode.environmentVariables` user setting, and through the integrated terminal environment. Your credentials never pass through this extension.
+
+- The account list is stored in `~/.claude-multi-account.json` and shared by all VS Code profiles.
+- Usage history is stored in `~/.claude-multi-account-history.json`, readable only by you.
+- Switching reloads the window so the Claude Code extension starts with the new account. Running Claude sessions restart.
 
 ## Security and privacy
 
 - **No credentials pass through this extension.** Signing in and out is done by Claude Code's own `claude auth` command. Logins stay where Claude Code keeps them (the system keychain or the account folder).
-- **No network calls of its own.** Usage numbers are read from the copy Claude Code saves in each account folder. To refresh that copy the extension runs `claude -p /usage`, so the request is Claude Code's, with hooks, plugins, MCP servers and project settings off, in an empty private folder. It never runs for an account pinned by a workspace you haven't trusted. Only Anthropic sign-in links (`claude.ai`, `claude.com`, `anthropic.com`) are shown or opened.
-- **Projects can't take control.** A project's settings cannot choose which `claude` program runs. In Restricted Mode, a project's pinned account is not passed to terminals, and terminals only ever get a folder that belongs to one of your accounts.
+- **No network calls of its own.** Usage numbers are read from the copy Claude Code saves in each account folder. To refresh that copy the extension runs `claude -p /usage`, so the request is Claude Code's, with hooks, plugins, MCP servers and project settings off, in an empty private folder. The Models view reads token counts from Claude Code's session files; the text of your conversations is never read into the extension's history. Only Anthropic sign-in links (`claude.ai`, `claude.com`, `anthropic.com`) are shown or opened.
+- **Projects can't take control.** A project's settings cannot choose which account is used or which `claude` program runs, and terminals only ever get a folder that belongs to one of your accounts.
 - **Careful with deleting.** Only a Claude folder used by that account alone can be moved to the Trash. Your home folder, `~/.claude`, open projects and folders that hold other accounts are always kept.
 - **Your account list is protected.** The list is written atomically, and if it ever can't be read, it is saved aside before being rebuilt.
 

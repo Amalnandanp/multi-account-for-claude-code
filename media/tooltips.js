@@ -58,9 +58,12 @@
     clearTimeout(timer);
     byFocus = focus;
     if (el.getAttribute('aria-expanded') === 'true' || !fill(el)) return hide();
+    const was = cur;
     cur = el;
     box.hidden = false;
     place();
+    // Accounts, Usage and Settings are separate pages: tell the others to close theirs, so only one shows.
+    if (!was) window.dispatchEvent(new CustomEvent('tip-shown'));
   }
 
   function hide() {
@@ -77,9 +80,9 @@
     if (!el) return hide();
     if (cur || el.classList.contains('info')) return show(el);
     timer = setTimeout(() => {
-      // The view may have redrawn while waiting: use the element now under the pointer.
-      const live = el.isConnected ? el : mouse && target(document.elementFromPoint(mouse.x, mouse.y));
-      if (live) show(live);
+      // Show only what is under the pointer now: the view may have redrawn, or the pointer may have left it.
+      const live = mouse && target(document.elementFromPoint(mouse.x, mouse.y));
+      if (live && (live === el || !el.isConnected)) show(live);
     }, DELAY);
   }
 
@@ -88,8 +91,23 @@
     mouse = { x: e.clientX, y: e.clientY };
     hover(target(e.target));
   });
+  document.addEventListener('mousemove', (e) => {
+    mouse = { x: e.clientX, y: e.clientY };
+  }, { passive: true });
+  // The pointer left this view (into another section, the editor or a sash): close and forget it.
+  const away = () => {
+    mouse = null;
+    if (!byFocus) hide();
+  };
   document.addEventListener('mouseout', (e) => {
-    if (!e.relatedTarget) hover(null);
+    if (!e.relatedTarget) away();
+  });
+  document.documentElement.addEventListener('mouseleave', away);
+  window.addEventListener('blur', hide);
+  document.addEventListener('visibilitychange', () => document.hidden && hide());
+  // Another view opened a tooltip.
+  window.addEventListener('message', ({ data }) => {
+    if (data && data.type === 'hideTip') hide();
   });
   document.addEventListener('mousedown', hide);
   document.addEventListener('focusin', (e) => {

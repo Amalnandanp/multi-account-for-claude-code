@@ -155,6 +155,15 @@ assert.strictEqual(d.windows[0].start, t0 + 8 * HOUR);
 assert.ok(d.hasPrev && !d.hasNext);
 console.log('PASS Day: one bar per hour, and the 5-hour windows of the day');
 
+// Day at the weekly limit: past days give usual hours, but nothing is predicted once the week shows 100%.
+for (let k = 3; k >= 1; k--) h.record('f', usage(t0 - k * DAY + 15 * HOUR, 20 * (4 - k) / 4, reset), dnow);
+h.record('f', usage(t0 + 9 * HOUR, 60, reset), dnow);
+assert.ok(h.dayView(h.readingsOf('f'), 0, dnow).hours.some((x) => x.kind === 'future'), 'usual hours before the limit');
+h.record('f', usage(t0 + 10 * HOUR, 99.6, reset), dnow);
+const full = h.dayView(h.readingsOf('f'), 0, dnow);
+assert.ok(!full.hours.some((x) => x.kind === 'future' || x.predicted), 'no usual hours at the limit');
+console.log('PASS Day: no predicted hours once the weekly limit is reached');
+
 // --- models ---
 assert.strictEqual(h.modelName('claude-opus-5-5'), 'Opus 5.5');
 assert.strictEqual(h.modelName('claude-opus-4-5-20251101'), 'Opus 4.5');

@@ -1,4 +1,4 @@
-// Interface icons from the Account Switcher design (16 px, 1.25 px strokes, tinted with currentColor).
+// Interface icons from the Account Hub design (16 px, 1.25 px strokes, tinted with currentColor).
 // Generated from media/icons/*.svg by scripts/build-icons.js.
 window.ICONS = {
  "account": "<path d=\"M10.75 5.75C10.75 7.26878 9.51878 8.5 8 8.5C6.48122 8.5 5.25 7.26878 5.25 5.75C5.25 4.23122 6.48122 3 8 3C9.51878 3 10.75 4.23122 10.75 5.75Z\" stroke-width=\"1.25\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"currentColor\"/><path d=\"M3 13.5C3.8 11.1 5.8 10 8 10C10.2 10 12.2 11.1 13 13.5\" stroke-width=\"1.25\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"currentColor\"/>",

@@ -2,6 +2,8 @@
 (function () {
   'use strict';
   const vscode = acquireVsCodeApi();
+  // Only one tooltip in the whole sidebar: the extension tells the other views to close theirs.
+  window.addEventListener('tip-shown', () => vscode.postMessage({ type: 'tipShown' }));
   const app = document.getElementById('app');
   document.body.classList.add('settings-view');
   const ICONS = window.ICONS || {};
