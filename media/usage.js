@@ -4,6 +4,8 @@
 (function () {
   'use strict';
   const vscode = acquireVsCodeApi();
+  // Only one tooltip in the whole sidebar: the extension tells the other views to close theirs.
+  window.addEventListener('tip-shown', () => vscode.postMessage({ type: 'tipShown' }));
   const app = document.getElementById('app');
   document.body.classList.add('usage-view');
   const ICONS = window.ICONS || {};
@@ -293,8 +295,10 @@
           }</ol></div>`
       : '';
     const s = state.session;
-    const session = d.today && s && s.resetsAt ? line(`5-hour session: ${s.percent}% · ${resetsIn(s.resetsAt)}`, `5-hour: ${s.percent}%`) : '';
+    // At the weekly limit nothing more can be used until it resets, so the 5-hour % doesn't matter.
+    const session = !atLimit && d.today && s && s.resetsAt ? line(`5-hour session: ${s.percent}% · ${resetsIn(s.resetsAt)}`, `5-hour: ${s.percent}%`) : '';
     const stats = [
+      atLimit ? row('Used today', pct(d.total) || '0%') : '',
       d.most ? row('Most used hour', `${hourRange(d.most.start)} · ${pct(d.most.value)}`, '', { label: 'Top hour' }) : '',
       row(d.today ? '5-hour sessions started today' : '5-hour sessions started that day', String(known.filter((x) => !x.from).length), '', { label: 'Sessions' }),
       week && week.average > 0 ? row('Average per day', pct(week.average)) : '',
@@ -305,7 +309,9 @@
       dates: [date(d.day), date(d.day)],
       body: chart({ cols, top, x, bands, kind: 'day' }) + list,
       card: card([
-        totalLine(pct(d.total) || '0%', d.today ? 'of the weekly limit used today' : 'of the weekly limit used that day', 'used'),
+        // At the limit, lead with that and when it resets (as Week does), not with today's 0%.
+        atLimit ? totalLine('100%', 'of the weekly limit used', 'used') : totalLine(pct(d.total) || '0%', d.today ? 'of the weekly limit used today' : 'of the weekly limit used that day', 'used'),
+        atLimit ? forecastLine(week) : '',
         session,
         divider + `<div class="stats">${stats.join('')}</div>`,
       ]),

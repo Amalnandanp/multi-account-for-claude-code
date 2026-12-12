@@ -4,6 +4,8 @@
 (function () {
   'use strict';
   const vscode = acquireVsCodeApi();
+  // Only one tooltip in the whole sidebar: the extension tells the other views to close theirs.
+  window.addEventListener('tip-shown', () => vscode.postMessage({ type: 'tipShown' }));
   const app = document.getElementById('app');
   const ICONS = window.ICONS || {};
 
@@ -386,8 +388,8 @@
             <input id="code-${id}" autocomplete="off" spellcheck="false" placeholder="Paste code" ${mode === 'checking' ? 'readonly' : ''}>
             ${button}
           </div>
+          ${mode === 'error' ? `<p class="msg" role="alert">${error}</p>` : ''}
         </form>
-        ${mode === 'error' ? `<p class="msg" role="alert">${error}</p>` : ''}
         <div class="foot">
           <span class="note" data-countdown="${id}">${mode === 'checking' ? 'Verifying with Claude…' : esc(countdown(a))}</span>
           <button type="button" class="btn ghost" data-action="cancel" data-id="${id}">Cancel</button>

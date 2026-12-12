@@ -443,9 +443,12 @@ function dayView(readings, offset = 0, now = Date.now()) {
     if (d >= historyDay) pastDays.push(hourly(d));
   }
   const nowHour = today ? bounds.findIndex((b, h) => h < 24 && now >= b && now < bounds[h + 1]) : 24;
+  // Once the weekly limit is reached (shown as 100%), nothing more can be used until it resets: no coming hours.
+  const last = readings[readings.length - 1];
+  const atLimit = today && last.reset > now && last.p >= REACHED;
   const hours = values.map((v, h) => {
     const future = today && h > nowHour;
-    const pred = future && pastDays.length >= 2 ? sum(pastDays.map((d) => d[h])) / pastDays.length : null;
+    const pred = future && !atLimit && pastDays.length >= 2 ? sum(pastDays.map((d) => d[h])) / pastDays.length : null;
     return {
       start: bounds[h],
       value: future ? null : bounds[h] < readings[0].t - HOUR ? null : v,

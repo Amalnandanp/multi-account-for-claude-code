@@ -289,8 +289,8 @@ body.narrow .card .actions { display: none; }
 .menu {
   position: fixed;
   z-index: 10;
-  min-width: 200px;
-  padding: 5px;
+  min-width: 168px;
+  padding: 4px;
   border: 1px solid var(--vscode-menu-border, var(--line-strong));
   border-radius: 8px;
   background: var(--vscode-menu-background, var(--vscode-editorWidget-background));
@@ -300,13 +300,13 @@ body.narrow .card .actions { display: none; }
 .menu button {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   width: 100%;
-  padding: 6px 8px;
+  padding: 4px 8px;
   border: 0;
-  border-radius: 5px;
+  border-radius: 4px;
   background: transparent;
-  font-size: 11px;
+  font-size: 10px;
   text-align: left;
   cursor: pointer;
 }
@@ -315,7 +315,8 @@ body.narrow .card .actions { display: none; }
   background: var(--vscode-menu-selectionBackground, var(--soft));
   color: var(--vscode-menu-selectionForeground, inherit);
 }
-.menu hr { margin: 0; border: 0; border-top: 1px solid var(--line); }
+.menu button .i { width: 12px; height: 12px; }
+.menu hr { margin: 3px 0; border: 0; border-top: 1px solid var(--line); }
 .menu .danger { color: var(--error); }
 
 /* ---------- rename ---------- */
@@ -549,16 +550,17 @@ form { display: grid; gap: 10px; }
   border-radius: 6px;
   background: var(--field);
   color: var(--ink);
-  font-family: var(--vscode-editor-font-family);
-  font-size: 11px;
+  font-size: 12px;
 }
+.code-row input::placeholder, .name-input::placeholder { color: var(--faint); font-weight: 400; }
 .code-row input:not(:placeholder-shown), .code-row input:focus { outline: none; border: 1.5px solid var(--lilac); }
 .signin.error .code-row input { border: 1.5px solid var(--error); }
 .code-row .btn { height: 32px; padding: 0 14px; }
 .code-row .btn:not(:disabled) { background: var(--lilac); color: #2a2438; }
 body.vscode-light .code-row .btn:not(:disabled) { color: #ffffff; }
 .code-row .btn.busy { opacity: .85; }
-.signin .msg { margin: 0; font-size: 10px; line-height: 16px; color: var(--error); }
+/* The form is a grid with a 10 px gap; pull the message up to 4 px under the code box. */
+.signin .msg { margin: -6px 0 0; font-size: 10px; line-height: 16px; color: var(--error); }
 .foot { display: flex; align-items: center; gap: 8px; }
 .foot .note { margin-left: auto; font-size: 10px; color: var(--faint); font-variant-numeric: tabular-nums; }
 
@@ -610,7 +612,7 @@ body.usage-view { padding-bottom: 0; }
 .acct-pick .chev { flex: none; width: 12px; height: 12px; color: var(--muted); }
 .hist .av { flex: none; display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: var(--lilac); color: var(--primary-fg); font-size: 9px; font-weight: 500; line-height: 1; }
 body.vscode-light .hist .av { color: #fff; }
-.pick-menu { position: absolute; top: 26px; left: 0; min-width: 180px; background: var(--vscode-menu-background, var(--vscode-editorWidget-background, var(--card))); }
+.pick-menu { position: absolute; top: 26px; left: 0; min-width: 150px; background: var(--vscode-menu-background, var(--vscode-editorWidget-background, var(--card))); }
 .pick-menu .nm { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .pick-menu button[aria-checked="true"] { font-weight: 600; }
 .tag-active { margin-left: auto; font-size: 10px; color: var(--muted); font-weight: 400; }
@@ -858,13 +860,17 @@ body.vscode-light .help-link:hover, body.vscode-light .help-link:hover .i { colo
 /* What's new: lilac for 10 days after a release, then grey with the date. */
 .badge-updated {
   flex: none;
-  padding: 1px 6px;
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: 14px;
+  padding: 0 6px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--muted) 18%, transparent);
   color: var(--muted);
-  font-size: 8px;
+  font-size: 9px;
   font-weight: 500;
-  line-height: 12px;
+  line-height: 1;
   white-space: nowrap;
 }
 .badge-updated.fresh { background: color-mix(in srgb, var(--lilac) 18%, transparent); color: var(--lilac); }

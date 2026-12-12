@@ -1500,6 +1500,12 @@ async function checkSignInExpiry() {
 
 // ---------- sidebar (webview) ----------
 
+// The sidebar's views each have their own tooltip; when one opens, the others close (only one shows at a time).
+const tipViews = new Set();
+function closeOtherTips(from) {
+  for (const p of tipViews) if (p !== from && p.view) p.view.webview.postMessage({ type: 'hideTip' });
+}
+
 class AccountsViewProvider {
   constructor(extensionUri, script = 'sidebar.js', title = 'Account Hub') {
     this.extensionUri = extensionUri;
@@ -1514,9 +1520,13 @@ class AccountsViewProvider {
     const images = vscode.Uri.joinPath(this.extensionUri, 'images');
     view.webview.options = { enableScripts: true, localResourceRoots: [media, images] };
     view.webview.html = this.html(view.webview, media);
-    view.webview.onDidReceiveMessage((m) => this.onMessage(m));
+    tipViews.add(this);
+    view.webview.onDidReceiveMessage((m) => (m && m.type === 'tipShown' ? closeOtherTips(this) : this.onMessage(m)));
     view.onDidChangeVisibility(() => view.visible && this.post());
-    view.onDidDispose(() => (this.view = undefined));
+    view.onDidDispose(() => {
+      this.view = undefined;
+      tipViews.delete(this);
+    });
   }
 
   state() {
@@ -1760,7 +1770,7 @@ class UsageViewProvider extends AccountsViewProvider {
     const week = history.weekView(readings, this.sel.view === 'day' ? 0 : this.sel.offset, now);
     if (this.sel.view === 'day') {
       out.day = history.dayView(readings, this.sel.offset, now);
-      out.week = week && { average: week.average, current: true };
+      out.week = week && { average: week.average, current: week.current, forecast: week.forecast, reset: week.reset };
     } else out.week = week;
     if (this.sel.view === 'models' && week) out.models = this.loadModels(acc, week, now);
     const shown = this.sel.view === 'day' ? out.day : week;
@@ -1863,9 +1873,10 @@ function avatarSvg(letters, style, size) {
 
 let avatarDir = '';
 /** Quick pick items take an icon file, so each avatar is written once to the extension's storage, in a dark and a light version. */
-function avatarUri(acc, active) {
+function avatarUri(acc, active, single) {
   if (!avatarDir) return undefined;
-  const letters = initialsOf(acc.label);
+  // At 16 px one letter reads better than two.
+  const letters = single ? initialsOf(acc.label).slice(0, 1) : initialsOf(acc.label);
   const kind = active ? 'solid' : 'alt';
   const out = {};
   try {
@@ -1893,6 +1904,9 @@ function topLimit(usage) {
 }
 
 const sessionLimit = (usage) => usage && usage.limits.find((l) => /session/i.test(l.label));
+/** The weekly limit for all models, when it is still current. */
+const weeklyLimit = (usage) =>
+  usage && usage.limits.find((l) => (l.kind === 'seven_day' || l.kind === 'weekly_all') && (!l.resetsAt || Date.parse(l.resetsAt) > Date.now()));
 
 const pickAccount = async (placeHolder) => {
   const { accounts, active, infos, duplicateOf } = snapshot();
@@ -1904,14 +1918,18 @@ const pickAccount = async (placeHolder) => {
     else if (dup) right = `Same email as ${dup.label}`;
     else if (!info.signedIn) right = 'Not signed in';
     else {
-      const s = sessionLimit(usageOf(a, info));
-      if (s) right = `Session ${Math.round(s.percent)}%`;
+      const u = usageOf(a, info);
+      const w = weeklyLimit(u);
+      const s = sessionLimit(u);
+      // Once the weekly limit is used up, the 5-hour % says nothing useful.
+      if (w && w.percent >= 99.5) right = ['Weekly limit reached', resetText(w.resetsAt).replace(/^Resets/, 'resets')].filter(Boolean).join(' · ');
+      else if (s) right = `Session ${Math.round(s.percent)}%`;
     }
     const org = info.org && !isPersonalOrg(info) ? info.org : '';
     return {
       label: a.label,
-      iconPath: avatarUri(a, a === active) || new vscode.ThemeIcon(a === active ? 'pass-filled' : 'account'),
-      description: [info.plan, info.signedIn ? [info.email, org].filter(Boolean).join(' · ') : '', right].filter(Boolean).join('  ·  '),
+      iconPath: avatarUri(a, a === active, true) || new vscode.ThemeIcon(a === active ? 'pass-filled' : 'account'),
+      description: [info.plan ? `(${info.plan})` : '', info.signedIn ? [info.email, org].filter(Boolean).join(' · ') : '', right].filter(Boolean).join('  ·  '),
       acc: a,
     };
   });

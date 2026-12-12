@@ -1,13 +1,24 @@
 # Changelog
 
-All notable changes to Account Switcher for Claude. Each release groups its changes under **New features**, **Design and usability**, **Fixes**, **Security and privacy** and **Under the hood**.
+All notable changes to Account Hub for Claude (formerly Account Switcher for Claude). Each release groups its changes under **New features**, **Design and usability**, **Fixes**, **Security and privacy** and **Under the hood**.
 
-## 2.8.0 — 2026-12-11
+## 2.8.0 — 2026-12-12
 
 ### Design and usability
 - **New name: Account Hub for Claude.** The extension was called Account Switcher for Claude. Your accounts, settings, pins and usage history stay as they are, and the extension updates in place.
 - The sidebar, settings and commands use the new name (for example **Account Hub: Switch Account**).
 - The extension is now listed in the **AI** category of the stores.
+- In the account picker each account has a one-letter avatar and its plan in brackets, for example "(Pro)".
+- Once an account's weekly limit is used up, the account picker says "Weekly limit reached" and when it resets, instead of its 5-hour %.
+- The account menu (**⋯** on a card) and the account picker in **Usage** are more compact, with smaller text and less padding.
+- The **What's new** badge in **Settings** is easier to read, with its text centred in the badge.
+- When a sign-in code is rejected, the message now sits right under the code box.
+- The sign-in code box uses the sidebar's own font at 12 px, so the code is easier to read, and empty boxes show a lighter placeholder.
+
+### Fixes
+- With **Usage** and **Settings** both open, pointing at an ⓘ no longer shows a chart tooltip from the other section at the same time. Only one tooltip shows in the sidebar, and it closes as soon as the pointer leaves its section.
+- Once the weekly limit is used up, **Usage › Day** no longer shows "usually" bars for the rest of the day, as **Week** already does.
+- At the weekly limit, the **Day** card leads with "100% of the weekly limit used", when you reached it and when it resets, instead of today's 0%. Today's amount moves to a **Used today** row.
 
 ## 2.7.0 — 2026-12-11
 
