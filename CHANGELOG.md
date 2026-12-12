@@ -2,6 +2,21 @@
 
 All notable changes to Account Hub for Claude (formerly Account Switcher for Claude). Each release groups its changes under **New features**, **Design and usability**, **Fixes**, **Security and privacy** and **Under the hood**.
 
+## 2.9.0 — 2026-12-12
+
+### New features
+- **Remove anyway.** You can now remove the account Claude is using, or the one this project is pinned to. **Remove…** says what else happens: the account is unpinned, and Claude switches to another signed-in account.
+- **Sign out anyway.** **Sign out** now asks inside the card, like **Remove…**, instead of in a dialog. For the account Claude is using, or the pinned one, **Sign out anyway** unpins it and switches Claude to another signed-in account.
+
+### Design and usability
+- A card that is not signed in now looks like one whose sign-in expired: the same overlay, with **Sign in**. Signing in opens the code box over the card, and the card then says "… is signed in."
+- Adding an email that is already added no longer opens a dialog and adds no card. A notification says so, and the message "This account is already added as … Please try again with another account." stays under the list (or under the card you signed in from) until you dismiss it.
+- A wrong sign-in code now shows a short message: "That code didn't work. It may have expired."
+- **Add account** stays available while another sign-in is open.
+
+### Fixes
+- A card no longer switches to another person's email when another Claude app signs in with a different account in the same folder. The Claude desktop app and `claude` in a plain terminal use the default `~/.claude` folder and write their own account's details there; the card now keeps the details its account signed in with, its usage keeps showing, and the false "Same email as …" warning no longer appears. Signing in through the card, or signing out, updates them.
+
 ## 2.8.0 — 2026-12-12
 
 ### Design and usability

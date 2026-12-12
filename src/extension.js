@@ -48,6 +48,14 @@ const EMAIL_RE = /^[A-Za-z0-9._+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/;
 
 // ---------- account store (shared by all VS Code profiles) ----------
 
+/** The details saved for an account (see accountInfo), or undefined when they are missing or malformed. */
+function cleanProfile(p) {
+  if (!p || typeof p !== 'object' || typeof p.email !== 'string' || !p.email || typeof p.accountUuid !== 'string' || !p.accountUuid) return undefined;
+  const out = {};
+  for (const k of PROFILE_KEYS) if (typeof p[k] === 'string' && p[k]) out[k] = p[k].slice(0, 200);
+  return out;
+}
+
 /** Keeps only well-formed entries, so a hand-edited file cannot break the extension. */
 function sanitizeAccounts(list) {
   const seen = new Set();
@@ -62,6 +70,8 @@ function sanitizeAccounts(list) {
     };
     if (a.auto === true) acc.auto = true;
     if (a.createdFolder === true) acc.createdFolder = true;
+    const profile = cleanProfile(a.profile);
+    if (profile) acc.profile = profile;
     out.push(acc);
   }
   return out;
@@ -204,22 +214,42 @@ function readConfig(acc) {
   }
 }
 
+const PROFILE_KEYS = ['email', 'name', 'org', 'role', 'accountUuid', 'plan'];
+
+/** The login details Claude Code wrote to a folder's .claude.json, if any. */
+function fileProfile(acc) {
+  const o = readConfig(acc).oauthAccount;
+  if (!o || typeof o.emailAddress !== 'string' || !o.emailAddress) return undefined;
+  const p = {
+    email: o.emailAddress,
+    name: o.displayName || o.fullName,
+    org: o.organizationName,
+    role: o.organizationRole,
+    accountUuid: o.accountUuid,
+    plan: planName(o.organizationType || ''),
+  };
+  for (const k of PROFILE_KEYS) if (typeof p[k] !== 'string' || !p[k]) delete p[k];
+  return p;
+}
+
 /**
  * Login details for an account. `claude auth login` does not always write `oauthAccount`
  * to .claude.json, so `claude auth status` answers are kept in `statusCache` as a fallback.
+ *
+ * Other Claude apps that use the default folder (the Claude desktop app, `claude` in a plain
+ * terminal) write their own account's details into ~/.claude.json while the folder's own sign-in
+ * stays as it was. So the details an account signed in with are kept in the account list
+ * (`profile`), and they win over a profile naming another account. Signing in through the card
+ * replaces them.
  */
 function accountInfo(acc) {
-  const o = readConfig(acc).oauthAccount;
-  if (o && o.emailAddress) {
-    return {
-      signedIn: true,
-      email: o.emailAddress,
-      name: o.displayName || o.fullName,
-      org: o.organizationName,
-      role: o.organizationRole,
-      accountUuid: o.accountUuid,
-      plan: planName(o.organizationType || ''),
-    };
+  const live = fileProfile(acc);
+  if (live) {
+    const saved = acc.profile;
+    if (saved && saved.accountUuid && live.accountUuid && saved.accountUuid !== live.accountUuid) {
+      return { ...saved, signedIn: true, overwrittenBy: live.accountUuid };
+    }
+    return { ...live, signedIn: true };
   }
   const s = statusCache.get(acc.id);
   if (s && s.signedIn) return s;
@@ -230,6 +260,34 @@ function accountInfo(acc) {
 
 /** id -> { signedIn, email, org, plan, checkedAt } */
 const statusCache = new Map();
+
+/**
+ * Saves each signed-in account's details the first time they are seen, and keeps them current
+ * (plan, organization) while the folder names the same account. A profile naming another
+ * account is not saved: see accountInfo. `replace` is the account just signed in through the card.
+ */
+function saveProfiles(replace) {
+  const accounts = getAccounts();
+  let changed = false;
+  const next = accounts.map((a) => {
+    if (pending.has(a.id) && a.id !== replace) return a;
+    const live = fileProfile(a);
+    if (!live || !live.accountUuid) return a;
+    const saved = a.profile;
+    if (saved && saved.accountUuid !== live.accountUuid && a.id !== replace) return a;
+    if (saved && PROFILE_KEYS.every((k) => saved[k] === live[k])) return a;
+    changed = true;
+    return { ...a, profile: live };
+  });
+  if (changed) writeStore(next);
+}
+
+/** Forgets an account's saved details (after it signs out). */
+function forgetProfile(id) {
+  const accounts = getAccounts();
+  if (!accounts.some((a) => a.id === id && a.profile)) return;
+  writeStore(accounts.map((a) => (a.id === id ? (({ profile, ...rest }) => rest)(a) : a)));
+}
 
 // ---------- finding the `claude` CLI and the Claude Code extension ----------
 
@@ -448,7 +506,8 @@ const limitLabel = (kind, scope) =>
 function usageOf(acc, info) {
   const cache = readConfig(acc).cachedUsageUtilization;
   if (!cache || !cache.utilization) return undefined;
-  if (info.accountUuid && cache.accountUuid && cache.accountUuid !== info.accountUuid) return undefined;
+  // The folder's own sign-in fetches the numbers; another app's profile in the file may have tagged them.
+  if (info.accountUuid && cache.accountUuid && cache.accountUuid !== info.accountUuid && cache.accountUuid !== info.overwrittenBy) return undefined;
   const u = cache.utilization;
   const LEGACY = { session: 'five_hour', weekly_all: 'seven_day', weekly_opus: 'seven_day_opus', weekly_sonnet: 'seven_day_sonnet' };
   const num = (v) => (typeof v === 'number' && isFinite(v) ? v : null);
@@ -695,6 +754,8 @@ function stopPending(id) {
 
 /** id -> { kind: 'error' | 'info', text } shown under the account in the sidebar until the next action. */
 const notices = new Map();
+/** A message under the whole list, for a sign-in that added no account (the email was already added). */
+let listNotice = '';
 
 function setNotice(id, kind, text, extra) {
   if (text) notices.set(id, { kind, text, ...extra });
@@ -748,8 +809,11 @@ function startLogin(acc, opts = {}) {
   // Over Remote SSH, WSL or a container, the CLI cannot reach your browser, so VS Code opens the link.
   const openLocally = !!vscode.env.remoteName;
   // again: the account was already signed in (an expiring or expired sign-in), so its card stays as it is.
-  const again = accountInfo(acc).signedIn;
-  const p = { kind: 'login', again, child, output: '', url: '', codeSent: false, error: '', cancelled: false, startedAt: Date.now() };
+  // A listed account that is signed out signs in the same way, over its card; only a new account shows the steps.
+  const wasSignedIn = accountInfo(acc).signedIn;
+  const again = wasSignedIn || !(acc.auto || acc.createdFolder);
+  listNotice = '';
+  const p = { kind: 'login', again, wasSignedIn, child, output: '', url: '', codeSent: false, error: '', cancelled: false, startedAt: Date.now() };
   p.timer = setTimeout(() => {
     p.cancelled = true;
     stopPending(acc.id);
@@ -776,7 +840,7 @@ function startLogin(acc, opts = {}) {
     }
     // After a code is pasted, anything that reads like an error is shown under the code box.
     if (p.codeSent && /invalid|error|fail|expired|try again/i.test(text)) {
-      p.error = lastMessage(text) || 'That code did not work. Copy it again from the browser.';
+      p.error = 'That code didn’t work. It may have expired.';
       p.codeSent = false;
       changed = true;
     }
@@ -800,8 +864,9 @@ async function finishLogin(id, code, errorText) {
   if (!acc) return refreshAll();
   statusCache.delete(id);
   await probeStatus(acc);
-  const info = accountInfo(acc);
-  if (code === 0 && info.signedIn) return onSignedIn(acc, info, p.again);
+  // A new sign-in: read what the folder says now, not the details saved for the old one.
+  const info = accountInfo({ ...acc, profile: undefined });
+  if (code === 0 && info.signedIn) return onSignedIn(acc, info, p.again, p.wasSignedIn);
 
   const reason = errorText || lastMessage(p.output) || 'The sign-in was not completed.';
   if (discardIfNew(acc)) {
@@ -825,38 +890,38 @@ function submitCode(acc, code) {
   p.codeTimer = setTimeout(() => {
     if (pending.get(acc.id) !== p || !p.codeSent) return;
     p.codeSent = false;
-    p.error = 'The code was not accepted. Copy the whole code from the browser and paste it again.';
+    p.error = 'That code didn’t work. Paste the whole code from the browser.';
     refreshAll();
   }, 10000);
   refreshAll();
   return undefined;
 }
 
-async function onSignedIn(acc, info, again = false) {
+async function onSignedIn(acc, info, again = false, wasSignedIn = again) {
   const other = accountWithEmail(info.email, acc.id);
   if (other) {
-    // The same Claude account may be connected only once: undo this sign-in.
+    // The same Claude account may be connected only once: undo this sign-in. A new account is not added.
     await runClaude(acc, ['auth', 'logout']);
     statusCache.set(acc.id, { signedIn: false, checkedAt: Date.now() });
-    const isNew = discardIfNew(findAccount(acc.id));
-    if (!isNew) {
-      setNotice(acc.id, 'error', `${info.email} is already connected as "${other.label}". This sign-in was undone. Sign in with a different Claude account.`);
-      refreshAll();
-    }
-    vscode.window.showErrorMessage(`This Claude account is already added`, {
-      modal: true,
-      detail: isNew
-        ? `${info.email} is already connected as "${other.label}". Each Claude account can be added only once, so nothing was added.\n\nTo add another account, sign in with a different email.`
-        : `${info.email} is already connected as "${other.label}". Each Claude account can be added only once, so "${acc.label}" was signed out again.\n\nSign in to "${acc.label}" with a different Claude account, or use "${other.label}".`,
-    });
+    forgetProfile(acc.id);
+    const text = `This account is already added as “${other.label}”. Please try again with another account.`;
+    if (discardIfNew(findAccount(acc.id))) listNotice = text;
+    else setNotice(acc.id, 'error', text, { below: true });
+    refreshAll();
+    vscode.window.showErrorMessage(`This Claude account is already added as "${other.label}". Please try again with another account.`);
     return;
   }
   acc = settleNewAccount(acc, info);
+  saveProfiles(acc.id);
+  acc = findAccount(acc.id) || acc;
   loginState.delete(acc.id);
   if (again) {
-    // Same account, fresh sign-in: nothing to switch or reload, just say so under its card.
-    setNotice(acc.id, 'info', `${acc.label} is signed in again.`, { again: true });
-    return refreshAll();
+    // A listed account, signed in over its card: say so under it. Nothing to switch.
+    setNotice(acc.id, 'info', wasSignedIn ? `${acc.label} is signed in again.` : `${acc.label} is signed in.`, { again: true });
+    refreshAll();
+    const active = activeAccount();
+    if (!wasSignedIn && active && active.id === acc.id) return maybeReload(`Signed in to "${acc.label}" as ${info.email}.`);
+    return;
   }
   setNotice(acc.id, 'info', `Signed in as ${info.email}.`);
   refreshAll();
@@ -884,25 +949,14 @@ function signIn(acc, opts = {}) {
   return undefined;
 }
 
+/** Signs an account out. The sidebar asks first, in the card; an active or pinned account is unpinned and replaced. */
 async function signOut(acc) {
-  const info = accountInfo(acc);
   // Signing out the active account switches to another signed-in account, so Claude Code keeps working.
   const { active, infos, duplicateOf } = snapshot();
   const next =
     active && active.id === acc.id
       ? getAccounts().find((a) => a.id !== acc.id && infos.get(a.id) && infos.get(a.id).signedIn && !duplicateOf.has(a.id))
       : undefined;
-  const ok = await vscode.window.showWarningMessage(
-    `Sign out of "${acc.label}"?`,
-    {
-      modal: true,
-      detail:
-        `${info.email || 'This account'} will be signed out of Claude Code in ${contract(folderOf(acc))}. Its settings and history are kept.` +
-        (next ? ` Then "${next.label}" becomes the active account.` : ''),
-    },
-    'Sign Out'
-  );
-  if (ok !== 'Sign Out') return;
   if (cliMissing()) return;
   stopPending(acc.id);
   setNotice(acc.id);
@@ -913,6 +967,8 @@ async function signOut(acc) {
   statusCache.delete(acc.id);
   const after = await probeStatus(acc);
   const done = after && !after.signedIn;
+  if (done) forgetProfile(acc.id);
+  if (done && (pinnedAccount() || {}).id === acc.id) await clearPin();
   if (done) setNotice(acc.id, 'info', 'Signed out.');
   else setNotice(acc.id, 'error', `Sign-out did not finish. ${res ? lastMessage(res.stdout + res.stderr) : ''}`.trim());
   refreshAll();
@@ -1107,6 +1163,13 @@ async function removeAccount(acc, deleteFolder) {
   const folder = folderOf(acc);
   const remove = deleteFolder && canDeleteFolder(acc);
   const info = accountInfo(acc);
+  // Remove anyway: a pinned account is unpinned, and the active one is replaced by another signed-in account.
+  const { active, infos, duplicateOf } = snapshot();
+  const wasActive = active && active.id === acc.id;
+  const next = wasActive
+    ? getAccounts().find((a) => a.id !== acc.id && infos.get(a.id) && infos.get(a.id).signedIn && !duplicateOf.has(a.id))
+    : undefined;
+  if ((pinnedAccount() || {}).id === acc.id) await clearPin();
 
   stopPending(acc.id);
   setNotice(acc.id);
@@ -1118,19 +1181,31 @@ async function removeAccount(acc, deleteFolder) {
   history.forget(acc.id);
   refreshAll();
 
-  if (!remove) {
-    statusCache.delete(acc.id);
-    return;
+  if (remove) {
+    try {
+      if (info.signedIn) await runClaude(acc, ['auth', 'logout']);
+      await vscode.workspace.fs.delete(vscode.Uri.file(folder), { recursive: true, useTrash: true });
+    } catch (e) {
+      vscode.window.showErrorMessage(
+        `Removed "${acc.label}" from the list, but its folder ${contract(folder)} could not be deleted: ${e.message || e}`
+      );
+    }
   }
-  try {
-    if (info.signedIn) await runClaude(acc, ['auth', 'logout']);
-    await vscode.workspace.fs.delete(vscode.Uri.file(folder), { recursive: true, useTrash: true });
-    statusCache.delete(acc.id);
-  } catch (e) {
-    vscode.window.showErrorMessage(
-      `Removed "${acc.label}" from the list, but its folder ${contract(folder)} could not be deleted: ${e.message || e}`
-    );
+  statusCache.delete(acc.id);
+  if (!wasActive) return;
+  if (next) return useAccount(next);
+  if (acc.configDir) {
+    // No other signed-in account: Claude Code goes back to its default folder.
+    await writeActive({ configDir: '' });
+    await maybeReload(`Removed "${acc.label}". Claude Code uses its default folder now.`);
   }
+}
+
+/** Drops this project's pin without a notice (Remove anyway and Sign out anyway say what they do). */
+async function clearPin() {
+  if (!projectState) return;
+  await projectState.update(PIN_KEY, undefined);
+  await projectState.update(PIN_SKIP_KEY, undefined);
 }
 
 // ---------- pin: the account a project should use ----------
@@ -1535,6 +1610,7 @@ class AccountsViewProvider {
       type: 'state',
       pinned: isPinned(),
       pinnedId: (pinnedAccount() || {}).id || '',
+      listNotice,
       hasWorkspace: !!vscode.workspace.workspaceFolders,
       deps: { ...deps, cli: !!deps.cli },
       // Never during a sign-in: one thing at a time.
@@ -1596,7 +1672,6 @@ class AccountsViewProvider {
         return error ? formError(`rename:${acc.id}`, 'label', error) : this.post({ type: 'formDone', form: `rename:${acc.id}` });
       }
       case 'remove':
-        if (acc && (activeAccount() || {}).id === acc.id) return vscode.window.showWarningMessage('Switch to another account before removing the active one.');
         return acc && removeAccount(acc, !!m.deleteFolder);
       case 'reveal':
         return acc && vscode.commands.executeCommand('revealFileInOS', vscode.Uri.file(folderOf(acc)));
@@ -1610,7 +1685,8 @@ class AccountsViewProvider {
       case 'cancel':
         return acc && cancelPending(acc);
       case 'dismiss':
-        setNotice(m.id);
+        if (m.id) setNotice(m.id);
+        else listNotice = '';
         return this.post();
       case 'openUrl': {
         const p = acc && pending.get(acc.id);
@@ -2174,6 +2250,7 @@ function activate(context) {
   const terminalEnv = context.environmentVariableCollection;
 
   refreshAll = () => {
+    saveProfiles();
     recordHistory();
     const { accounts, active: acc, infos, duplicateOf } = snapshot();
     const usable = (a) => infos.get(a.id).signedIn && !duplicateOf.has(a.id);
