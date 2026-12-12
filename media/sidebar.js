@@ -198,15 +198,14 @@
   }
 
   function cardNotice(a) {
-    if (!a.notice || a.notice.kind !== 'error') return '';
+    if (!a.notice || a.notice.kind !== 'error' || a.notice.below) return '';
     return `<div class="sub warn" role="alert">${icon('alert', 'sm')}<span>${esc(a.notice.text)}</span>
       <button type="button" class="text-btn" data-action="dismiss" data-id="${esc(a.id)}">Dismiss</button></div>`;
   }
 
-  /** A signed-out account (while others are signed in): one button, the browser does the rest. */
-  function signInForm(a) {
-    if (a.signedIn || a.duplicateOf || a.pending) return '';
-    return `<div class="btns"><button type="button" class="btn ghost" data-action="signIn" data-id="${esc(a.id)}" ${cliReady() ? '' : 'disabled'}>${icon('account')}Sign in</button></div>`;
+  /** A signed-out account now uses the same overlay as an expired sign-in (see expiredOverlay). */
+  function signInForm() {
+    return '';
   }
 
   function duplicateActions(a) {
@@ -229,44 +228,70 @@
       </form>`;
   }
 
+  /** Remove and Sign out ask first, in the card. An active or pinned account can still go: "… anyway" says what else happens. */
   function confirmCard(a) {
     const id = esc(a.id);
+    const signOut = ui.confirmKind === 'signOut';
+    const pinned = state.pinnedId === a.id;
+    const next = state.accounts.find((o) => o.id !== a.id && o.signedIn && !o.duplicateOf);
+    const reason =
+      a.active && pinned
+        ? 'Claude is using this account now, and this project is pinned to it.'
+        : a.active
+          ? 'Claude is using this account now.'
+          : pinned
+            ? 'This project is pinned to this account.'
+            : '';
+    const effects = [pinned && 'unpins it', a.active && (next ? `switches to ${next.label}` : !signOut && 'makes it inactive')].filter(Boolean);
+    const anyway = !!reason;
     let text;
-    let buttons;
-    if (a.active) {
-      text = 'This is the account Claude is using now. Switch to another account first, then remove this one.';
-      buttons = `<button type="button" class="btn ghost" data-action="cancelRemove" data-id="${id}">Cancel</button>`;
+    if (signOut) {
+      text = `${reason ? `${reason} ${effects.length ? `Sign out anyway ${effects.join(' and ')}.` : ''} ` : ''}Signs out of Claude Code in ${a.folder}. Its settings and history are kept.`;
     } else {
-      text = a.isDefault
+      const forget = a.isDefault
+        ? `forgets it in VS Code. Claude Code's own login in ${a.folder} is kept`
+        : a.signedIn
+          ? 'signs it out and forgets it in VS Code'
+          : 'forgets it in VS Code';
+      const plain = a.isDefault
         ? `Forgets this account in VS Code. Claude Code's own login in ${a.folder} is kept, and your Claude account and chats are not deleted.`
         : a.signedIn
           ? 'Signs out and forgets this account in VS Code. Your Claude account and chats are not deleted.'
           : 'Forgets this account in VS Code. Your Claude account and chats are not deleted.';
-      const folder = a.deletable
+      text = anyway ? `${reason} Remove anyway ${effects.join(' and ')}, then ${forget}. Your Claude account and chats are not deleted.` : plain;
+    }
+    const folder =
+      !signOut && a.deletable
         ? `<label class="check-row"><input type="checkbox" id="rm-folder-${id}" checked> Also move ${esc(a.folder)} to the Trash</label>`
         : '';
-      buttons = `${folder}<div class="btns">
-        <button type="button" class="btn remove" data-action="remove" data-id="${id}">${icon('trash')}Remove</button>
-        <button type="button" class="btn ghost" data-action="cancelRemove" data-id="${id}">Cancel</button></div>`;
-    }
+    const primary = signOut
+      ? `<button type="button" class="btn remove" data-action="doSignOut" data-id="${id}">${icon('sign-out')}${anyway ? 'Sign out anyway' : 'Sign out'}</button>`
+      : `<button type="button" class="btn remove" data-action="remove" data-id="${id}">${icon('trash')}${anyway ? 'Remove anyway' : 'Remove'}</button>`;
+    const title = signOut ? `Sign out of ${esc(a.label)}?` : `Remove ${esc(a.label)}?`;
     return `
-      <li class="card confirm" data-id="${id}" role="group" aria-label="Remove ${esc(a.label)}?">
+      <li class="card confirm" data-id="${id}" role="group" aria-label="${title}">
         ${avatar(a)}
         <div class="confirm-body">
-          <div class="title">Remove ${esc(a.label)}?</div>
+          <div class="title">${title}</div>
           <p>${esc(text)}</p>
-          ${buttons}
+          ${folder}<div class="btns">
+            ${primary}
+            <button type="button" class="btn ghost" data-action="cancelRemove" data-id="${id}">Cancel</button></div>
         </div>
       </li>`;
   }
 
-  /** An expired sign-in: an overlay on the card, which itself stays as it is. */
+  /** An expired sign-in, or an account that is not signed in: one overlay on the card, which itself stays as it is. */
   function expiredOverlay(a) {
-    if (!a.expired || a.pending) return '';
-    return `<div class="expired-overlay" role="group" aria-label="${esc(a.label)}: sign-in expired">
-        <div class="expired-text"><span class="t">${esc(a.label)} · sign-in expired</span><span class="s">Sign in to keep using it.</span></div>
+    const out = !a.signedIn && !a.duplicateOf;
+    if ((!a.expired && !out) || a.pending) return '';
+    const [what, hint, button] = out
+      ? ['not signed in', 'Sign in to use it.', 'Sign in']
+      : ['sign-in expired', 'Sign in to keep using it.', 'Sign in again'];
+    return `<div class="expired-overlay" role="group" aria-label="${esc(a.label)}: ${what}">
+        <div class="expired-text"><span class="t">${esc(a.label)} · ${what}</span><span class="s">${hint}</span></div>
         <div class="expired-btns">
-          <button type="button" class="btn" data-action="signIn" data-id="${esc(a.id)}" ${cliReady() ? '' : 'disabled'}>Sign in again</button>
+          <button type="button" class="btn" data-action="signIn" data-id="${esc(a.id)}" ${cliReady() ? '' : 'disabled'}>${button}</button>
           ${iconBtn('confirmRemove', a.id, 'trash', 'Remove account', 'danger')}
         </div>
       </div>`;
@@ -341,7 +366,16 @@
       </${tag}>`;
     // Signing in again: the same card with a footer joined under a divider.
     if (again) return `<li class="joined" data-id="${esc(a.id)}">${card}${againFoot(a)}</li>`;
-    return `${card}${againToast(a)}`;
+    return `${card}${againToast(a)}${belowNotice(a)}`;
+  }
+
+  /** An error that belongs under a card or under the list, full width, until dismissed. */
+  const errorNote = (text, id = '') =>
+    `<div class="toast error-note" role="alert">${icon('alert', 'sm')}<p>${esc(text)}</p>${iconBtn('dismiss', id, 'close', 'Dismiss')}</div>`;
+
+  function belowNotice(a) {
+    if (!a.notice || a.notice.kind !== 'error' || !a.notice.below || a.pending) return '';
+    return `<li class="card-toast">${errorNote(a.notice.text, a.id)}</li>`;
   }
 
   // ---------- sign-in card ----------
@@ -458,12 +492,15 @@
       </section>`;
   }
 
+  function listNote() {
+    return state.listNotice ? errorNote(state.listNotice) : '';
+  }
+
   function addSection() {
     if (!ui.addOpen) {
-      const adding = state.accounts.some((a) => a.isNew && a.pending);
       return `
         <div class="add">
-          <button type="button" class="btn wide" data-action="quickAdd" ${adding || !cliReady() ? 'disabled' : ''}>${icon('add')}Add account</button>
+          <button type="button" class="btn wide" data-action="quickAdd" ${cliReady() ? '' : 'disabled'}>${icon('add')}Add account</button>
         </div>`;
     }
     return `
@@ -549,7 +586,7 @@
     const anyIn = state.accounts.some((a) => a.signedIn);
     const signingIn = state.accounts.filter((a) => a.pending === 'login');
     const main = anyIn
-      ? `<ul class="list" aria-label="Claude accounts">${ordered().map(accountCard).join('')}</ul>${addSection()}${ratingCard()}${menuHtml()}`
+      ? `<ul class="list" aria-label="Claude accounts">${ordered().map(accountCard).join('')}</ul>${listNote()}${addSection()}${ratingCard()}${menuHtml()}`
       : signingIn.length
         ? `<ul class="list" aria-label="Claude accounts">${signingIn.map(accountCard).join('')}</ul>`
         : emptyState();
@@ -679,7 +716,9 @@
       case 'saveRename':
         return submitRename(id);
       case 'confirmRemove':
+      case 'signOut':
         ui.confirming = id;
+        ui.confirmKind = action === 'signOut' ? 'signOut' : 'remove';
         ui.renaming = '';
         render();
         {
@@ -690,6 +729,10 @@
       case 'cancelRemove':
         ui.confirming = '';
         return render();
+      case 'doSignOut':
+        ui.confirming = '';
+        render();
+        return vscode.postMessage({ type: 'signOut', id });
       case 'remove': {
         const box = document.getElementById(`rm-folder-${id}`);
         ui.confirming = '';
