@@ -5,7 +5,7 @@
 [![Open VSX downloads](https://img.shields.io/open-vsx/dt/amalnandanp/claude-account-manager?label=open%20vsx%20downloads&logo=eclipseide&logoColor=white)](https://open-vsx.org/extension/amalnandanp/claude-account-manager)
 [![License: MIT](https://img.shields.io/github/license/Amalnandanp/multi-account-for-claude-code?logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxNiAxNiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utd2lkdGg9IjEuMjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI%2BPHBhdGggZD0iTTggMi41djExTTUgMTMuNWg2TTMgNC41aDEwTTMgNC41IDEuMjUgOS41TTMgNC41bDEuNzUgNU0xMyA0LjVsLTEuNzUgNU0xMyA0LjVsMS43NSA1Ii8%2BPHBhdGggZD0iTTEuMjUgOS41aDMuNWExLjc1IDEuNzUgMCAwIDEtMy41IDB6TTExLjI1IDkuNWgzLjVhMS43NSAxLjc1IDAgMCAxLTMuNSAweiIgZmlsbD0iI2ZmZiIvPjwvc3ZnPg%3D%3D)](LICENSE)
 
-![Account Hub for Claude: Every Claude account, in one place. Switch in one click, see each account's limits, and know before you run out. Features: one-click switch, usage forecast, limit alerts, pin per project. Beside it, the Work and Personal account cards and the weekly usage chart, with handwritten notes: pin an account to a project, switch accounts in one click, each day's 5-hour sessions, and forecast for the days ahead.](images/readme-banner.png)
+![Account Hub for Claude: Every Claude account, in one place. Switch in one click, see each account's limits, and know before you run out. Features: one-click switch, usage forecast, limit alerts, pin per project. Beside it, the Work and Personal account cards and the weekly usage chart, with handwritten notes: pin an account to a project, switch accounts in one click, each day's 5-hour sessions, and forecast for the days ahead.](images/readme-banner.webp)
 
 Account Hub for Claude lets you switch the Claude Code extension in VS Code between your Claude accounts in one click, and see each account's usage in detail: its limits, history and a forecast for the week. It's designed with care for the small details, fits right into your light or dark theme, and lets you tune its alerts and reminders to the way you work.
 
@@ -46,7 +46,7 @@ From then on, click the account name in the status bar to switch.
 
 ### Add multiple accounts
 
-![Adding an account in three steps. Click Add account; a New account card opens your browser to sign in; paste the code from the browser and click Continue; a green Signed in as client@example.com message appears and Client joins the list below Work.](images/readme/feature-add-accounts.png)
+![Adding an account in three steps. Click Add account; a New account card opens your browser to sign in; paste the code from the browser and click Continue; a green Signed in as client@example.com message appears and Client joins the list below Work.](images/readme/feature-add-accounts.webp)
 
 Click **Add account**. A sign-in card appears at the top of the list and your browser opens on Claude's sign-in page.
 
@@ -58,7 +58,7 @@ When you're signed in, the account joins the list, named after your login. Each 
 
 ### Switch in one click
 
-![Switching in three steps. Work is Active and Personal Inactive; clicking the Inactive pill on Personal shows Switched; then Personal is Active and Work Inactive.](images/readme/feature-switch.png)
+![Switching in three steps. Work is Active and Personal Inactive; clicking the Inactive pill on Personal shows Switched; then Personal is Active and Work Inactive.](images/readme/feature-switch.webp)
 
 Every account is a card in the **Account Hub** sidebar. The active one has a lilac border and a green **Active** pill. You can switch in four ways:
 
@@ -71,7 +71,7 @@ The window reloads so Claude Code starts with the new account. Untick **Reload w
 
 ### Manage your accounts
 
-![Account cards. Work with More details open: plan Max, organization Example Studio, the 5-hour session at 62% and the weekly limit at 35% with reset times. Work being renamed on its card. Personal with its More actions menu open: Activate this account, Rename, Open config folder, Sign out and Remove. Personal pinned to the project.](images/readme/feature-manage.png)
+![Account cards. Work with More details open: plan Max, organization Example Studio, the 5-hour session at 62% and the weekly limit at 35% with reset times. Work being renamed on its card. Personal with its More actions menu open: Activate this account, Rename, Open config folder, Sign out and Remove. Personal pinned to the project.](images/readme/feature-manage.webp)
 
 Each card shows the name and email. The ring around the avatar fills as the 5-hour session is used; point at the avatar to see the exact %. Open **More details** for the plan, the organization, and both limits with when they reset.
 
@@ -82,7 +82,7 @@ Each card shows the name and email. The ring around the avatar fills as the 5-ho
 
 ### Usage and forecast
 
-![The Usage view in three modes. Week: one block per 5-hour session in each day's bar, a forecast for the days ahead, and daily averages. Day: today hour by hour, split into its 5-hour sessions. Models: Opus 5.5 58%, Sonnet 5.5 30%, Haiku 5.5 9% and others 3%.](images/readme/feature-usage.png)
+![The Usage view in three modes. Week: one block per 5-hour session in each day's bar, a forecast for the days ahead, and daily averages. Day: today hour by hour, split into its 5-hour sessions. Models: Opus 5.5 58%, Sonnet 5.5 30%, Haiku 5.5 9% and others 3%.](images/readme/feature-usage.webp)
 
 The **Usage** view charts how an account uses its limits. With two or more accounts, pick which one to show. Use ‹ › to go back through earlier weeks and days.
 
@@ -95,7 +95,7 @@ History starts when you install the extension and is kept for 10 weeks. When the
 
 ### Status bar
 
-![The status bar reads Work · 62%. Hovering it shows the account, its Max plan, a ring for the session (62%) and the weekly limit (35%) with reset times, and links to switch account, refresh and settings. Clicking it opens the account switcher, listing each account with its plan, email and status, plus Add account and Manage accounts.](images/readme/feature-status-bar.png)
+![The status bar reads Work · 62%. Hovering it shows the account, its Max plan, a ring for the session (62%) and the weekly limit (35%) with reset times, and links to switch account, refresh and settings. Clicking it opens the account switcher, listing each account with its plan, email and status, plus Add account and Manage accounts.](images/readme/feature-status-bar.webp)
 
 - **Live usage:** The status bar shows the active account and its usage (`Personal · 30%`). At 80% the text turns lilac, and when a limit is reached it shows the reset time instead.
 - **Account details:** Hover it to see the plan and both limits as rings with their reset times, plus links to switch, refresh and open settings.
@@ -103,7 +103,7 @@ History starts when you install the extension and is kept for 10 weeks. When the
 
 ### Manage alerts
 
-![The Settings view with its Switching and Usage alerts options, surrounded by handwritten example alerts, each pointing at the setting that controls it: 80% of the 5-hour limit, a 50% nudge, the weekly limit reached, a pinned-project reminder, the 5-hour limit reached and a sign-in that expires tomorrow.](images/readme/feature-alerts.png)
+![The Settings view with its Switching and Usage alerts options, surrounded by handwritten example alerts, each pointing at the setting that controls it: 80% of the 5-hour limit, a 50% nudge, the weekly limit reached, a pinned-project reminder, the 5-hour limit reached and a sign-in that expires tomorrow.](images/readme/feature-alerts.webp)
 
 - **Usage alerts:** A notification when the active account reaches an alert level of its 5-hour session or its weekly limit (80% and 100% by default, 50% optional), with a button to switch to another account. Each alert shows once per limit window.
 - **Sign-in expiry alert:** A warning a day before an account's sign-in expires, with "Sign in again".
