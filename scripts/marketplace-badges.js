@@ -73,8 +73,7 @@ async function main() {
   if (openvsx) point.openvsx = openvsx;
   const github = await tryRead('GitHub', readGitHub);
   if (github) point.github = github;
-  // Downloads on both stores (each counts updates too), so the two add up like for like.
-  point.total = (marketplace.downloadCount || 0) + ((openvsx && openvsx.downloadCount) || 0);
+  point.total = totalOf(point);
   writeHistory(path.join(out, 'history.json'), point);
 }
 
@@ -126,6 +125,11 @@ async function readGitHub() {
   return gh;
 }
 
+/** The numbers each store shows on its page: Marketplace installs + Open VSX downloads. */
+function totalOf(p) {
+  return ((p.marketplace && p.marketplace.install) || 0) + ((p.openvsx && p.openvsx.downloadCount) || 0);
+}
+
 /** Adds today's point to history.json (replacing an earlier point from the same day). */
 function writeHistory(file, point) {
   let history = { points: [] };
@@ -137,6 +141,8 @@ function writeHistory(file, point) {
   }
   history.points = history.points.filter((p) => p && p.date !== point.date);
   history.points.push(point);
+  // Recount every day the same way, so the total stays comparable if its definition changes.
+  for (const p of history.points) if (p.marketplace) p.total = totalOf(p);
   history.points.sort((a, b) => (a.date < b.date ? -1 : 1));
   const tmp = `${file}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(history, null, 1) + '\n');
