@@ -8,7 +8,7 @@ CLAUDE.md
 **/*.tmp
 media/icons/**
 media/codicons/**
-images/readme-banner.webp
+images/readme-banner.*
 images/readme/**
 scripts/**
 docs/**
