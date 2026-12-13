@@ -2,6 +2,11 @@
 
 All notable changes to Account Hub for Claude (formerly Account Switcher for Claude). Each release groups its changes under **New features**, **Design and usability**, **Fixes**, **Security and privacy** and **Under the hood**.
 
+## 2.9.1 — 2026-12-14
+
+### Under the hood
+- The extension's page on the Marketplace and Open VSX loads faster: its pictures are about 0.3 MB in total instead of 7.7 MB. The extension itself is unchanged.
+
 ## 2.9.0 — 2026-12-12
 
 ### New features
