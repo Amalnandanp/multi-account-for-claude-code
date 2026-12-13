@@ -2,6 +2,7 @@
 
 [![VS Code Marketplace version](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FAmalnandanp%2Fmulti-account-for-claude-code%2Fbadges%2Fversion.json)](https://marketplace.visualstudio.com/items?itemName=amalnandanp.claude-account-manager)
 [![VS Code Marketplace installs](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FAmalnandanp%2Fmulti-account-for-claude-code%2Fbadges%2Finstalls.json)](https://marketplace.visualstudio.com/items?itemName=amalnandanp.claude-account-manager)
+[![VS Code Marketplace downloads](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FAmalnandanp%2Fmulti-account-for-claude-code%2Fbadges%2Fdownloads.json)](https://marketplace.visualstudio.com/items?itemName=amalnandanp.claude-account-manager)
 [![Open VSX downloads](https://img.shields.io/open-vsx/dt/amalnandanp/claude-account-manager?label=open%20vsx%20downloads)](https://open-vsx.org/extension/amalnandanp/claude-account-manager)
 
 ![Every Claude account, one click away. Switch accounts and keep an eye on usage without leaving VS Code.](images/readme-banner.png)

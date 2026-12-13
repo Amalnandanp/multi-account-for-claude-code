@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Writes shields.io endpoint badges (version.json, installs.json, rating.json) for the
+// Writes shields.io endpoint badges (version.json, installs.json, downloads.json, rating.json) for the
 // VS Code Marketplace listing into the folder given as the first argument, and adds today's
 // numbers to history.json in the same folder (one point per day, earlier days kept).
 // shields.io retired its own Marketplace badges, so .github/workflows/badges.yml runs this
@@ -49,6 +49,8 @@ async function main() {
   const version = ext.versions && ext.versions[0] && ext.versions[0].version;
   if (!version) throw new Error('No version in the Marketplace answer');
   const installs = Number(stats.install) || 0;
+  // Downloads count every .vsix download from the Marketplace, updates included.
+  const downloads = Number(stats.downloadCount) || 0;
   const count = Number(stats.ratingcount) || 0;
   const rating = Number(stats.averagerating) || 0;
 
@@ -58,6 +60,7 @@ async function main() {
   const badges = {
     'version.json': badge('marketplace', `v${version}`, 'blue'),
     'installs.json': badge('installs', compact(installs), 'blue'),
+    'downloads.json': badge('downloads', compact(downloads), 'blue'),
     'rating.json': count
       ? badge('rating', `${rating.toFixed(1)}/5 (${count})`, rating >= 4 ? 'brightgreen' : rating >= 3 ? 'yellow' : 'orange')
       : badge('rating', 'no ratings yet', 'lightgrey'),
