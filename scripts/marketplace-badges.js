@@ -1,14 +1,20 @@
 #!/usr/bin/env node
 // Writes shields.io endpoint badges (version.json, installs.json, rating.json) for the
-// VS Code Marketplace listing into the folder given as the first argument.
+// VS Code Marketplace listing into the folder given as the first argument, and adds today's
+// numbers to history.json in the same folder (one point per day, earlier days kept).
 // shields.io retired its own Marketplace badges, so .github/workflows/badges.yml runs this
 // daily and pushes the files to the `badges` branch. Needs Node 18+ (global fetch).
+//
+// history.json: { points: [{ date, marketplace: {...}, openvsx: {...}, github: {...}, total }] }.
+// Each source is read on its own; one that fails is left out of that day's point.
 'use strict';
 const fs = require('fs');
 const path = require('path');
 
 const EXTENSION = 'amalnandanp.claude-account-manager';
 const URL = 'https://marketplace.visualstudio.com/_apis/public/gallery/extensionquery';
+const OPEN_VSX = 'https://open-vsx.org/api/amalnandanp/claude-account-manager';
+const REPO = process.env.GITHUB_REPOSITORY || 'Amalnandanp/multi-account-for-claude-code';
 
 function compact(n) {
   if (n >= 1e6) return (n / 1e6).toFixed(n >= 1e7 ? 0 : 1).replace(/\.0$/, '') + 'M';
@@ -46,6 +52,9 @@ async function main() {
   const count = Number(stats.ratingcount) || 0;
   const rating = Number(stats.averagerating) || 0;
 
+  const marketplace = { version };
+  for (const [k, v] of Object.entries(stats)) if (Number.isFinite(Number(v))) marketplace[k] = Number(v);
+
   const badges = {
     'version.json': badge('marketplace', `v${version}`, 'blue'),
     'installs.json': badge('installs', compact(installs), 'blue'),
@@ -58,6 +67,81 @@ async function main() {
     fs.writeFileSync(path.join(out, name), JSON.stringify(body) + '\n');
     console.log(`${name}: ${body.message}`);
   }
+
+  const point = { date: new Date().toISOString().slice(0, 10), marketplace };
+  const openvsx = await tryRead('Open VSX', readOpenVsx);
+  if (openvsx) point.openvsx = openvsx;
+  const github = await tryRead('GitHub', readGitHub);
+  if (github) point.github = github;
+  // Downloads on both stores (each counts updates too), so the two add up like for like.
+  point.total = (marketplace.downloadCount || 0) + ((openvsx && openvsx.downloadCount) || 0);
+  writeHistory(path.join(out, 'history.json'), point);
+}
+
+async function tryRead(name, fn) {
+  try {
+    return await fn();
+  } catch (err) {
+    console.warn(`${name} skipped: ${err.message || err}`);
+    return undefined;
+  }
+}
+
+async function getJson(url, headers = {}) {
+  const res = await fetch(url, { headers: { Accept: 'application/json', ...headers }, signal: AbortSignal.timeout(30000) });
+  if (!res.ok) throw new Error(`HTTP ${res.status} from ${url}`);
+  return { data: await res.json(), res };
+}
+
+async function readOpenVsx() {
+  const { data } = await getJson(OPEN_VSX);
+  const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : undefined);
+  return {
+    version: data.version,
+    downloadCount: num(data.downloadCount),
+    averageRating: num(data.averageRating),
+    reviewCount: num(data.reviewCount),
+  };
+}
+
+async function readGitHub() {
+  const headers = { 'X-GitHub-Api-Version': '2022-11-28' };
+  if (process.env.GITHUB_TOKEN) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
+  const api = `https://api.github.com/repos/${REPO}`;
+  const { data: repo } = await getJson(api, headers);
+  const gh = {
+    stars: repo.stargazers_count,
+    forks: repo.forks_count,
+    watchers: repo.subscribers_count,
+    openIssues: repo.open_issues_count,
+  };
+  // Commits on the default branch: ask for one per page and read the last page number.
+  const { res } = await getJson(`${api}/commits?per_page=1&sha=${encodeURIComponent(repo.default_branch)}`, headers);
+  const last = /[?&]page=(\d+)>; rel="last"/.exec(res.headers.get('link') || '');
+  if (last) gh.commits = Number(last[1]);
+  // .vsix downloads from GitHub Releases.
+  const { data: releases } = await getJson(`${api}/releases?per_page=100`, headers);
+  gh.releases = releases.length;
+  gh.releaseDownloads = releases.reduce((n, r) => n + (r.assets || []).reduce((m, a) => m + (a.download_count || 0), 0), 0);
+  return gh;
+}
+
+/** Adds today's point to history.json (replacing an earlier point from the same day). */
+function writeHistory(file, point) {
+  let history = { points: [] };
+  try {
+    const old = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (old && Array.isArray(old.points)) history = old;
+  } catch (err) {
+    if (err.code !== 'ENOENT') throw new Error(`history.json could not be read, so it was left as it is: ${err.message}`);
+  }
+  history.points = history.points.filter((p) => p && p.date !== point.date);
+  history.points.push(point);
+  history.points.sort((a, b) => (a.date < b.date ? -1 : 1));
+  const tmp = `${file}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(history, null, 1) + '\n');
+  fs.renameSync(tmp, file);
+  console.log(`history.json: ${history.points.length} day(s), total ${point.total}`);
 }
 
 main().catch((err) => {
