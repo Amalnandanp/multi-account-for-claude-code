@@ -1,113 +1,119 @@
 # Account Hub for Claude
 
-[![VS Code Marketplace version](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FAmalnandanp%2Fmulti-account-for-claude-code%2Fbadges%2Fversion.json)](https://marketplace.visualstudio.com/items?itemName=amalnandanp.claude-account-manager)
-[![VS Code Marketplace installs](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FAmalnandanp%2Fmulti-account-for-claude-code%2Fbadges%2Finstalls.json)](https://marketplace.visualstudio.com/items?itemName=amalnandanp.claude-account-manager)
-[![VS Code Marketplace downloads](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FAmalnandanp%2Fmulti-account-for-claude-code%2Fbadges%2Fdownloads.json)](https://marketplace.visualstudio.com/items?itemName=amalnandanp.claude-account-manager)
-[![Open VSX downloads](https://img.shields.io/open-vsx/dt/amalnandanp/claude-account-manager?label=open%20vsx%20downloads)](https://open-vsx.org/extension/amalnandanp/claude-account-manager)
+[![VS Code Marketplace version](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FAmalnandanp%2Fmulti-account-for-claude-code%2Fbadges%2Fversion.json&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4Ij48cmVjdCB3aWR0aD0iMTI4IiBoZWlnaHQ9IjEyOCIgcng9IjMwIiBmaWxsPSIjMUUxQTI4Ii8%2BPGNpcmNsZSBjeD0iNTAiIGN5PSI2NCIgcj0iMzAiIGZpbGw9IiNGNEEyN0UiLz48Y2lyY2xlIGN4PSI3OCIgY3k9IjY0IiByPSIzMCIgZmlsbD0iIzdEQjZFQyIvPjxwYXRoIGQ9Ik02NCAzNy40N0EzMCAzMCAwIDAgMSA2NCA5MC41M0EzMCAzMCAwIDAgMSA2NCAzNy40N1oiIGZpbGw9IiNBOThCRTAiLz48Y2lyY2xlIGN4PSI5OCIgY3k9IjQwIiByPSIxMCIgZmlsbD0iIzFFMUEyOCIvPjxjaXJjbGUgY3g9Ijk4IiBjeT0iNDAiIHI9IjYuNSIgZmlsbD0iI0Y3RjNFRSIvPjwvc3ZnPg%3D%3D)](https://marketplace.visualstudio.com/items?itemName=amalnandanp.claude-account-manager)
+[![VS Code Marketplace installs](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FAmalnandanp%2Fmulti-account-for-claude-code%2Fbadges%2Finstalls.json&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4Ij48cmVjdCB3aWR0aD0iMTI4IiBoZWlnaHQ9IjEyOCIgcng9IjMwIiBmaWxsPSIjMUUxQTI4Ii8%2BPGNpcmNsZSBjeD0iNTAiIGN5PSI2NCIgcj0iMzAiIGZpbGw9IiNGNEEyN0UiLz48Y2lyY2xlIGN4PSI3OCIgY3k9IjY0IiByPSIzMCIgZmlsbD0iIzdEQjZFQyIvPjxwYXRoIGQ9Ik02NCAzNy40N0EzMCAzMCAwIDAgMSA2NCA5MC41M0EzMCAzMCAwIDAgMSA2NCAzNy40N1oiIGZpbGw9IiNBOThCRTAiLz48Y2lyY2xlIGN4PSI5OCIgY3k9IjQwIiByPSIxMCIgZmlsbD0iIzFFMUEyOCIvPjxjaXJjbGUgY3g9Ijk4IiBjeT0iNDAiIHI9IjYuNSIgZmlsbD0iI0Y3RjNFRSIvPjwvc3ZnPg%3D%3D)](https://marketplace.visualstudio.com/items?itemName=amalnandanp.claude-account-manager)
+[![Open VSX downloads](https://img.shields.io/open-vsx/dt/amalnandanp/claude-account-manager?label=open%20vsx%20downloads&logo=eclipseide&logoColor=white)](https://open-vsx.org/extension/amalnandanp/claude-account-manager)
+[![License: MIT](https://img.shields.io/github/license/Amalnandanp/multi-account-for-claude-code?logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxNiAxNiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utd2lkdGg9IjEuMjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI%2BPHBhdGggZD0iTTggMi41djExTTUgMTMuNWg2TTMgNC41aDEwTTMgNC41IDEuMjUgOS41TTMgNC41bDEuNzUgNU0xMyA0LjVsLTEuNzUgNU0xMyA0LjVsMS43NSA1Ii8%2BPHBhdGggZD0iTTEuMjUgOS41aDMuNWExLjc1IDEuNzUgMCAwIDEtMy41IDB6TTExLjI1IDkuNWgzLjVhMS43NSAxLjc1IDAgMCAxLTMuNSAweiIgZmlsbD0iI2ZmZiIvPjwvc3ZnPg%3D%3D)](LICENSE)
 
-![Every Claude account, one click away. Switch accounts and keep an eye on usage without leaving VS Code.](images/readme-banner.png)
+![Account Hub for Claude: Every Claude account, in one place. Switch in one click, see each account's limits, and know before you run out. Features: one-click switch, usage forecast, limit alerts, pin per project. Beside it, the Work and Personal account cards and the weekly usage chart, with handwritten notes: pin an account to a project, switch accounts in one click, each day's 5-hour sessions, and forecast for the days ahead.](images/readme-banner.png)
 
-*Formerly Account Switcher for Claude.* Use several Claude accounts in VS Code, such as **work** and **personal**, and switch between them in one click. You never have to log out and log in again.
+Account Hub for Claude lets you switch the Claude Code extension in VS Code between your Claude accounts in one click, and see each account's usage in detail: its limits, history and a forecast for the week. It's designed with care for the small details, fits right into your light or dark theme, and lets you tune its alerts and reminders to the way you work.
 
-**No setup needed.** Install it, and your current Claude login is already the first account. Add another account from the sidebar and sign in in your browser. There is nothing to configure, no terminal and no API key.
+### Install
 
-**[Install from the Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=amalnandanp.claude-account-manager)**, or run `ext install amalnandanp.claude-account-manager` in VS Code's Quick Open (Ctrl+P / Cmd+P).
+- **VS Code:** [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=amalnandanp.claude-account-manager), or run `ext install amalnandanp.claude-account-manager` in Quick Open (Ctrl+P / Cmd+P).
+- **Cursor, Windsurf, VSCodium** and other VS Code–based editors: [Open VSX](https://open-vsx.org/extension/amalnandanp/claude-account-manager), or search for `amalnandanp.claude-account-manager` in the Extensions view.
 
-Using **Cursor, Windsurf, VSCodium** or another VS Code–based editor? **[Get it from Open VSX](https://open-vsx.org/extension/amalnandanp/claude-account-manager)**, or search for `amalnandanp.claude-account-manager` in the editor's Extensions view.
+
 
 > **Unofficial.** This extension is a community project. It is not made, endorsed or supported by Anthropic. "Claude" and "Claude Code" are trademarks of Anthropic, PBC.
 
+
+
 ## Features at a glance
 
-- **[Switch in one click](#switch-in-one-click):** from an account's card, the status bar or the quick pick.
-- **[Add an account without a terminal](#add-an-account-without-a-terminal):** sign in in your browser; the sidebar does the rest.
-- **[See every account at a glance](#see-every-account-at-a-glance):** a ring around each avatar shows the 5-hour session; **More details** shows the plan and both limits.
-- **[Usage history](#usage-history):** a Day, Week and Models chart for any account, with a forecast for the week.
-- **[Usage in the status bar](#usage-in-the-status-bar):** the active account and how much is left, wherever you are in the editor.
-- **[Limit alerts](#limit-alerts):** a notification at 80% and 100% of a limit, and a day before a sign-in expires.
-- **[Pin an account to a project](#pin-an-account-to-a-project):** a reminder to use your work account in a work repository.
-- **[Settings in the sidebar](#settings-in-the-sidebar):** every option in plain words, no searching VS Code settings.
+| Feature | What it does |
+| --- | --- |
+| [Add multiple accounts](#add-multiple-accounts) | Add as many Claude accounts as you need. Sign in in your browser; no terminal. |
+| [Switch in one click](#switch-in-one-click) | Switch from an account's card, the status bar or the quick pick. |
+| [Manage your accounts](#manage-your-accounts) | • **Rename:** give an account a new name, right on its card.<br>• **Sign in and out:** sign in and out of any account right from the extension.<br>• **Remove:** sign out and move the account's folder to the Trash.<br>• **Pin to a project:** get a reminder to switch when you open that project with another account. |
+| [Usage and forecast](#usage-and-forecast) | • **Limits:** how much of the 5-hour session and the weekly limit each account has used.<br>• **Day:** usage for each hour of the day.<br>• **Week:** usage for each day, with a forecast for the rest of the week.<br>• **Models:** how much each model is used. |
+| [Status bar](#status-bar) | • **Live usage:** the active account's name and usage, always in view.<br>• **Account details:** hover to see its plan, both limits and when they reset.<br>• **Quick switch:** click to pick any account and switch to it. |
+| [Manage alerts](#manage-alerts) | • **Usage alerts:** a notification when the 5-hour or the weekly limit reaches 50%, 80% or 100%.<br>• **Sign-in expiry alert:** a warning a day before a sign-in expires.<br>• **Pinned account reminder:** a reminder to switch when you open a project with an account other than the one pinned to it.<br>*Highly customizable: turn any alert on or off and choose its levels in Settings.* |
 
-## Switch in one click
+## Getting started
 
-![Hovering the Work card and clicking its Inactive pill. The pill shows Switched and the status bar changes from Personal · 30% to Work · 12%.](images/readme/switch-account.gif)
+Requires the [Claude Code](https://marketplace.visualstudio.com/items?itemName=anthropic.claude-code) extension. The account you're already signed in with shows up as the first account.
 
-Every account is a card in the **Account Hub** sidebar. The active one has a lilac border and a green **Active** pill. Click another account's **Inactive** pill to switch: it confirms with **Switched**, then settles on **Active**, and the status bar follows straight away.
+1. Install Account Hub for Claude (see [Install](#install)).
+2. Open **Account Hub** in the activity bar and click **Add account**.
+3. Sign in in the browser window that opens. If the page shows a code, paste it into the box in the sidebar. The account is added and named after your login.
+4. Click the account's **Inactive** pill to make it active. The window reloads with the new account.
 
-The window reloads so Claude Code starts with the new account. Untick **Reload window after switching** in Settings if you'd rather confirm first. You can also switch from the status bar or with **Account Hub: Switch Account**.
+From then on, click the account name in the status bar to switch.
 
-## Add an account without a terminal
+## Features
 
-![Clicking Add account opens a sign-in card with the sign-in link, a code box and Continue. After sign-in a green Signed in as message appears and the new account joins the list.](images/readme/add-account.gif)
+### Add multiple accounts
+
+![Adding an account in three steps. Click Add account; a New account card opens your browser to sign in; paste the code from the browser and click Continue; a green Signed in as client@example.com message appears and Client joins the list below Work.](images/readme/feature-add-accounts.png)
 
 Click **Add account**. A sign-in card appears at the top of the list and your browser opens on Claude's sign-in page.
 
 - The card keeps the sign-in link, so you can open it again or copy it.
 - If the browser shows a code, paste it and click **Continue**.
-- If the code has expired, the card says so in plain words and you can try again.
+- If the code didn't work or has expired, the card says so and you can try again.
 
-When you're signed in, the account joins the list, named after your login. Each email can be connected to one account only, so the same login never appears twice.
+When you're signed in, the account joins the list, named after your login. Each email can be connected to one account only: adding an email that is already added shows a message and adds nothing. You can rename it any time from its card.
 
-## See every account at a glance
+### Switch in one click
 
-![Account cards in a dark and a light theme. Work is active, with More details open showing the plan, the organization, the 5-hour session at 62% and the weekly limit at 35%. Personal is inactive, and Client is not signed in and has a Sign in button.](images/readme/accounts.png)
+![Switching in three steps. Work is Active and Personal Inactive; clicking the Inactive pill on Personal shows Switched; then Personal is Active and Work Inactive.](images/readme/feature-switch.png)
 
-Each card shows the name and email. The ring around the avatar fills as the 5-hour session is used; point at the avatar to see the exact %. Open **More details** for the plan, the organization, and both limits with when each resets.
+Every account is a card in the **Account Hub** sidebar. The active one has a lilac border and a green **Active** pill. You can switch in four ways:
 
-- **Rename** happens in place: the name turns into a field with save and cancel.
-- The **⋯** menu has **Sign out** and **Remove…**. Remove asks once and signs the account out; your Claude account and chats are not deleted.
-- An account that isn't signed in has a **Sign in** button; one whose sign-in has expired offers **Sign in again**.
+- **The card:** click another account's "Inactive" pill. It confirms with "Switched", then settles on "Active".
+- **The status bar:** click the account name and pick an account.
+- **The quick pick:** run "Account Hub: Switch Account" from the Command Palette.
+- **A pin reminder:** click "Switch" when a project opens with another account than its pinned one.
 
-The sidebar takes its colours from your VS Code theme and adds one lilac accent, with green for the active account and pale red only for errors.
+The window reloads so Claude Code starts with the new account. Untick **Reload window after switching** in Settings if you'd rather confirm first.
 
-## Usage history
+### Manage your accounts
 
-![The Usage view in three modes. Week: one bar per day with a forecast, 48% of the weekly limit used. Day: one bar per hour, 6.3% used today. Models: Opus 5.5 58%, Sonnet 5.5 30%, Haiku 5.5 9%.](images/readme/usage-history.png)
+![Account cards. Work with More details open: plan Max, organization Example Studio, the 5-hour session at 62% and the weekly limit at 35% with reset times. Work being renamed on its card. Personal with its More actions menu open: Activate this account, Rename, Open config folder, Sign out and Remove. Personal pinned to the project.](images/readme/feature-manage.png)
 
-The **Usage** view charts how an account uses its limits. With two or more accounts, pick which one to show.
+Each card shows the name and email. The ring around the avatar fills as the 5-hour session is used; point at the avatar to see the exact %. Open **More details** for the plan, the organization, and both limits with when they reset.
 
-- **Week:** one bar per day, from one weekly reset to the next. Today is bright, and dashed bars show the forecast. The card below says where the week is heading, your average day, your busiest day and how this week compares with last week.
-- **Day:** hour by hour, with the 5-hour session windows of that day.
-- **Models:** which models used the most tokens this week, read from Claude Code's session files on this computer.
+- **Rename:** Point at the card and click the pencil. The name turns into a field with save and cancel.
+- **Sign in and out:** A card that is not signed in, or whose sign-in has expired, shows "Sign in". Choose "Sign out" in the card's "⋯" menu: it asks inside the card, and the account stays in the list.
+- **Remove:** Choose "Remove…" in the card's "⋯" menu. It asks inside the card, then signs the account out and removes it from the list. Your Claude account and chats are not deleted. You can also sign out or remove the account Claude is using, or the one this project is pinned to. The card then offers "Sign out anyway" or "Remove anyway" and says what else happens: the account is unpinned, and Claude switches to another signed-in account.
+- **Pin to a project:** Click the pin on an account's card to pin it to the open project. When the project opens with another account, a notification asks whether to switch to the pinned one ("Switch" or "Not now"). Nothing switches without asking. Click the filled pin to unpin.
 
-Use ‹ › to go back through earlier weeks and days. History starts when you install the extension and is kept for 10 weeks. When the numbers are more than 10 minutes old, the extension asks Claude Code to fetch fresh ones in the background (`claude -p /usage`, which starts no conversation and uses nothing from your limits).
+### Usage and forecast
 
-## Usage in the status bar
+![The Usage view in three modes. Week: one block per 5-hour session in each day's bar, a forecast for the days ahead, and daily averages. Day: today hour by hour, split into its 5-hour sessions. Models: Opus 5.5 58%, Sonnet 5.5 30%, Haiku 5.5 9% and others 3%.](images/readme/feature-usage.png)
 
-![The status bar reads Personal · 30%. Its hover card shows the account, its plan, a ring each for the session and weekly limits with reset times, and links to switch account, refresh and settings.](images/readme/status-bar-hover.png)
+The **Usage** view charts how an account uses its limits. With two or more accounts, pick which one to show. Use ‹ › to go back through earlier weeks and days.
 
-The status bar shows the active account and its usage (`Personal · 30%`). At 80% the text turns lilac, and when a limit is reached it shows the reset time instead. Hover it to see both limits as rings with reset times. Click it to open the quick pick:
+- **Limits:** Each card's "More details" shows how much of the 5-hour session and the weekly limit is used, and when each resets.
+- **Day:** Hour by hour, with the 5-hour session windows of that day.
+- **Week:** One bar per day, from one weekly reset to the next. Today is bright, and dashed bars show the forecast. The card below says where the week is heading, your average day, your busiest day and how this week compares with last week.
+- **Models:** Which models used the most tokens this week, read from Claude Code's session files on this computer.
 
-![Quick pick listing each account with its avatar, plan, email and session usage, plus Add account and Manage accounts.](images/readme/quick-pick.png)
+History starts when you install the extension and is kept for 10 weeks. When the numbers are more than 10 minutes old, the extension asks Claude Code to fetch fresh ones in the background (`claude -p /usage`, which starts no conversation and uses nothing from your limits).
 
-## Limit alerts
+### Status bar
 
-![VS Code notifications in a dark and a light theme: Work has used 50% of its 5-hour limit, Work has used 80% of its weekly limit, Work has reached its 5-hour limit, and Work's sign-in expires tomorrow with a Sign in again button.](images/readme/limit-alerts.png)
+![The status bar reads Work · 62%. Hovering it shows the account, its Max plan, a ring for the session (62%) and the weekly limit (35%) with reset times, and links to switch account, refresh and settings. Clicking it opens the account switcher, listing each account with its plan, email and status, plus Add account and Manage accounts.](images/readme/feature-status-bar.png)
 
-A notification appears when the active account reaches 80% and 100% of its 5-hour or weekly limit, once per limit window, with a button to switch to another account. A day before an account's sign-in expires, you get a notification with **Sign in again**. Choose the levels (50%, 80%, 100%) or turn alerts off in Settings.
+- **Live usage:** The status bar shows the active account and its usage (`Personal · 30%`). At 80% the text turns lilac, and when a limit is reached it shows the reset time instead.
+- **Account details:** Hover it to see the plan and both limits as rings with their reset times, plus links to switch, refresh and open settings.
+- **Quick switch:** Click it to pick any account and switch to it.
 
-## Pin an account to a project
+### Manage alerts
 
-Click the pin on an account's card to pin it to the open project. When the project opens with another account, a notification asks whether to switch to the pinned one (**Switch** or **Not now**). It only asks while the pinned account is signed in and has limit left, and nothing switches without asking. Click the filled pin to unpin, or turn the reminder off in Settings.
+![The Settings view with its Switching and Usage alerts options, surrounded by handwritten example alerts, each pointing at the setting that controls it: 80% of the 5-hour limit, a 50% nudge, the weekly limit reached, a pinned-project reminder, the 5-hour limit reached and a sign-in that expires tomorrow.](images/readme/feature-alerts.png)
 
-## Settings in the sidebar
+- **Usage alerts:** A notification when the active account reaches an alert level of its 5-hour session or its weekly limit (80% and 100% by default, 50% optional), with a button to switch to another account. Each alert shows once per limit window.
+- **Sign-in expiry alert:** A warning a day before an account's sign-in expires, with "Sign in again".
+- **Pinned account reminder:** When a project opens with another account than the one pinned to it, a notification offers "Switch" or "Not now". It only asks while the pinned account is signed in and has limit left.
 
-![The Settings view: Switching (reload window, terminals, pinned account reminder), Usage alerts (5-hour limit, weekly limit, levels 50/80/100%, sign-in expiry) and Help (How switching works, What's new, Report a problem, Rate the extension).](images/readme/settings.png)
+*Highly customizable: turn any alert on or off and choose its levels in the **Settings** view, under Accounts and Usage.*
 
-The **Settings** view, under Accounts and Usage, holds every option with a short ⓘ explanation. **Help** links to how switching works, what's new in each version and a pre-filled problem report.
+## Reference
 
-## Getting started
-
-You need the [Claude Code](https://marketplace.visualstudio.com/items?itemName=anthropic.claude-code) extension. It includes the `claude` program this extension uses to sign in.
-
-1. Install [Account Hub for Claude](https://marketplace.visualstudio.com/items?itemName=amalnandanp.claude-account-manager) (or from [Open VSX](https://open-vsx.org/extension/amalnandanp/claude-account-manager) in Cursor, Windsurf and VSCodium). Your current Claude login and any `~/.claude-*` folders appear as accounts.
-2. Open **Account Hub** in the activity bar and click **Add account**.
-3. Sign in in your browser. The account is added and named after your login.
-4. Click the account's **Inactive** pill to make it active. The window reloads with the new account.
-
-From then on, click the account name in the status bar to switch.
-
-## Settings
+### Settings
 
 All of these are in the **Settings** view; you can also set them in VS Code's settings.
 
@@ -122,13 +128,14 @@ All of these are in the **Settings** view; you can also set them in VS Code's se
 | `claudeMultiAccount.alerts.signInExpiry` | `true` | Notify a day before an account's sign-in expires |
 | `claudeMultiAccount.claudePath` | empty | Full path to the `claude` program. Empty means find it automatically, including the copy inside the Claude Code extension. User setting only: projects cannot set it |
 
-## Commands
+### Commands
 
 | Command | What it does |
 | --- | --- |
 | `Account Hub: Switch Account` | Pick the active account |
 | `Account Hub: Add Account` | Add a new account |
 | `Account Hub: Manage Accounts` | Open the accounts sidebar |
+| `Account Hub: Refresh` | Reload the account list and fetch fresh usage for the active account |
 | `Account Hub: Refresh Usage` | Fetch fresh usage for the account shown in the Usage view |
 | `Account Hub: Pin Current Account to This Project` | Pin the active account to this project |
 | `Account Hub: Unpin This Project` | Remove the project's pin |
@@ -156,16 +163,31 @@ To report a security problem, see [SECURITY.md](SECURITY.md).
 
 ## Requirements
 
-- VS Code 1.94 or later (the same as the Claude Code extension).
-- The [Claude Code](https://marketplace.visualstudio.com/items?itemName=anthropic.claude-code) extension, or the Claude Code CLI. The sidebar tells you if either is missing or too old.
-- Works on macOS, Windows and Linux, and over Remote SSH, WSL and containers. In those setups the sign-in page opens in your local browser.
+| What | Needed |
+| --- | --- |
+| Editor | VS Code 1.94 or later (the same as the Claude Code extension), or a VS Code–based editor such as Cursor, Windsurf or VSCodium |
+| Claude Code | The [Claude Code](https://marketplace.visualstudio.com/items?itemName=anthropic.claude-code) extension, or the Claude Code CLI. The sidebar tells you if either is missing or too old |
+| System | macOS, Windows or Linux, also over Remote SSH, WSL and containers. In those setups the sign-in page opens in your local browser |
 
-## Notes
+## Troubleshooting
 
-- Removing an account signs it out and moves its folder (settings, history and projects) to the Trash. You can choose to keep the folder instead. The default `~/.claude` folder is never deleted.
-- Terminals that were already open keep their old account. Open a new terminal after switching.
-- If your browser is already logged in to the other account when you sign in, log out there first or use a private window.
+**What happens to an account's files when I remove it?**
+Removing an account signs it out and moves its folder (settings, history and projects) to the Trash. You can choose to keep the folder instead. The default `~/.claude` folder is never deleted.
+
+**A terminal still uses the old account after switching.**
+Terminals that were already open keep their old account. Open a new terminal after switching.
+
+**Sign-in added the wrong account.**
+If your browser is already logged in to the other account when you sign in, log out there first or use a private window.
+
+## Feedback and support
+
+- **Report a problem:** [open a GitHub issue](https://github.com/Amalnandanp/multi-account-for-claude-code/issues/new), or use **Report a problem** in the Settings view, which fills in your extension, editor and system versions.
+- **Rate the extension:** on the [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=amalnandanp.claude-account-manager&ssr=false#review-details) or [Open VSX](https://open-vsx.org/extension/amalnandanp/claude-account-manager/reviews).
+- **Support the project:** [Buy me a coffee](https://buymeacoffee.com/amalnandanp).
 
 ## License
 
 [MIT](LICENSE)
+
+*Previously named Account Switcher for Claude.*
