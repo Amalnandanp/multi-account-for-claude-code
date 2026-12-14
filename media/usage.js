@@ -156,14 +156,22 @@
         'accent'
       );
     }
+    // In the first 24 hours of the week the forecast goes by past weeks; after that, by this week's pace.
+    const by = f && f.basis === 'lastWeek' ? 'Going by last week,' : f && f.basis === 'usual' ? 'Going by your usual week,' : 'At this pace';
     if (f && f.hitAt) {
       const when = sameDay(f.hitAt, state.now) ? 'today' : `on ${weekday(f.hitAt)}`;
-      return line(`At this pace you’ll hit 100% ${when} around ${hour(f.hitAt)}`, `100% by ${sameDay(f.hitAt, state.now) ? 'today' : weekday(f.hitAt)} ~${hour(f.hitAt)}`, 'accent');
+      return line(`${by} you’ll hit 100% ${when} around ${hour(f.hitAt)}`, `100% by ${sameDay(f.hitAt, state.now) ? 'today' : weekday(f.hitAt)} ~${hour(f.hitAt)}`, 'accent');
     }
-    if (f) return line(`At this pace you’ll be at about ${whole(f.end)} when it resets`, `~${whole(f.end)} by the reset`, 'accent');
-    if (w.firstDays) return line('Not enough days yet for a forecast. It appears after 2 full days.', 'Forecast after 2 full days', 'muted');
-    return line('The forecast appears after the first day of the week.', 'Forecast after day 1', 'muted');
+    if (f) return line(`${by} you’ll be at about ${whole(f.end)} when it resets`, `~${whole(f.end)} by the reset`, 'accent');
+    if (w.forecastFrom) {
+      const day = sameDay(w.forecastFrom, state.now) ? 'today' : weekday(w.forecastFrom);
+      return line(`The forecast starts ${day} at ${clock(w.forecastFrom)}.`, `Forecast from ${day === 'today' ? '' : `${day} `}${clock(w.forecastFrom)}`, 'muted');
+    }
+    return line('Not enough days yet for a forecast this week.', 'No forecast this week', 'muted');
   }
+  /** What an empty future day says: when the forecast starts. */
+  const notYet = (w) =>
+    w.forecastFrom ? `forecast from ${sameDay(w.forecastFrom, state.now) ? '' : `${weekday(w.forecastFrom)} `}${clock(w.forecastFrom)}` : 'no forecast this week';
 
   // ---------- 5-hour sessions ----------
 
@@ -203,7 +211,7 @@
         const why = w.forecast && w.forecast.reached ? 'limit reached' : 'likely at the limit';
         return { h: null, cls: 'none limit', tip: `${d} · ${why} · resets ${weekday(w.reset)} ${clock(w.reset)}` };
       }
-      if (s.kind === 'none') return { h: null, cls: 'none', tip: `${d} · ${s.start > state.now ? 'no forecast yet' : 'before history started'}` };
+      if (s.kind === 'none') return { h: null, cls: 'none', tip: `${d} · ${s.start > state.now ? notYet(w) : 'before history started'}` };
       const last = s.lastWeek != null ? ` · last week ${pct(s.lastWeek)}` : '';
       const n = (s.sessions || []).filter((x) => !x.unknown).length;
       const tip = `${d} · ${pct(s.value)}${s.kind === 'today' ? ' so far' : ''}${n ? ` · ${n} session${n === 1 ? '' : 's'}` : ''}${last}`;
