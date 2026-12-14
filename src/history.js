@@ -308,7 +308,8 @@ function weekView(readings, offset = 0, now = Date.now()) {
   const prevKnown = prevReset !== undefined && historyStart <= prevReset - WEEK + HOUR;
   const lastWeek = prevReset !== undefined && prevKnown ? daysOf(prevReset) : null;
 
-  // Forecast: the average day so far, or the usual amount for each weekday once two full past weeks are saved.
+  // Forecast: the average day so far, or the usual amount for each weekday once two full past weeks are saved
+  // (from the start of the week when at least one full past week is saved).
   const elapsedDays = Math.max((now - start) / DAY, 1);
   const average = current ? total / elapsedDays : total / 7;
   const fullWeeks = list
@@ -317,10 +318,15 @@ function weekView(readings, offset = 0, now = Date.now()) {
     .slice(0, 4)
     .map(daysOf)
     .filter(Boolean);
-  const usual = fullWeeks.length >= 2 ? Array.from({ length: n }, (_, i) => sum(fullWeeks.map((w) => w[i])) / fullWeeks.length) : null;
+  const pattern = fullWeeks.length ? Array.from({ length: n }, (_, i) => sum(fullWeeks.map((w) => w[i])) / fullWeeks.length) : null;
+  // In the first 24 hours of the week there is no pace yet: one or more full past weeks give the forecast instead.
+  const early = current && now - start < DAY && pattern !== null;
+  const daily = early || fullWeeks.length >= 2 ? pattern : null;
   /** What a whole day is expected to hold, scaled to the day's length (the part days at each end are shorter). */
-  const expect = (i) => (usual ? usual[i] : (average * len(i)) / DAY);
-  const canForecast = current && now - start >= DAY && now - historyStart >= 2 * DAY;
+  const expect = (i) => (daily ? daily[i] : (average * len(i)) / DAY);
+  const canForecast = current && (early || (now - start >= DAY && now - historyStart >= 2 * DAY));
+  // What an early forecast is based on: last week, or the usual week (two or more past weeks); later it follows this week's pace.
+  const basis = early ? (fullWeeks.length === 1 ? 'lastWeek' : 'usual') : 'pace';
   // The limit is reached once the % shows as 100%; nothing more can be used until the reset.
   const reached = total >= REACHED;
   const reachedAt = reached ? Math.min(...inWindow.filter((r) => r.p >= REACHED).map((r) => r.t)) : null;
@@ -335,7 +341,7 @@ function weekView(readings, offset = 0, now = Date.now()) {
     // never past 100%: the day the limit is hit gets only what is left, and the days after it nothing.
     let used = total;
     let hitAt = null;
-    const todayRate = Math.max(usual ? usual[todayIdx] / len(todayIdx) : 0, average / DAY);
+    const todayRate = Math.max(daily ? daily[todayIdx] / len(todayIdx) : 0, average / DAY);
     const restToday = todayRate * (bounds[todayIdx + 1] - now);
     if (used + restToday >= 100 && todayRate > 0) hitAt = now + (100 - used) / todayRate;
     used = Math.min(100, used + restToday);
@@ -348,7 +354,7 @@ function weekView(readings, offset = 0, now = Date.now()) {
       used += p;
       if (used >= 100 && i + 1 < n) limitFrom = i + 1;
     }
-    forecast = { hitAt, end: used, reached: false, reachedAt: null };
+    forecast = { hitAt, end: used, reached: false, reachedAt: null, basis };
   }
 
   // 5-hour sessions in each day; a session that crosses midnight is in both days, each with its own part.
@@ -396,6 +402,8 @@ function weekView(readings, offset = 0, now = Date.now()) {
     forecast,
     canForecast,
     firstDays: current && !canForecast && now - historyStart < 2 * DAY,
+    // When the forecast starts: 24 hours into the week, and two days after history began (null once it can, or not this week).
+    forecastFrom: current && !canForecast && !reached && Math.max(start + DAY, historyStart + 2 * DAY) < reset ? Math.max(start + DAY, historyStart + 2 * DAY) : null,
     average,
     most: most && most.value > 0 ? { start: most.start, end: most.end, value: most.value } : null,
     compare,

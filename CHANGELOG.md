@@ -2,6 +2,12 @@
 
 All notable changes to Account Hub for Claude (formerly Account Switcher for Claude). Each release groups its changes under **New features**, **Design and usability**, **Fixes**, **Security and privacy** and **Under the hood**.
 
+## 2.9.2 — 2026-12-14
+
+### Design and usability
+- Before the weekly forecast starts, Usage now says when it will: "The forecast starts today at 5:30 pm." Empty days in the chart say the same when you point at them.
+- When a full past week is saved, the forecast shows from the start of the week, going by last week (or by your usual week once two or more are saved). After the first 24 hours it follows this week's pace.
+
 ## 2.9.1 — 2026-12-14
 
 ### Under the hood

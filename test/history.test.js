@@ -119,6 +119,28 @@ w = h.weekView(h.readingsOf('n'), 0, wnow);
 assert.deepStrictEqual(w.slots.map((s) => s.kind), ['none', 'none', 'none', 'past', 'today', 'none', 'none', 'none']);
 assert.ok(w.firstDays && !w.forecast, 'no forecast before two days of history');
 console.log('PASS Week: in the first days, unknown days stay empty and the forecast waits');
+assert.strictEqual(w.forecastFrom, wnow - 20 * HOUR + 2 * DAY, 'the forecast starts two days after history began');
+
+// Early in the week: the forecast starts 24 hours in, or at once from a full past week.
+{
+  const er = at(7, 6); // this week runs from 06:00 today
+  const enow = at(0, 9);
+  h.record('e', usage(at(-3, 20), 5, at(0, 6)), enow); // history began partway through last week
+  h.record('e', usage(at(0, 8), 2, er), enow);
+  let ew = h.weekView(h.readingsOf('e'), 0, enow);
+  assert.ok(!ew.forecast, 'no pace in the first 24 hours');
+  assert.strictEqual(ew.forecastFrom, at(1, 6), 'with no full past week, the forecast starts 24 hours into the week');
+  h.forget('e');
+  // A full past week: 07:00 on its first day, then one reading each evening.
+  [1, 4, 4, 10, 12, 12, 15].forEach((p, i) => h.record('e', usage(at(-7 + i, i ? 20 : 7), p, at(0, 6)), enow));
+  h.record('e', usage(at(0, 8), 2, er), enow);
+  ew = h.weekView(h.readingsOf('e'), 0, enow);
+  const last = h.weekView(h.readingsOf('e'), 1, enow).slots.map((s) => s.value);
+  assert.ok(ew.forecast && ew.forecast.basis === 'lastWeek' && ew.forecastFrom === null, 'one full past week gives a forecast at once');
+  ew.slots.slice(1).forEach((s, i) => near(s.predicted, last[i + 1], `day ${i + 1} expects what last week used that day`));
+  h.forget('e');
+}
+console.log('PASS Week: the forecast says when it starts, and uses a full past week in the first 24 hours');
 
 // Last week: compared at the same point of its week, and ‹ goes back to it.
 h.forget('n');
