@@ -15,11 +15,14 @@ write([{kind:'five_hour',percent:61.6,resets_at:at(2)},{kind:'seven_day_opus',pe
 let u=cardUsage(acc,{signedIn:true});
 assert.deepStrictEqual([u.five.percent,u.weekly.percent],[62,35],'rounded; the all-models weekly limit wins over a model limit');
 assert.strictEqual(cardUsage(acc,{signedIn:false}),null,'nothing for a signed-out account');
-console.log('PASS card shows the 5-hour and the all-models weekly limit');
+assert.strictEqual(u.five.pace,undefined,'no pace on the 5-hour session');
+assert.strictEqual(u.weekly.pace,'under','weekly: 35% used with 58% of the week gone');
+assert.strictEqual(u.weekly.time,58.3,'the tick sits at the time gone');
+console.log('PASS card shows the 5-hour and the all-models weekly limit, with weekly pace');
 
 write([{kind:'five_hour',percent:95,resets_at:at(-1)},{kind:'seven_day',percent:40,resets_at:at(20)}]);
 u=cardUsage(acc,{signedIn:true});
-assert.deepStrictEqual(u.five,{percent:0,resetsAt:''},'a limit past its reset reads 0%');
+assert.deepStrictEqual(u.five,{percent:0,resetsAt:'',level:''},'a limit past its reset reads 0%');
 assert.strictEqual(u.weekly.percent,40);
 write([]);
 assert.strictEqual(cardUsage(acc,{signedIn:true}),null,'no limits, no ring');

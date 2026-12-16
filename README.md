@@ -28,7 +28,7 @@ Account Hub for Claude lets you switch the Claude Code extension in VS Code betw
 | [Switch in one click](#switch-in-one-click) | Switch from an account's card, the status bar or the quick pick. |
 | [Manage your accounts](#manage-your-accounts) | • **Rename:** give an account a new name, right on its card.<br>• **Sign in and out:** sign in and out of any account right from the extension.<br>• **Remove:** sign out and move the account's folder to the Trash.<br>• **Pin to a project:** get a reminder to switch when you open that project with another account. |
 | [Usage and forecast](#usage-and-forecast) | • **Limits:** how much of the 5-hour session and the weekly limit each account has used.<br>• **Day:** usage for each hour of the day.<br>• **Week:** usage for each day, with a forecast for the rest of the week.<br>• **Models:** how much each model is used. |
-| [Status bar](#status-bar) | • **Live usage:** the active account's name and usage, always in view.<br>• **Account details:** hover to see its plan, both limits and when they reset.<br>• **Quick switch:** click to pick any account and switch to it. |
+| [Status bar](#status-bar) | • **Live usage:** the active account's name and usage, always in view.<br>• **Account details:** hover to see its plan, both limits, when they reset and your weekly pace.<br>• **Quick switch:** click to pick any account and switch to it. |
 | [Manage alerts](#manage-alerts) | • **Usage alerts:** a notification when the 5-hour or the weekly limit reaches 50%, 80% or 100%.<br>• **Sign-in expiry alert:** a warning a day before a sign-in expires.<br>• **Pinned account reminder:** a reminder to switch when you open a project with an account other than the one pinned to it.<br>*Highly customizable: turn any alert on or off and choose its levels in Settings.* |
 
 ## Getting started
@@ -71,9 +71,9 @@ The window reloads so Claude Code starts with the new account. Untick **Reload w
 
 ### Manage your accounts
 
-![Account cards. Work with More details open: plan Max, organization Example Studio, the 5-hour session at 62% and the weekly limit at 35% with reset times. Work being renamed on its card. Personal with its More actions menu open: Activate this account, Rename, Open config folder, Sign out and Remove. Personal pinned to the project.](images/readme/feature-manage.webp)
+![Account cards. Work with More details open: plan Max, organization Example Studio, the 5-hour session at 62% and the weekly limit at 35%, Under pace, with reset times. Work being renamed on its card. Personal with its More actions menu open: Activate this account, Rename, Open config folder, Sign out and Remove. Personal pinned to the project.](images/readme/feature-manage.webp)
 
-Each card shows the name and email. The ring around the avatar fills as the 5-hour session is used; point at the avatar to see the exact %. Open **More details** for the plan, the organization, and both limits with when they reset.
+Each card shows the name and email. The ring around the avatar fills as the 5-hour session is used; point at the card to see the exact %. Open **More details** for the plan, the organization, and both limits with when they reset. Bars and the ring turn warm from 75%, peach from 90% and pale red at 100%.
 
 - **Rename:** Point at the card and click the pencil. The name turns into a field with save and cancel.
 - **Sign in and out:** A card that is not signed in, or whose sign-in has expired, shows "Sign in". Choose "Sign out" in the card's "⋯" menu: it asks inside the card, and the account stays in the list.
@@ -87,6 +87,7 @@ Each card shows the name and email. The ring around the avatar fills as the 5-ho
 The **Usage** view charts how an account uses its limits. With two or more accounts, pick which one to show. Use ‹ › to go back through earlier weeks and days.
 
 - **Limits:** Each card's "More details" shows how much of the 5-hour session and the weekly limit is used, and when each resets.
+- **Weekly pace:** The weekly limit says whether you're using it faster or slower than the week is passing: **Under pace**, **On pace** or **Ahead of pace** (you'd run out before it resets). A tick on the bar marks how much of the week has gone.
 - **Day:** Hour by hour, with the 5-hour session windows of that day.
 - **Week:** One bar per day, from one weekly reset to the next. Today is bright, and dashed bars show the forecast. The card below says where the week is heading, your average day, your busiest day and how this week compares with last week.
 - **Models:** Which models used the most tokens this week, read from Claude Code's session files on this computer.
@@ -95,10 +96,10 @@ History starts when you install the extension and is kept for 10 weeks. When the
 
 ### Status bar
 
-![The status bar reads Work · 62%. Hovering it shows the account, its Max plan, a ring for the session (62%) and the weekly limit (35%) with reset times, and links to switch account, refresh and settings. Clicking it opens the account switcher, listing each account with its plan, email and status, plus Add account and Manage accounts.](images/readme/feature-status-bar.webp)
+![The status bar reads Work · 62%. Hovering it shows the account, its Max plan, the 5-hour session at 62% and the weekly limit at 35% (Under pace) with bars and reset times, and links to switch, refresh and settings. Clicking it opens the account switcher, listing each account with its plan, email and status, plus Add account and Manage accounts.](images/readme/feature-status-bar.webp)
 
-- **Live usage:** The status bar shows the active account and whichever limit is closest to full, named: `Personal · 5h 30%` for the 5-hour limit, `Personal · week 87%` for the weekly one. At 80% the text turns lilac, and when a limit is reached it says which one and when it resets (`week limit · resets Sun 5:30 pm`).
-- **Account details:** Hover it to see the plan and both limits as rings with their reset times, plus links to switch, refresh and open settings.
+- **Live usage:** The status bar shows the active account and whichever limit is closest to full, named: `Personal · 5h 30%` for the 5-hour limit, `Personal · week 87%` for the weekly one. From 75% the text turns warm, from 90% peach, and when a limit is reached it says which one and when it resets (`week limit · resets Sun 5:30 pm`).
+- **Account details:** Hover it to see the plan and each limit's % with its bar, reset time and, for the weekly limit, your pace, plus links to switch, refresh and open settings.
 - **Quick switch:** Click it to pick any account and switch to it.
 
 ### Manage alerts

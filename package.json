@@ -2,7 +2,7 @@
   "name": "claude-account-manager",
   "displayName": "Account Hub for Claude",
   "description": "Switch Claude Code accounts in one click and track your 5-hour and weekly usage limits, sessions and models, right inside VS Code.",
-  "version": "2.9.3",
+  "version": "2.10.0",
   "publisher": "amalnandanp",
   "license": "MIT",
   "icon": "images/icon.png",
@@ -258,12 +258,22 @@
     "colors": [
       {
         "id": "accountSwitcher.statusWarning",
-        "description": "Status bar text when a Claude usage limit is at 80% or more.",
+        "description": "Status bar text when a Claude usage limit is at 75% or more.",
         "defaults": {
-          "dark": "#D6CCEB",
-          "light": "#5E4F80",
-          "highContrast": "#D6CCEB",
-          "highContrastLight": "#5E4F80"
+          "dark": "#E6B98C",
+          "light": "#A8662B",
+          "highContrast": "#E6B98C",
+          "highContrastLight": "#8A4F1A"
+        }
+      },
+      {
+        "id": "accountSwitcher.statusCritical",
+        "description": "Status bar text when a Claude usage limit is at 90% or more.",
+        "defaults": {
+          "dark": "#F4A27E",
+          "light": "#B85A2E",
+          "highContrast": "#F4A27E",
+          "highContrastLight": "#9A4520"
         }
       }
     ]
