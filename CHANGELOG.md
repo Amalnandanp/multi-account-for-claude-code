@@ -2,6 +2,11 @@
 
 All notable changes to Account Hub for Claude (formerly Account Switcher for Claude). Each release groups its changes under **New features**, **Design and usability**, **Fixes**, **Security and privacy** and **Under the hood**.
 
+## 2.10.1 — 2026-12-16
+
+### Fixes
+- **Models** in the Usage view now shows the use of the account the Claude desktop app is signed in as. The desktop app keeps its sessions in the default Claude folder whichever account it uses, so they were counted for the default folder's account instead.
+
 ## 2.10.0 — 2026-12-16
 
 ### New features

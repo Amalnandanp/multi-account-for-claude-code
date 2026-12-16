@@ -1771,6 +1771,28 @@ class AccountsViewProvider {
  * "Usage" view: a chart of one account's use over time (Day, Week or Models), with the total, forecast and a few
  * figures below it. Built from the readings in history.js and, for Models, Claude Code's own session files.
  */
+/** The Claude desktop app's sessions say so in each line ("entrypoint"). */
+const DESKTOP_ENTRY = 'claude-desktop';
+
+/**
+ * Where the Models view reads an account's sessions. The Claude desktop app always saves its sessions in the default
+ * ~/.claude folder, whichever account it is signed in as (that account is the one in ~/.claude.json). So when the desktop
+ * app is signed in to another account than the default folder's own, its sessions there belong to that account:
+ * they are added to it and left out of the default folder's account.
+ */
+function modelSources(acc, accounts = getAccounts()) {
+  const own = { folder: folderOf(acc) };
+  const live = fileProfile({ id: '', label: '', configDir: '' });
+  const desktop = live && live.accountUuid;
+  const def = accounts.find((a) => !a.configDir);
+  const defOwner = def && def.profile && def.profile.accountUuid;
+  // Only when the default folder's own account is known and the desktop app names another one.
+  if (!desktop || !defOwner || desktop === defOwner) return [own];
+  if (def.id === acc.id) return [{ ...own, skip: [DESKTOP_ENTRY] }];
+  if (acc.profile && acc.profile.accountUuid === desktop) return [own, { folder: folderOf(def), only: [DESKTOP_ENTRY] }];
+  return [own];
+}
+
 class UsageViewProvider extends AccountsViewProvider {
   constructor(extensionUri) {
     super(extensionUri, 'usage.js', 'Claude Usage');
@@ -1796,7 +1818,7 @@ class UsageViewProvider extends AccountsViewProvider {
     if (this.modelsReading !== key) {
       this.modelsReading = key;
       history
-        .modelsView(folderOf(acc), week.bounds)
+        .modelsView(modelSources(acc), week.bounds)
         .catch(() => ({ total: 0, models: [], days: [] }))
         .then((data) => {
           this.models.set(key, { at: Date.now(), data });

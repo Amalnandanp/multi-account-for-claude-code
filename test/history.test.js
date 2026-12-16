@@ -219,5 +219,20 @@ h.modelsView(folder, h.weekBounds(start, reset)).then((m) => {
   near(sumDay(start + DAY) + (dayOf(start + DAY) === dayOf(start + DAY + HOUR) ? 0 : sumDay(start + DAY + HOUR)), (38 / 98) * 100, 'the replies a day later');
   assert.ok(!JSON.stringify(m).includes('secret'), 'no text is kept');
   console.log('PASS Models: tokens per model and day from session files, nothing else kept');
+  // Sessions of the Claude desktop app (entrypoint claude-desktop) in the default folder can belong to another account.
+  const other = path.join(tmp, 'other');
+  fs.mkdirSync(path.join(other, 'projects', 'q'), { recursive: true });
+  fs.writeFileSync(
+    path.join(other, 'projects', 'q', 'c.jsonl'),
+    [reply('d1', 'claude-opus-5-5', 7, start + HOUR, { entrypoint: 'claude-desktop' }), reply('d2', 'claude-opus-5-5', 11, start + HOUR, { entrypoint: 'claude-vscode' })].join('\n')
+  );
+  return Promise.all([
+    h.modelsView([{ folder: other, skip: ['claude-desktop'] }], h.weekBounds(start, reset)),
+    h.modelsView([{ folder }, { folder: other, only: ['claude-desktop'] }], h.weekBounds(start, reset)),
+  ]);
+}).then(([own, desk]) => {
+  assert.strictEqual(own.total, 11, 'desktop app sessions left out of the folder\'s own account');
+  assert.strictEqual(desk.total, 98 + 7, 'and added to the account the desktop app is signed in as');
+  console.log('PASS Models: desktop app sessions count for the account it is signed in as');
   fs.rmSync(tmp, { recursive: true, force: true });
 });
