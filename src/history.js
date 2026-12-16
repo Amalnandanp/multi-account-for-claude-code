@@ -544,8 +544,11 @@ function sessionFiles(folder, since) {
   return out;
 }
 
-/** Reads replies (time, model, tokens) from one file. Only lines with usage are parsed; text is never kept. */
-function readReplies(file, from, to, seen) {
+/**
+ * Reads replies (time, model, tokens) from one file. Only lines with usage are parsed; text is never kept.
+ * `keep(entrypoint)` picks lines by the app that wrote them ('claude-vscode', 'claude-desktop', 'cli', …).
+ */
+function readReplies(file, from, to, seen, keep = () => true) {
   return new Promise((resolve) => {
     const replies = [];
     let stream;
@@ -566,6 +569,7 @@ function readReplies(file, from, to, seen) {
       }
       const m = o && o.type === 'assistant' && o.message;
       if (!m || typeof m.model !== 'string' || m.model.startsWith('<')) return;
+      if (!keep(typeof o.entrypoint === 'string' ? o.entrypoint : '')) return;
       const t = ms(o.timestamp);
       if (!t || t < from || t >= to) return;
       const tokens = tokensOf(m.usage);
@@ -587,15 +591,18 @@ function readReplies(file, from, to, seen) {
 
 /**
  * The Models view for one weekly window (its day boundaries from weekBounds): each day's tokens split by model (top three by name, the rest as Others),
- * and each model's share of the week. `folder` is the account's Claude folder.
+ * and each model's share of the week. `sources` is the account's Claude folder, or a list of
+ * { folder, only?: [entrypoints], skip?: [entrypoints] } when sessions in a folder belong to different accounts.
  */
-async function modelsView(folder, bounds) {
+async function modelsView(sources, bounds) {
   const start = bounds[0];
   const reset = bounds[bounds.length - 1];
   const seen = new Map();
-  const files = sessionFiles(folder, start);
   const replies = [];
-  for (const f of files) replies.push(...(await readReplies(f, start, reset, seen)));
+  for (const src of typeof sources === 'string' ? [{ folder: sources }] : sources) {
+    const keep = (e) => (!src.only || src.only.includes(e)) && !(src.skip && src.skip.includes(e));
+    for (const f of sessionFiles(src.folder, start)) replies.push(...(await readReplies(f, start, reset, seen, keep)));
+  }
   const total = sum(replies.map((r) => r.tokens));
   const byModel = new Map();
   for (const r of replies) byModel.set(r.model, (byModel.get(r.model) || 0) + r.tokens);
