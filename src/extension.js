@@ -1440,7 +1440,10 @@ function cardUsage(acc, info) {
     if (!l) return null;
     const t = Date.parse(l.resetsAt);
     const over = !isNaN(t) && t <= Date.now();
-    return { percent: over ? 0 : Math.max(0, Math.min(100, Math.round(l.percent))), resetsAt: over ? '' : l.resetsAt };
+    const percent = over ? 0 : Math.max(0, Math.min(100, Math.round(l.percent)));
+    const out = { percent, resetsAt: over ? '' : l.resetsAt, level: fullLevel(percent) };
+    const pace = group === 'weekly' && !over ? weeklyPace(l.percent, l.resetsAt) : null;
+    return pace ? { ...out, pace: pace.pace, time: pace.time } : out;
   };
   const five = pick('fiveHour');
   const weekly = pick('weekly');
@@ -2067,6 +2070,60 @@ function statusUsage(top, now = Date.now()) {
   return `${limitShortName(top)} limit${reset ? ` · resets ${reset}` : ''}`;
 }
 
+/** How full a limit looks, for the colour of its bar and ring: '' (lilac) under 75%, then warm, peach from 90%, pale red at 100%. */
+function fullLevel(percent) {
+  const p = Number(percent) || 0;
+  return p >= 99.5 ? 'full' : p >= 90 ? 'hot' : p >= 75 ? 'warm' : '';
+}
+
+const WEEK_MS = 7 * 86400000;
+/** Pace shows from a day into the week: before that a single session reads as far ahead. */
+const PACE_FROM_MS = 86400000;
+/** Within this many points of the time gone, use is "on pace". */
+const PACE_MARGIN = 5;
+
+/**
+ * Weekly pace: the % used against the share of the week that has passed (`time`, 0–100, where the tick goes).
+ * 'ahead' means it will run out before the reset at this rate. Only for weekly limits; none once reached.
+ */
+function weeklyPace(percent, resetsAt, now = Date.now()) {
+  const t = Date.parse(resetsAt);
+  const p = Number(percent) || 0;
+  if (!resetsAt || isNaN(t) || t <= now || p >= 99.5) return null;
+  const gone = WEEK_MS - (t - now);
+  if (gone < PACE_FROM_MS) return null;
+  const time = Math.min(100, (gone / WEEK_MS) * 100);
+  const d = p - time;
+  return { time: Math.round(time * 10) / 10, pace: d > PACE_MARGIN ? 'ahead' : d < -PACE_MARGIN ? 'under' : 'on' };
+}
+const PACE_TEXT = { under: 'Under pace', on: 'On pace', ahead: 'Ahead of pace' };
+
+/** The card's reset line: "Resets in 1 hr 36 min" under 5 hours, "Resets today · 5:30 pm", "Resets Tue 15 Dec · 8:59 pm". */
+function cardResetText(iso, now = Date.now()) {
+  const t = Date.parse(iso);
+  if (!iso || isNaN(t)) return '';
+  const d = t - now;
+  if (d <= 0) return 'Reset since saved';
+  if (d < 5 * 3600000) {
+    const mins = Math.max(1, Math.ceil(d / 60000));
+    const h = Math.floor(mins / 60);
+    const m = mins % 60;
+    return `Resets in ${[h && `${h} hr`, m && `${m} min`].filter(Boolean).join(' ')}`;
+  }
+  const day = new Date(t);
+  if (day.toDateString() === new Date(now).toDateString()) return `Resets today · ${clock(t)}`;
+  return `Resets ${WEEKDAYS[day.getDay()]} ${day.getDate()} ${MONTHS[day.getMonth()]} · ${clock(t)}`;
+}
+
+/** The card's name for a limit: "5-hour session", "Weekly limit", "Weekly Opus limit". */
+function cardLimitName(l) {
+  const g = limitGroup(l.kind);
+  if (g === 'fiveHour') return '5-hour session';
+  const scope = (/^Current week \((.+)\)$/.exec(l.label) || [])[1];
+  if (g === 'weekly') return !scope || scope === 'all models' ? 'Weekly limit' : `Weekly ${scope} limit`;
+  return shortLimit(l.label || '');
+}
+
 function agoText(ms) {
   const d = Date.now() - ms;
   if (!ms || d < 60000) return 'just now';
@@ -2081,10 +2138,12 @@ function hoverInk() {
   const light = kind === 1 || kind === 4; // Light, HighContrastLight
   return light
     ? {
-        theme: 'light', ink: '#2a2833', muted: '#6e6a78', card: '#ffffff', line: '#e7e1da', track: '#e9e3f5', ring: '#9c88c4', warn: '#5e4f80',
+        theme: 'light', ink: '#2a2833', muted: '#6e6a78', line: '#e7e1da', track: '#e9e3f5',
+        bar: { '': '#9c88c4', warm: '#c98a4b', hot: '#d4703f', full: '#c4493a' }, pace: { under: '#2e6b45', on: '#6e6a78', ahead: '#d4703f' },
       }
     : {
-        theme: 'dark', ink: '#e6e3ec', muted: '#9a97a3', card: '#1f1f23', line: '#2c2b31', track: '#2c2b31', ring: '#b9a7d9', warn: '#d6cceb',
+        theme: 'dark', ink: '#e6e3ec', muted: '#9a97a3', line: '#2c2b31', track: '#2c2b31',
+        bar: { '': '#b9a7d9', warm: '#e6b98c', hot: '#f4a27e', full: '#ef8f86' }, pace: { under: '#8fd3a8', on: '#9a97a3', ahead: '#f4a27e' },
       };
 }
 
@@ -2117,69 +2176,72 @@ const clip = (text, max) => {
 
 /**
  * The hover card from the design, drawn as one SVG: avatar, name, the plan at the right end of that row (glyph and name, no outline), email,
- * then one panel per limit (two per row), each stacked and centred: ring, name, reset time.
+ * then one block per limit: the big % (and the pace label for a weekly limit) above its bar, the limit name and reset time below it.
+ * Bars are coloured by how full they are (fullLevel); a weekly bar has a tick for how much of the week has passed.
  */
 function hoverCard(acc, info, limits, footer) {
   const t = hoverInk();
-  const W = 346;
+  const W = 232; // a compact card: about the width of the links row under it
   // VS Code's hover box adds about 4 px above and 8 px at the sides; this tops it up to an even 12 px.
   const PAD = { top: 8, side: 4, bottom: 1 };
-  const GAP = 10;
-  const CW = (W - GAP) / 2;
-  const CH = 132;
-  const head = 31;
-  const rows = Math.ceil(limits.length / 2);
-  const body = limits.length ? head + 12 + rows * CH + (rows - 1) * GAP : head - 4;
-  const height = body + (footer ? 18 : 0);
-  const name = clip(acc.label, 30);
+  const head = 25;
+  const BLOCK = 44; // big %, bar, name and reset
+  const SEP = 21; // space between blocks, with a line in the middle
+  const body = limits.length ? head + 14 + limits.length * BLOCK + (limits.length - 1) * SEP : head - 2;
+  const height = body + (footer ? 19 : 0);
+  const name = clip(acc.label, 24);
   const parts = [];
 
   // Text is placed by explicit baselines (about 0.35 em below a centre line): an <img> SVG does not
-  // centre reliably with dominant-baseline, which left the ring values off centre.
-  const mid = 9; // centre line of the name row
-  const av = avatarSvg(initialsOf(acc.label), AVATAR_STYLES[t.theme], 28);
+  // centre reliably with dominant-baseline.
+  const av = avatarSvg(initialsOf(acc.label), AVATAR_STYLES[t.theme], 24);
   parts.push(
-    av.replace('<svg ', '<svg x="0" y="1" '),
-    `<text x="38" y="${mid + 4.5}" ${SVG_FONT} font-size="13" font-weight="600" fill="${t.ink}">${escHtml(name)}</text>`
+    av.replace('<svg ', '<svg x="0" y="0" '),
+    `<text x="32" y="11" ${SVG_FONT} font-size="12" font-weight="600" fill="${t.ink}">${escHtml(name)}</text>`
   );
   if (info.plan) {
     // The plan at the right end of the name row (glyph and name, no outline), apart from the name.
     const glyph = PLAN_ICON_NAMES[info.plan.toLowerCase()];
-    const gx = W - planTextWidth(info.plan, 11) - 16;
+    const gx = W - planTextWidth(info.plan, 10) * 0.92 - 14;
     parts.push(
-      glyph ? iconSvg(glyph, gx, mid - 6, 12, t.muted) : '',
-      `<text x="${W}" y="${mid + 4}" text-anchor="end" ${SVG_FONT} font-size="11" font-weight="500" fill="${t.muted}">${escHtml(info.plan)}</text>`
+      glyph ? iconSvg(glyph, gx, 2, 11, t.muted) : '',
+      `<text x="${W}" y="11" text-anchor="end" ${SVG_FONT} font-size="10" font-weight="500" fill="${t.muted}">${escHtml(info.plan)}</text>`
     );
   }
   const sub = info.signedIn ? [info.email, info.org && !isPersonalOrg(info) ? info.org : ''].filter(Boolean).join(' · ') : 'Not signed in';
-  parts.push(`<text x="38" y="28.5" ${SVG_FONT} font-size="11" fill="${t.muted}">${escHtml(clip(sub, 52))}</text>`);
+  parts.push(`<text x="32" y="24" ${SVG_FONT} font-size="10" fill="${t.muted}">${escHtml(clip(sub, 38))}</text>`);
 
   limits.forEach((l, i) => {
-    const x = (i % 2) * (CW + GAP);
-    const y = head + 12 + Math.floor(i / 2) * (CH + GAP);
-    const pct = Math.max(0, Math.min(100, Math.round(Number(l.percent) || 0)));
+    const y = head + 14 + i * (BLOCK + SEP);
     const stale = !!l.resetsAt && Date.parse(l.resetsAt) <= Date.now();
-    const color = stale ? t.muted : pct >= 80 || l.severity === 'critical' || l.severity === 'warning' ? t.warn : t.ring;
-    const r = 27;
-    const c = 2 * Math.PI * r;
-    const cx = x + CW / 2;
-    const cy = y + 16 + 30;
-    const arc = pct > 0
-      ? `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${color}" stroke-width="5" stroke-linecap="${pct < 3 ? 'butt' : 'round'}" stroke-dasharray="${((c * pct) / 100).toFixed(2)} ${c.toFixed(2)}" transform="rotate(-90 ${cx} ${cy})"/>`
-      : '';
+    const raw = stale ? 0 : Number(l.percent) || 0;
+    const pct = Math.max(0, Math.min(100, Math.round(raw)));
+    const color = t.bar[fullLevel(raw)];
+    const pace = !stale && limitGroup(l.kind) === 'weekly' ? weeklyPace(raw, l.resetsAt) : null;
+    const barY = y + 24;
+    if (i) parts.push(`<rect x="0" y="${y - SEP / 2 - 0.5}" width="${W}" height="1" fill="${t.line}"/>`);
     parts.push(
-      `<rect x="${x + 0.5}" y="${y + 0.5}" width="${CW - 1}" height="${CH - 1}" rx="10" fill="${t.card}" stroke="${t.line}"/>`,
-      `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${t.track}" stroke-width="5"/>${arc}`,
-      // 12 px keeps even "100%" (about 30 px wide) well inside the ring's 44 px opening.
-      `<text x="${cx}" y="${cy + 4.2}" text-anchor="middle" ${SVG_FONT} font-size="12" font-weight="600" fill="${t.ink}">${pct}%</text>`,
-      `<text x="${cx}" y="${y + 96}" text-anchor="middle" ${SVG_FONT} font-size="13" font-weight="600" fill="${t.ink}">${escHtml(shortLimit(l.label))}</text>`,
-      `<text x="${cx}" y="${y + 114}" text-anchor="middle" ${SVG_FONT} font-size="11" fill="${t.muted}">${escHtml(clip(resetText(l.resetsAt) || `${100 - pct}% left`, 26))}</text>`
+      `<text x="0" y="${y + 18}" ${SVG_FONT} font-size="20" font-weight="600" fill="${t.ink}">${pct}%</text>`,
+      `<rect x="0" y="${barY}" width="${W}" height="5" rx="2.5" fill="${t.track}"/>`,
+      pct > 0 ? `<rect x="0" y="${barY}" width="${Math.max(5, (W * pct) / 100).toFixed(1)}" height="5" rx="2.5" fill="${color}"/>` : '',
+      `<text x="0" y="${barY + 18}" ${SVG_FONT} font-size="10" font-weight="500" fill="${t.muted}">${escHtml(clip(cardLimitName(l), 20))}</text>`,
+      `<text x="${W}" y="${barY + 18}" text-anchor="end" ${SVG_FONT} font-size="10" fill="${t.muted}">${escHtml(clip(cardResetText(l.resetsAt), 30))}</text>`
     );
+    if (pace) {
+      const text = PACE_TEXT[pace.pace];
+      const pc = t.pace[pace.pace];
+      const tx = Math.min(W - 1, Math.max(1, (W * pace.time) / 100));
+      parts.push(
+        `<rect x="${(tx - 1).toFixed(1)}" y="${barY - 2.5}" width="2" height="10" rx="1" fill="${t.ink}"/>`,
+        `<circle cx="${(W - planTextWidth(text, 10) * 0.92 - 6).toFixed(1)}" cy="${y + 14}" r="2.5" fill="${pc}"/>`,
+        `<text x="${W}" y="${y + 17.5}" text-anchor="end" ${SVG_FONT} font-size="10" font-weight="500" fill="${pc}">${text}</text>`
+      );
+    }
   });
   if (footer) {
-    // Clock as in the Usage view, sized to the text; less space below it, matching the space above the avatar.
-    const clock = footer.startsWith('Updated') ? iconSvg('history', 0, body + 5, 12, t.muted) : '';
-    parts.push(clock, `<text x="${clock ? 17 : 0}" y="${body + 15}" ${SVG_FONT} font-size="11" fill="${t.muted}">${escHtml(clip(footer, 58))}</text>`);
+    // Clock as in the Usage view, sized to the text.
+    const clock = footer.startsWith('Updated') ? iconSvg('history', 0, body + 8, 11, t.muted) : '';
+    parts.push(clock, `<text x="${clock ? 15 : 0}" y="${body + 17}" ${SVG_FONT} font-size="10" fill="${t.muted}">${escHtml(clip(footer, 46))}</text>`);
   }
   const w = W + PAD.side * 2;
   const h = height + PAD.top + PAD.bottom;
@@ -2190,7 +2252,7 @@ function hoverCard(acc, info, limits, footer) {
 const HOVER_COMMANDS = ['claudeMultiAccount.switch', 'claudeMultiAccount.refresh', 'claudeMultiAccount.settings', 'claudeMultiAccount.manage', 'claudeMultiAccount.add'];
 
 const LINK = {
-  switch: '[$(arrow-swap) Switch account](command:claudeMultiAccount.switch)',
+  switch: '[$(arrow-swap) Switch](command:claudeMultiAccount.switch)',
   refresh: '[$(refresh) Refresh](command:claudeMultiAccount.refresh)',
   settings: '[$(settings) Settings](command:claudeMultiAccount.settings)',
   signIn: '[$(account) Sign in](command:claudeMultiAccount.manage)',
@@ -2226,7 +2288,10 @@ function tooltipFor(acc, info, usage, pinned, { canSwitch = true, anySignedIn = 
   const alt = [
     `${acc.label}${info.plan ? ` (${info.plan})` : ''}`,
     info.signedIn ? info.email : 'not signed in',
-    ...limits.map((l) => `${shortLimit(l.label)} ${Math.round(l.percent)}% used`),
+    ...limits.map((l) => {
+      const pace = limitGroup(l.kind) === 'weekly' ? weeklyPace(l.percent, l.resetsAt) : null;
+      return `${cardLimitName(l)} ${Math.round(l.percent)}% used${pace ? `, ${PACE_TEXT[pace.pace].toLowerCase()}` : ''}`;
+    }),
   ].join(', ');
   md.appendMarkdown(`<img src="${card.uri}" width="${card.width}" height="${card.height}" alt="${escHtml(alt)}">\n\n`);
   md.appendMarkdown('---\n\n');
@@ -2291,8 +2356,10 @@ function activate(context) {
       } else {
         // The highest limit, named, so a 0% 5-hour window never hides a full week.
         bar.text = `${STATUS_ICON} ${acc.label}${top ? ` · ${statusUsage(top)}` : ''}${flags}`;
-        // 80% or more: peach text, so you notice before you hit the limit.
-        if (pct !== undefined && pct >= 80) bar.color = new vscode.ThemeColor('accountSwitcher.statusWarning');
+        // The same steps as the bars: warm text from 75%, peach from 90%, so you notice before you hit the limit.
+        const level = top ? fullLevel(top.percent) : '';
+        if (level === 'warm') bar.color = new vscode.ThemeColor('accountSwitcher.statusWarning');
+        if (level === 'hot') bar.color = new vscode.ThemeColor('accountSwitcher.statusCritical');
       }
       bar.tooltip = tooltipFor(acc, info, usage, pinned, hover);
     }

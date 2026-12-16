@@ -2,6 +2,16 @@
 
 All notable changes to Account Hub for Claude (formerly Account Switcher for Claude). Each release groups its changes under **New features**, **Design and usability**, **Fixes**, **Security and privacy** and **Under the hood**.
 
+## 2.10.0 — 2026-12-16
+
+### New features
+- **Weekly pace.** The weekly limit now shows whether you are using it faster or slower than the week is passing: **Under pace**, **On pace** or **Ahead of pace** (you would run out before it resets). A tick on the bar marks how much of the week has gone. It shows in the status bar card and in **More details**, from a day into the week.
+
+### Design and usability
+- Usage bars and the avatar ring change colour as a limit fills: warm from 75%, peach from 90% and pale red at 100%. The status bar text follows the same steps.
+- The status bar card is smaller and follows the account card: a big % above each limit's bar, with the limit name and reset time below it, and the same names and reset times as **More details**.
+- The status bar card's link to switch accounts is now **Switch**.
+
 ## 2.9.3 — 2026-12-15
 
 ### Design and usability

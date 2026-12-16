@@ -1,4 +1,4 @@
-// tooltipFor(): no avatar card when signed out; "Switch account" only when another signed-in account exists. Run: npm test
+// tooltipFor(): no avatar card when signed out; "Switch" only when another signed-in account exists. Run: npm test
 const fs=require('fs'),path=require('path'),Module=require('module'),assert=require('assert');
 const SRC = process.argv[2] || path.join(__dirname, '..', 'src', 'extension.js');
 class MD{constructor(){this.value=''}appendMarkdown(t){this.value+=t;return this}appendText(t){this.value+=t.replace(/[\\`*_{}[\]()#+\-.!<>]/g,'\\$&');return this}}
@@ -10,11 +10,11 @@ const lim={limits:[{label:'Current session',percent:10}],fetchedAt:Date.now()};
 const none=tooltipFor({label:'Default'},{signedIn:false},undefined,false,{canSwitch:false,anySignedIn:false}).value;
 assert(!none.includes('<img')&&none.includes('No Claude account signed in')&&none.includes('Add account')&&!none.includes('Switch'));
 const out=tooltipFor({label:'Personal'},{signedIn:false},undefined,false,{canSwitch:true,anySignedIn:true}).value;
-assert(!out.includes('<img')&&out.includes('Personal')&&out.includes('Sign in')&&out.includes('Switch account'));
+assert(!out.includes('<img')&&out.includes('Personal')&&out.includes('Sign in')&&out.includes('Switch]('));
 const one=tooltipFor({label:'Work'},{signedIn:true,email:'w@x.com',plan:'Team'},lim,false,{canSwitch:false}).value;
-assert(one.includes('<img')&&!one.includes('Switch account')&&one.includes('Refresh'));
+assert(one.includes('<img')&&!one.includes('Switch](')&&one.includes('Refresh'));
 const two=tooltipFor({label:'Work'},{signedIn:true,email:'w@x.com',plan:'Team'},lim,false,{canSwitch:true}).value;
-assert(two.includes('Switch account'));
+assert(two.includes('Switch]('));
 console.log('PASS nothing signed in: no avatar card, Add account + Settings only');
 console.log('PASS active signed out, another signed in: no card, Sign in + Switch');
 console.log('PASS one signed-in account: no Switch account; two: Switch shown');

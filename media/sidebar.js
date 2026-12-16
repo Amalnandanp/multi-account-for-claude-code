@@ -88,7 +88,7 @@
     const f = a.usage && a.usage.five;
     if (!f) return `<span class="avatar-ring">${avatar(a)}</span>`;
     const p = f.percent;
-    return `<span class="avatar-ring${p >= 80 ? ' high' : ''}" tabindex="0" role="img" aria-label="5-hour session: ${p}% used">
+    return `<span class="avatar-ring${f.level ? ` ${f.level}` : ''}" tabindex="0" role="img" aria-label="5-hour session: ${p}% used">
       <svg class="ring" viewBox="0 0 40 40" aria-hidden="true"><circle class="ring-track" cx="20" cy="20" r="18.5" pathLength="100"/>
         <circle class="ring-fill" cx="20" cy="20" r="18.5" pathLength="100" stroke-dasharray="${p} 100" transform="rotate(-90 20 20)"/></svg>
       ${avatar(a)}<span class="ring-pct" aria-hidden="true">${p}%</span></span>`;
@@ -99,12 +99,17 @@
     if (!a.signedIn || a.duplicateOf || a.pending) return '';
     const open = ui.more.includes(a.id);
     const row = (k, html) => `<div class="more-row"><span>${esc(k)}</span>${html}</div>`;
-    const limit = (name, l) =>
-      l
-        ? `<div class="more-limit"><div class="more-row"><b>${name}</b><b class="more-val">${l.percent}%</b></div>
-            <div class="track" aria-hidden="true"><div class="fill ${l.percent >= 80 ? 'high' : ''}" data-pct="${l.percent}"></div></div>
-            ${l.resetsAt ? `<div class="caption">${esc(resetText(l.resetsAt))}</div>` : ''}</div>`
-        : '';
+    // Bar colour shows how full the limit is (level); a weekly limit also shows its pace: a tick for the time gone and a label.
+    const PACE = { under: 'Under pace', on: 'On pace', ahead: 'Ahead of pace' };
+    const limit = (name, l) => {
+      if (!l) return '';
+      const pace = l.pace && PACE[l.pace] ? `<span class="pace ${l.pace}"><i aria-hidden="true"></i>${PACE[l.pace]}</span>` : '';
+      const caption = l.resetsAt || pace ? `<div class="caption limit-caption"><span>${esc(l.resetsAt ? resetText(l.resetsAt) : '')}</span>${pace}</div>` : '';
+      return `<div class="more-limit"><div class="more-row"><b>${name}</b><b class="more-val">${l.percent}%</b></div>
+            <div class="track" aria-hidden="true"><div class="fill${l.level ? ` ${l.level}` : ''}" data-pct="${l.percent}"></div>${
+              pace ? `<i class="tick" data-tick="${Number(l.time) || 0}"></i>` : ''}</div>
+            ${caption}</div>`;
+    };
     const u = a.usage;
     const body = open
       ? `<div class="more-body" id="more-body-${esc(a.id)}">
@@ -607,6 +612,7 @@
       }
     }
     app.querySelectorAll('.fill[data-pct]').forEach((el) => (el.style.width = `${el.dataset.pct}%`));
+    app.querySelectorAll('.tick[data-tick]').forEach((el) => (el.style.left = `${el.dataset.tick}%`));
     placeMenu();
     vscode.setState({ addOpen: ui.addOpen, folderEdited: ui.folderEdited, more: ui.more });
   }

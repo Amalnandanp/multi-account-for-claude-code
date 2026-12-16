@@ -29,6 +29,12 @@
   --toast-fg: #a8ddb9;
   --error: #f2b8b5;
 
+  /* How full a limit is (bars and the avatar ring), and weekly pace. */
+  --full-warm: #e6b98c;
+  --full-hot: #f4a27e;
+  --full-max: #ef8f86;
+  --pace-under: #8fd3a8;
+
   /* Avatars (monochrome) and plan badges (outline). */
   --av-alt-bg: #2e2c36;
   --av-alt-line: #45424f;
@@ -53,6 +59,10 @@ body.vscode-light {
   --toast-line: #b5dec4;
   --toast-fg: #2e6b45;
   --error: #b3402f;
+  --full-warm: #c98a4b;
+  --full-hot: #d4703f;
+  --full-max: #c4493a;
+  --pace-under: #2e6b45;
   --av-alt-bg: #ece6f8;
   --av-alt-line: #ddd6e6;
   --av-alt-fg: #2a2833;
@@ -136,7 +146,9 @@ button, input, select { font: inherit; color: inherit; }
 .ring-track, .ring-fill { fill: none; stroke-width: 3; }
 .ring-track { stroke: var(--soft); }
 .ring-fill { stroke: var(--lilac); stroke-linecap: round; }
-.avatar-ring.high .ring-fill { stroke: var(--lilac-text); }
+.avatar-ring.warm .ring-fill { stroke: var(--full-warm); }
+.avatar-ring.hot .ring-fill { stroke: var(--full-hot); }
+.avatar-ring.full .ring-fill { stroke: var(--full-max); }
 .ring-pct {
   position: absolute;
   inset: 4px;
@@ -587,9 +599,18 @@ body.vscode-light .code-row .btn:not(:disabled) { color: #ffffff; }
 body.usage-view { padding-bottom: 0; }
 .pct { flex: none; font-size: 20px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
 .pct.high { color: var(--lilac-text); }
-.track { height: 6px; border-radius: 3px; overflow: hidden; background: var(--soft); }
-.fill { height: 100%; border-radius: 3px; background: var(--lilac); }
-.fill.high { background: var(--lilac-text); }
+.track { position: relative; height: 6px; border-radius: 3px; background: var(--soft); }
+.fill { height: 100%; max-width: 100%; border-radius: 3px; background: var(--lilac); }
+.fill.warm { background: var(--full-warm); }
+.fill.hot { background: var(--full-hot); }
+.fill.full { background: var(--full-max); }
+/* Weekly pace: the tick marks how much of the week has passed. */
+.track .tick { position: absolute; top: -3px; width: 2px; height: 12px; margin-left: -1px; border-radius: 1px; background: var(--ink); }
+.limit-caption { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.pace { display: inline-flex; align-items: center; gap: 4px; flex: none; font-weight: 500; color: var(--muted); }
+.pace i { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+.pace.under { color: var(--pace-under); }
+.pace.ahead { color: var(--full-hot); }
 .caption { margin-top: 4px; font-size: 10px; color: var(--muted); }
 .updated { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 10px; color: var(--muted); }
 .updated.old { color: var(--error); }
