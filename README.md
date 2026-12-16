@@ -73,7 +73,7 @@ The window reloads so Claude Code starts with the new account. Untick **Reload w
 
 ![Account cards. Work with More details open: plan Max, organization Example Studio, the 5-hour session at 62% and the weekly limit at 35%, Under pace, with reset times. Work being renamed on its card. Personal with its More actions menu open: Activate this account, Rename, Open config folder, Sign out and Remove. Personal pinned to the project.](images/readme/feature-manage.webp)
 
-Each card shows the name and email. The ring around the avatar fills as the 5-hour session is used; point at the card to see the exact %. Open **More details** for the plan, the organization, and both limits with when they reset. Bars and the ring turn warm from 75%, peach from 90% and pale red at 100%.
+Each card shows the name and email. The ring around the avatar fills as the 5-hour session is used; point at the card to see the exact %. Click the card (or **More details**) for the plan, the organization, and both limits with when they reset. Bars and the ring turn warm from 75%, peach from 90% and pale red at 100%.
 
 - **Rename:** Point at the card and click the pencil. The name turns into a field with save and cancel.
 - **Sign in and out:** A card that is not signed in, or whose sign-in has expired, shows "Sign in". Choose "Sign out" in the card's "⋯" menu: it asks inside the card, and the account stays in the list.
