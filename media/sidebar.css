@@ -118,6 +118,11 @@ button, input, select { font: inherit; color: inherit; }
   background: var(--card);
 }
 .card:hover, .card:focus-within { border-color: var(--line-strong); }
+/* A click on the card's free space opens or closes More details. */
+.card.clickable { cursor: pointer; }
+/* Repeated clicks open and close the card instead of selecting its name, email or %; the email can still be selected by dragging. */
+.card.clickable .name, .card.clickable .ring-pct { user-select: none; }
+.card.clickable:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
 .card.active { --card-bg: var(--active-card); border-color: var(--lilac); background: var(--active-card); }
 .card.editing { border-color: var(--lilac); }
 .card.bad, .card.confirm { border-color: var(--error); }
@@ -164,7 +169,8 @@ button, input, select { font: inherit; color: inherit; }
   transition: opacity .12s;
 }
 /* Pointing anywhere on the card shows the 5-hour % in its ring. */
-.card:hover .ring-pct, .avatar-ring:focus-visible .ring-pct { opacity: 1; }
+/* .pointed keeps it shown when a click redraws the card under a still pointer. */
+.card:hover .ring-pct, .card.pointed .ring-pct, .avatar-ring:focus-visible .ring-pct { opacity: 1; }
 .avatar-ring:focus-visible { outline: 1px solid var(--vscode-focusBorder, var(--lilac)); outline-offset: 1px; }
 
 /* More details: a divider across the card, then a fold with the plan, organization and both limits. */
@@ -245,7 +251,7 @@ button, input, select { font: inherit; color: inherit; }
 .card:hover .tools, .card:focus-within .tools, .tools:has([aria-expanded="true"]) { visibility: visible; }
 /* A pinned project keeps its pin in view; the name row leaves room for it. */
 .tools .icon-btn.pinned { visibility: visible; color: var(--lilac-text); }
-.card.pinned .top { padding-right: 24px; }
+.card.pinned:not(.editing) .top { padding-right: 24px; }
 @media (hover: none) { .tools { visibility: visible; } }
 /* Slim, as wide as its word, no dot: the green fill marks the active account. */
 .actions { display: flex; gap: 0; }
@@ -833,8 +839,6 @@ body.vscode-light .check-row.level-pill:has(input:checked) { background: color-m
 .expired-btns { display: flex; flex: none; align-items: center; gap: 6px; }
 .expired-overlay .btn { flex: none; height: 24px; padding: 0 10px; font-size: 11px; white-space: nowrap; }
 .expired-overlay .icon-btn { width: 24px; height: 24px; border: 1px solid var(--line-strong); border-radius: 4px; }
-.card-toast { list-style: none; }
-.card-toast .toast { margin: 0; }
 
 /* Signing in again: the card and a slim footer share one outline, split by a divider. */
 .joined { list-style: none; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--card); overflow: hidden; }
@@ -902,7 +906,13 @@ body.vscode-light .badge-updated.fresh { background: var(--lilac-fill); color: v
   .help-foot { flex-direction: column-reverse; justify-content: center; }
 }
 
-/* An error under a card or under the list (for example, an account that is already added), until dismissed. */
+/* Every confirmation and error shows at the top of Accounts, newest first. */
+.messages { display: grid; gap: 8px; margin: 0 16px 8px; }
+.messages .toast, .messages .toast.error-note { margin: 0; align-items: flex-start; }
+.messages .toast > .i:first-child { margin-top: 1px; }
+.messages .toast .icon-btn { margin: -4px -4px -4px 0; }
+.toast p b { font-weight: 600; }
+/* An error, until dismissed. */
 .toast.error-note {
   align-items: flex-start;
   margin: 8px 16px 0;
@@ -911,4 +921,3 @@ body.vscode-light .badge-updated.fresh { background: var(--lilac-fill); color: v
   color: var(--vscode-foreground);
 }
 .toast.error-note > .i:first-child { color: var(--error); margin-top: 1px; }
-.card-toast .toast.error-note { margin: 0; }

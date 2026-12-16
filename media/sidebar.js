@@ -94,6 +94,11 @@
       ${avatar(a)}<span class="ring-pct" aria-hidden="true">${p}%</span></span>`;
   }
 
+  let pointedId = '';
+
+  /** Cards with More details open and close it from a click anywhere on the card. */
+  const canOpen = (a) => a.signedIn && !a.duplicateOf && !a.pending && !a.expired;
+
   /** More details: plan, organization and both limits, folded under a divider. */
   function moreDetails(a) {
     if (!a.signedIn || a.duplicateOf || a.pending) return '';
@@ -202,11 +207,6 @@
     return parts.join('');
   }
 
-  function cardNotice(a) {
-    if (!a.notice || a.notice.kind !== 'error' || a.notice.below) return '';
-    return `<div class="sub warn" role="alert">${icon('alert', 'sm')}<span>${esc(a.notice.text)}</span>
-      <button type="button" class="text-btn" data-action="dismiss" data-id="${esc(a.id)}">Dismiss</button></div>`;
-  }
 
   /** A signed-out account now uses the same overlay as an expired sign-in (see expiredOverlay). */
   function signInForm() {
@@ -335,13 +335,6 @@
       </div>`;
   }
 
-  /** "Work is signed in again.": under its card, fading like the other confirmations. */
-  function againToast(a) {
-    if (!a.notice || a.notice.kind !== 'info' || !a.notice.again || a.pending) return '';
-    return `<li class="card-toast"><div class="toast" role="status">${icon('active')}<p>${esc(a.notice.text)}</p>
-      ${iconBtn('dismiss', a.id, 'close', 'Dismiss')}</div></li>`;
-  }
-
   function accountCard(a) {
     // Signing in again keeps the card and shows the steps under it; a new or signed-out account shows only the steps.
     if (a.pending === 'login' && !a.again) return signInCard(a);
@@ -350,7 +343,7 @@
     const tag = again ? 'div' : 'li';
     const editing = ui.renaming === a.id;
     const problem = editing && ui.errors[`rename:${a.id}`] ? ui.errors[`rename:${a.id}`].message : '';
-    const cls = ['card', editing && 'editing', problem && 'bad', a.active && 'active', state.pinnedId === a.id && 'pinned', !a.signedIn && 'signedout', a.duplicateOf && 'bad'].filter(Boolean).join(' ');
+    const cls = ['card', pointedId === a.id && 'pointed', canOpen(a) && !editing && 'clickable', editing && 'editing', problem && 'bad', a.active && 'active', state.pinnedId === a.id && 'pinned', !a.signedIn && 'signedout', a.duplicateOf && 'bad'].filter(Boolean).join(' ');
     const status =
       (a.duplicateOf ? 'duplicate' : a.active ? 'active' : a.signedIn ? 'signed in' : 'not signed in') +
       (state.pinnedId === a.id ? ', pinned to this project' : '');
@@ -360,7 +353,6 @@
         <div class="body">
           ${editing ? renameRow(a, problem) : `<div class="top"><span class="name" data-tip-trunc>${esc(a.label)}</span></div>`}
           ${subRow(a, editing ? `<p id="rn-hint-${esc(a.id)}" class="rename-err" role="alert">${esc(problem)}</p>` : '')}
-          ${cardNotice(a)}
           ${duplicateActions(a)}
         </div>
         ${editing ? '' : actions(a)}
@@ -371,17 +363,10 @@
       </${tag}>`;
     // Signing in again: the same card with a footer joined under a divider.
     if (again) return `<li class="joined" data-id="${esc(a.id)}">${card}${againFoot(a)}</li>`;
-    return `${card}${againToast(a)}${belowNotice(a)}`;
+    return card;
   }
 
-  /** An error that belongs under a card or under the list, full width, until dismissed. */
-  const errorNote = (text, id = '') =>
-    `<div class="toast error-note" role="alert">${icon('alert', 'sm')}<p>${esc(text)}</p>${iconBtn('dismiss', id, 'close', 'Dismiss')}</div>`;
 
-  function belowNotice(a) {
-    if (!a.notice || a.notice.kind !== 'error' || !a.notice.below || a.pending) return '';
-    return `<li class="card-toast">${errorNote(a.notice.text, a.id)}</li>`;
-  }
 
   // ---------- sign-in card ----------
 
@@ -463,15 +448,26 @@
 
   const cliReady = () => !state.deps || !state.deps.checked || (state.deps.cli && state.deps.authOk);
 
-  /** "Signed in as …": a short mint confirmation that fades after a few seconds. */
-  function toasts() {
-    return state.accounts
-      .filter((a) => a.notice && a.notice.kind === 'info' && !a.notice.again && !a.pending)
-      .map(
-        (a) => `<div class="toast" role="status">${icon('active')}<p>${esc(a.notice.text)}</p>
-          ${iconBtn('dismiss', a.id, 'close', 'Dismiss')}</div>`
-      )
-      .join('');
+  /** The message text, led by the account name in bold: "Work: Sign-in timed out.", or "Work is pinned…" when it already starts with the name. */
+  function messageText(label, text) {
+    if (!label) return esc(text);
+    if (text.startsWith(label)) return `<b>${esc(label)}</b>${esc(text.slice(label.length))}`;
+    return `<b>${esc(label)}:</b> ${esc(text)}`;
+  }
+
+  /** Every confirmation and error, in one place at the top, newest first. Confirmations fade; errors stay until dismissed. */
+  function messages() {
+    const list = state.accounts
+      .filter((a) => a.notice && !a.pending)
+      .map((a) => ({ id: a.id, label: a.label, ...a.notice }));
+    if (state.listNotice) list.push({ id: '', label: '', kind: 'error', text: state.listNotice, at: state.listNoticeAt || 0 });
+    if (!list.length) return '';
+    list.sort((x, y) => (y.at || 0) - (x.at || 0));
+    const one = (m) =>
+      m.kind === 'error'
+        ? `<div class="toast error-note" role="alert">${icon('alert', 'sm')}<p>${messageText(m.label, m.text)}</p>${iconBtn('dismiss', m.id, 'close', 'Dismiss')}</div>`
+        : `<div class="toast" role="status">${icon('active')}<p>${messageText(m.label, m.text)}</p>${iconBtn('dismiss', m.id, 'close', 'Dismiss')}</div>`;
+    return `<div class="messages">${list.map(one).join('')}</div>`;
   }
 
   /** Asks once for a store rating (the extension decides when). Rate it opens the store's review page. */
@@ -495,10 +491,6 @@
           <button type="button" class="btn" data-action="rate">${icon('star')}Rate it</button>
         </div>
       </section>`;
-  }
-
-  function listNote() {
-    return state.listNotice ? errorNote(state.listNotice) : '';
   }
 
   function addSection() {
@@ -591,11 +583,11 @@
     const anyIn = state.accounts.some((a) => a.signedIn);
     const signingIn = state.accounts.filter((a) => a.pending === 'login');
     const main = anyIn
-      ? `<ul class="list" aria-label="Claude accounts">${ordered().map(accountCard).join('')}</ul>${listNote()}${addSection()}${ratingCard()}${menuHtml()}`
+      ? `<ul class="list" aria-label="Claude accounts">${ordered().map(accountCard).join('')}</ul>${addSection()}${ratingCard()}${menuHtml()}`
       : signingIn.length
         ? `<ul class="list" aria-label="Claude accounts">${signingIn.map(accountCard).join('')}</ul>`
         : emptyState();
-    app.innerHTML = `${depsBanner()}${toasts()}${main}`;
+    app.innerHTML = `${depsBanner()}${messages()}${main}`;
 
     for (const [id, v] of Object.entries(values)) {
       const el = document.getElementById(id);
@@ -689,11 +681,41 @@
 
   // ---------- events ----------
 
+  /** A click on a card's free space opens or closes More details. Never switches: that stays on the pill. */
+  function toggleMore(id) {
+    ui.more = ui.more.includes(id) ? ui.more.filter((x) => x !== id) : ui.more.concat(id);
+    render();
+  }
+  // The card under the pointer, so a redraw keeps its % shown instead of fading it out and in again.
+  app.addEventListener('mouseover', (e) => {
+    const card = e.target.closest('.card');
+    pointedId = card ? card.dataset.id : '';
+    app.querySelectorAll('.card.pointed').forEach((c) => c !== card && c.classList.remove('pointed'));
+  });
+  app.addEventListener('mouseleave', () => {
+    pointedId = '';
+    app.querySelectorAll('.card.pointed').forEach((c) => c.classList.remove('pointed'));
+  });
+  // A double or triple click on a card would select a word or line: the second and later clicks only toggle.
+  app.addEventListener('mousedown', (e) => {
+    if (e.detail > 1 && e.target.closest('.card.clickable') && !e.target.closest('input, textarea, select, .more-body')) e.preventDefault();
+  });
+  function cardClick(e) {
+    const card = e.target.closest('.card.clickable');
+    if (!card || e.target.closest('input, textarea, select, a, label, [data-menu], .expired-overlay, .more-body')) return;
+    // Selecting text (an email, say) is not a click on the card.
+    const sel = window.getSelection();
+    if (sel && !sel.isCollapsed && card.contains(sel.anchorNode)) return;
+    toggleMore(card.dataset.id);
+    const t = app.querySelector(`#more-${CSS.escape(card.dataset.id)}`);
+    if (t) t.focus({ preventScroll: true });
+  }
+
   app.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-action]');
     if (!btn) {
-      if (ui.menu && !e.target.closest('[data-menu]')) closeMenu();
-      return;
+      if (ui.menu && !e.target.closest('[data-menu]')) return closeMenu();
+      return cardClick(e);
     }
     const { action, id } = btn.dataset;
     const wasOpen = !!ui.menu && action !== 'menu';
@@ -706,8 +728,7 @@
         render();
         return vscode.postMessage({ type: action, id });
       case 'toggleMore':
-        ui.more = ui.more.includes(id) ? ui.more.filter((x) => x !== id) : ui.more.concat(id);
-        return render();
+        return toggleMore(id);
       case 'menu': {
         if (ui.menu && ui.menu.id === id) return closeMenu();
         const r = btn.getBoundingClientRect();
@@ -849,6 +870,11 @@
   });
 
   document.addEventListener('keydown', (e) => {
+    const card = e.target instanceof Element && e.target.matches('.card.clickable') ? e.target : null;
+    if (card && (e.key === 'Enter' || e.key === ' ')) {
+      e.preventDefault();
+      return toggleMore(card.dataset.id);
+    }
     if (e.key === 'Escape') {
       if (ui.menu) return closeMenu();
       if (ui.renaming) {

@@ -2,6 +2,13 @@
 
 All notable changes to Account Hub for Claude (formerly Account Switcher for Claude). Each release groups its changes under **New features**, **Design and usability**, **Fixes**, **Security and privacy** and **Under the hood**.
 
+## 2.11.0 — 2026-12-17
+
+### Design and usability
+- Click anywhere on an account card to open or close **More details**. The pill, the pin, the pencil and **More actions** work as before, and a click never switches accounts.
+- Every confirmation and error now shows in one place at the top of the Accounts view, newest first, led by the account's name: **Work:** Sign-in timed out. Before, they could appear at the top, inside a card, under a card or under the list. Confirmations still fade after a few seconds; errors stay until you dismiss them.
+- Renaming a pinned account now uses the full width of the card for the name.
+
 ## 2.10.1 — 2026-12-16
 
 ### Fixes

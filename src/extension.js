@@ -752,13 +752,14 @@ function stopPending(id) {
   if (p.child) stopChild(p.child);
 }
 
-/** id -> { kind: 'error' | 'info', text } shown under the account in the sidebar until the next action. */
+/** id -> { kind: 'error' | 'info', text, at } shown at the top of the Accounts view, newest first, until dismissed or the next action. */
 const notices = new Map();
-/** A message under the whole list, for a sign-in that added no account (the email was already added). */
+/** A message for a sign-in that added no account (the email was already added); shown with the others at the top. */
 let listNotice = '';
+let listNoticeAt = 0;
 
 function setNotice(id, kind, text, extra) {
-  if (text) notices.set(id, { kind, text, ...extra });
+  if (text) notices.set(id, { kind, text, at: Date.now(), ...extra });
   else notices.delete(id);
 }
 
@@ -905,8 +906,10 @@ async function onSignedIn(acc, info, again = false, wasSignedIn = again) {
     statusCache.set(acc.id, { signedIn: false, checkedAt: Date.now() });
     forgetProfile(acc.id);
     const text = `This account is already added as “${other.label}”. Please try again with another account.`;
-    if (discardIfNew(findAccount(acc.id))) listNotice = text;
-    else setNotice(acc.id, 'error', text, { below: true });
+    if (discardIfNew(findAccount(acc.id))) {
+      listNotice = text;
+      listNoticeAt = Date.now();
+    } else setNotice(acc.id, 'error', text, { below: true });
     refreshAll();
     vscode.window.showErrorMessage(`This Claude account is already added as "${other.label}". Please try again with another account.`);
     return;
@@ -1614,6 +1617,7 @@ class AccountsViewProvider {
       pinned: isPinned(),
       pinnedId: (pinnedAccount() || {}).id || '',
       listNotice,
+      listNoticeAt,
       hasWorkspace: !!vscode.workspace.workspaceFolders,
       deps: { ...deps, cli: !!deps.cli },
       // Never during a sign-in: one thing at a time.
