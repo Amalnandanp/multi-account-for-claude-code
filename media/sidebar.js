@@ -50,8 +50,8 @@
     const pair = words.length > 1 ? [words[0][0], words[1][0]] : words[0].slice(0, 2);
     return pair.join('').toUpperCase();
   };
-  /** Monochrome avatars: solid for the active account, outlined for the others. */
-  const avatar = (a, cls = '') => `<span class="avatar ${a.active ? 'solid' : ''} ${cls}" aria-hidden="true">${esc(initials(a.label))}</span>`;
+  /** Monochrome avatars, the same on every card; the active card is marked by its Active pill and border. */
+  const avatar = (a, cls = '') => `<span class="avatar ${cls}" aria-hidden="true">${esc(initials(a.label))}</span>`;
   const PLAN_ICONS = { free: 'plan-free', pro: 'plan-pro', max: 'plan-max', ultra: 'plan-ultra', team: 'plan-team', enterprise: 'plan-enterprise' };
   const planBadge = (plan) => {
     if (!plan) return '';

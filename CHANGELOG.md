@@ -2,6 +2,16 @@
 
 All notable changes to Account Hub for Claude (formerly Account Switcher for Claude). Each release groups its changes under **New features**, **Design and usability**, **Fixes**, **Security and privacy** and **Under the hood**.
 
+## 2.9.3 — 2026-12-15
+
+### Design and usability
+- The status bar now says which limit its % belongs to: `Work · 5h 42%` for the 5-hour limit, `Work · week 87%` for the weekly one. It still shows whichever limit is closest to full.
+- When a limit is reached, the status bar says which one and the day it resets: `5h limit · resets in 25 min` (a countdown in the last 2 hours), `week limit · resets Sun 5:30 pm`, `resets tomorrow 9:05 am`, or the date when it is a week or more away. Before, it showed only the time, which read as today.
+- Every account's avatar now looks the same. The active card is marked by its **Active** pill and border, so its avatar no longer changes colour when you switch. The same goes for the status bar card.
+- Pointing anywhere on an account card now shows its 5-hour % in the avatar ring, not only pointing at the avatar.
+- The account list in **Switch Account** no longer shows avatars, which were too small to read.
+- The status bar card shows the plan at the right end of the name row, as its icon and name without an outline, so it no longer runs into the account name.
+
 ## 2.9.2 — 2026-12-14
 
 ### Design and usability

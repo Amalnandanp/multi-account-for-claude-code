@@ -30,8 +30,6 @@
   --error: #f2b8b5;
 
   /* Avatars (monochrome) and plan badges (outline). */
-  --av-bg: #e6e3ec;
-  --av-fg: #1e1a28;
   --av-alt-bg: #2e2c36;
   --av-alt-line: #45424f;
   --av-alt-fg: #e6e3ec;
@@ -55,8 +53,6 @@ body.vscode-light {
   --toast-line: #b5dec4;
   --toast-fg: #2e6b45;
   --error: #b3402f;
-  --av-bg: #2a2833;
-  --av-fg: #f7f3ee;
   --av-alt-bg: #ece6f8;
   --av-alt-line: #ddd6e6;
   --av-alt-fg: #2a2833;
@@ -131,7 +127,6 @@ button, input, select { font: inherit; color: inherit; }
   letter-spacing: .02em;
   user-select: none;
 }
-.card.active .avatar, .avatar.solid { background: var(--av-bg); border-color: var(--av-bg); color: var(--av-fg); }
 .card.signedout .avatar { opacity: .7; }
 .avatar.sm { width: 24px; height: 24px; font-size: 8.5px; }
 
@@ -156,7 +151,8 @@ button, input, select { font: inherit; color: inherit; }
   opacity: 0;
   transition: opacity .12s;
 }
-.avatar-ring:hover .ring-pct, .avatar-ring:focus-visible .ring-pct { opacity: 1; }
+/* Pointing anywhere on the card shows the 5-hour % in its ring. */
+.card:hover .ring-pct, .avatar-ring:focus-visible .ring-pct { opacity: 1; }
 .avatar-ring:focus-visible { outline: 1px solid var(--vscode-focusBorder, var(--lilac)); outline-offset: 1px; }
 
 /* More details: a divider across the card, then a fold with the plan, organization and both limits. */

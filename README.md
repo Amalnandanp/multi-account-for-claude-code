@@ -63,7 +63,7 @@ When you're signed in, the account joins the list, named after your login. Each 
 Every account is a card in the **Account Hub** sidebar. The active one has a lilac border and a green **Active** pill. You can switch in four ways:
 
 - **The card:** click another account's "Inactive" pill. It confirms with "Switched", then settles on "Active".
-- **The status bar:** click the account name and pick an account.
+- **The status bar:** click the account name and pick an account. Pointing at it shows your usage.
 - **The quick pick:** run "Account Hub: Switch Account" from the Command Palette.
 - **A pin reminder:** click "Switch" when a project opens with another account than its pinned one.
 
@@ -97,7 +97,7 @@ History starts when you install the extension and is kept for 10 weeks. When the
 
 ![The status bar reads Work · 62%. Hovering it shows the account, its Max plan, a ring for the session (62%) and the weekly limit (35%) with reset times, and links to switch account, refresh and settings. Clicking it opens the account switcher, listing each account with its plan, email and status, plus Add account and Manage accounts.](images/readme/feature-status-bar.webp)
 
-- **Live usage:** The status bar shows the active account and its usage (`Personal · 30%`). At 80% the text turns lilac, and when a limit is reached it shows the reset time instead.
+- **Live usage:** The status bar shows the active account and whichever limit is closest to full, named: `Personal · 5h 30%` for the 5-hour limit, `Personal · week 87%` for the weekly one. At 80% the text turns lilac, and when a limit is reached it says which one and when it resets (`week limit · resets Sun 5:30 pm`).
 - **Account details:** Hover it to see the plan and both limits as rings with their reset times, plus links to switch, refresh and open settings.
 - **Quick switch:** Click it to pick any account and switch to it.
 

@@ -1933,10 +1933,10 @@ function initialsOf(label) {
 }
 const SVG_FONT = 'font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Ubuntu,sans-serif"';
 
-/** Monochrome avatars from the design: solid for the active account, outlined for the others. */
+/** Monochrome avatars from the design. Every account uses the outlined style; the active one is marked by its Active label instead. */
 const AVATAR_STYLES = {
-  dark: { solid: { bg: '#e6e3ec', line: '#e6e3ec', fg: '#1e1a28' }, alt: { bg: '#2e2c36', line: '#45424f', fg: '#e6e3ec' } },
-  light: { solid: { bg: '#2a2833', line: '#2a2833', fg: '#f7f3ee' }, alt: { bg: '#ece6f8', line: '#ddd6e6', fg: '#2a2833' } },
+  dark: { bg: '#2e2c36', line: '#45424f', fg: '#e6e3ec' },
+  light: { bg: '#ece6f8', line: '#ddd6e6', fg: '#2a2833' },
 };
 function avatarSvg(letters, style, size) {
   const r = size / 2;
@@ -1945,30 +1945,6 @@ function avatarSvg(letters, style, size) {
     `<circle cx="${r}" cy="${r}" r="${r - 0.5}" fill="${style.bg}" stroke="${style.line}"/>` +
     `<text x="${r}" y="${r + 0.5}" text-anchor="middle" dominant-baseline="central" ${SVG_FONT} font-size="${(size * 0.42).toFixed(1)}" font-weight="600" fill="${style.fg}">${escHtml(letters)}</text></svg>`
   );
-}
-
-let avatarDir = '';
-/** Quick pick items take an icon file, so each avatar is written once to the extension's storage, in a dark and a light version. */
-function avatarUri(acc, active, single) {
-  if (!avatarDir) return undefined;
-  // At 16 px one letter reads better than two.
-  const letters = single ? initialsOf(acc.label).slice(0, 1) : initialsOf(acc.label);
-  const kind = active ? 'solid' : 'alt';
-  const out = {};
-  try {
-    for (const theme of ['dark', 'light']) {
-      const svg = avatarSvg(letters, AVATAR_STYLES[theme][kind], 16);
-      const file = path.join(avatarDir, `${crypto.createHash('sha1').update(svg).digest('hex').slice(0, 12)}.svg`);
-      if (!fs.existsSync(file)) {
-        fs.mkdirSync(avatarDir, { recursive: true });
-        fs.writeFileSync(file, svg);
-      }
-      out[theme] = vscode.Uri.file(file);
-    }
-    return out;
-  } catch {
-    return undefined;
-  }
 }
 
 /** The highest current limit, which is what the status bar shows: "Personal · 30%". */
@@ -2004,7 +1980,6 @@ const pickAccount = async (placeHolder) => {
     const org = info.org && !isPersonalOrg(info) ? info.org : '';
     return {
       label: a.label,
-      iconPath: avatarUri(a, a === active, true) || new vscode.ThemeIcon(a === active ? 'pass-filled' : 'account'),
       description: [info.plan ? `(${info.plan})` : '', info.signedIn ? [info.email, org].filter(Boolean).join(' · ') : '', right].filter(Boolean).join('  ·  '),
       acc: a,
     };
@@ -2038,13 +2013,12 @@ function clock(t) {
   return `${h % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`;
 }
 
-function resetText(iso, short) {
+function resetText(iso) {
   const t = Date.parse(iso);
   if (!iso || isNaN(t)) return '';
   const d = t - Date.now();
   if (d <= 0) return 'Reset since saved';
   const time = clock(t);
-  if (short) return time;
   if (d < 5 * 3600000) {
     const h = Math.floor(d / 3600000);
     const m = Math.max(1, Math.round((d % 3600000) / 60000));
@@ -2052,6 +2026,45 @@ function resetText(iso, short) {
   }
   if (new Date(t).toDateString() === new Date().toDateString()) return `Resets ${time}`;
   return `Resets ${new Date(t).toLocaleDateString([], { weekday: 'short' })} ${time}`;
+}
+
+/** Under 2 hours the status bar counts down to the reset instead of giving the time. */
+const COUNTDOWN_MS = 2 * 3600000;
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** The status bar's reset time: "in 15 min" under 2 hours, then "5:30 pm" today, "tomorrow 5:30 pm", "Sun 5:30 pm" this week, "13 Dec" later. */
+function resetShort(iso, now = Date.now()) {
+  const t = Date.parse(iso);
+  if (!iso || isNaN(t)) return '';
+  if (t > now && t - now < COUNTDOWN_MS) {
+    const mins = Math.ceil((t - now) / 60000);
+    const h = Math.floor(mins / 60);
+    const m = mins % 60;
+    return `in ${[h ? `${h} hr` : '', m ? `${m} min` : ''].filter(Boolean).join(' ')}`;
+  }
+  const day = (ms) => { const d = new Date(ms); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
+  const days = Math.round((day(t) - day(now)) / 86400000);
+  const d = new Date(t);
+  if (days <= 0) return clock(t);
+  if (days === 1) return `tomorrow ${clock(t)}`;
+  if (days <= 6) return `${WEEKDAYS[d.getDay()]} ${clock(t)}`;
+  return `${d.getDate()} ${MONTHS[d.getMonth()]}`;
+}
+
+/** The status bar's name for a limit: "5h", "week", "Opus week". */
+function limitShortName(l) {
+  if (limitGroup(l.kind) === 'fiveHour') return '5h';
+  const scope = (/^Current week \((.+)\)$/.exec(l.label) || [])[1];
+  return !scope || scope === 'all models' ? 'week' : `${scope} week`;
+}
+
+/** What the status bar shows after the account name for its highest limit: "5h 42%", or "week limit · resets Sun 5:30 pm" once reached. */
+function statusUsage(top, now = Date.now()) {
+  const pct = Math.round(top.percent);
+  if (pct < 100) return `${limitShortName(top)} ${pct}%`;
+  const reset = resetShort(top.resetsAt, now);
+  return `${limitShortName(top)} limit${reset ? ` · resets ${reset}` : ''}`;
 }
 
 function agoText(ms) {
@@ -2069,11 +2082,9 @@ function hoverInk() {
   return light
     ? {
         theme: 'light', ink: '#2a2833', muted: '#6e6a78', card: '#ffffff', line: '#e7e1da', track: '#e9e3f5', ring: '#9c88c4', warn: '#5e4f80',
-        badge: { fill: '#ffffff', line: '#4a4656', fg: '#2a2833' },
       }
     : {
         theme: 'dark', ink: '#e6e3ec', muted: '#9a97a3', card: '#1f1f23', line: '#2c2b31', track: '#2c2b31', ring: '#b9a7d9', warn: '#d6cceb',
-        badge: { fill: 'none', line: '#cfcad9', fg: '#eceaf1' },
       };
 }
 
@@ -2090,25 +2101,22 @@ function iconPaths() {
   return iconCache;
 }
 const PLAN_ICON_NAMES = { free: 'plan-free', pro: 'plan-pro', max: 'plan-max', ultra: 'plan-ultra', team: 'plan-team', enterprise: 'plan-enterprise' };
+/** Text width for placing the plan glyph before its name, from rough per-letter widths of the system UI font at weight 500. */
+const planTextWidth = (text, size) =>
+  [...String(text)].reduce((w, ch) => w + (/[ilj.,']/.test(ch) ? 0.27 : /[frt]/.test(ch) ? 0.38 : /[mw]/.test(ch) ? 0.86 : /[MW]/.test(ch) ? 0.9 : /[A-Z]/.test(ch) ? 0.66 : 0.57), 0) * size;
 /** An icon as a nested SVG at (x, y), tinted through currentColor. */
 function iconSvg(name, x, y, size, color) {
   const body = iconPaths()[name];
   return body ? `<svg x="${x}" y="${y}" width="${size}" height="${size}" viewBox="0 0 16 16" fill="none" color="${color}">${body}</svg>` : '';
 }
 
-/** Text width for the plan badge, from rough per-letter widths of the system UI font at weight 500. */
-const badgeTextWidth = (text, size) =>
-  [...String(text)].reduce((w, ch) => w + (/[ilj.,']/.test(ch) ? 0.27 : /[frt]/.test(ch) ? 0.38 : /[mw]/.test(ch) ? 0.86 : /[MW]/.test(ch) ? 0.9 : /[A-Z]/.test(ch) ? 0.66 : 0.57), 0) * size;
-
-/** Rough text width for laying out the plan badge after the name. */
-const textWidth = (text, size, bold) => [...String(text)].length * size * (bold ? 0.54 : 0.52);
 const clip = (text, max) => {
   const t = String(text);
   return [...t].length > max ? `${[...t].slice(0, max - 1).join('')}…` : t;
 };
 
 /**
- * The hover card from the design, drawn as one SVG: avatar, name with an outlined plan badge, email,
+ * The hover card from the design, drawn as one SVG: avatar, name, the plan at the right end of that row (glyph and name, no outline), email,
  * then one panel per limit (two per row), each stacked and centred: ring, name, reset time.
  */
 function hoverCard(acc, info, limits, footer) {
@@ -2124,27 +2132,23 @@ function hoverCard(acc, info, limits, footer) {
   const body = limits.length ? head + 12 + rows * CH + (rows - 1) * GAP : head - 4;
   const height = body + (footer ? 18 : 0);
   const name = clip(acc.label, 30);
-  const nameW = Math.min(textWidth(name, 13, true), 220);
   const parts = [];
 
   // Text is placed by explicit baselines (about 0.35 em below a centre line): an <img> SVG does not
-  // centre reliably with dominant-baseline, which left the badge and ring values off centre.
+  // centre reliably with dominant-baseline, which left the ring values off centre.
   const mid = 9; // centre line of the name row
-  const av = avatarSvg(initialsOf(acc.label), AVATAR_STYLES[t.theme].solid, 28);
+  const av = avatarSvg(initialsOf(acc.label), AVATAR_STYLES[t.theme], 28);
   parts.push(
     av.replace('<svg ', '<svg x="0" y="1" '),
     `<text x="38" y="${mid + 4.5}" ${SVG_FONT} font-size="13" font-weight="600" fill="${t.ink}">${escHtml(name)}</text>`
   );
   if (info.plan) {
-    const glyph = PLAN_ICON_NAMES[info.plan.toLowerCase()] && iconPaths()[PLAN_ICON_NAMES[info.plan.toLowerCase()]];
-    const textW = badgeTextWidth(info.plan, 10.5);
-    const bw = (glyph ? 6 + 12 + 4 : 8) + textW + 7;
-    const bx = 38 + nameW + 8;
-    const tx = bx + (glyph ? 22 : 8);
+    // The plan at the right end of the name row (glyph and name, no outline), apart from the name.
+    const glyph = PLAN_ICON_NAMES[info.plan.toLowerCase()];
+    const gx = W - planTextWidth(info.plan, 11) - 16;
     parts.push(
-      `<rect x="${bx + 0.5}" y="${mid - 9 + 0.5}" width="${bw - 1}" height="17" rx="8.5" fill="${t.badge.fill}" stroke="${t.badge.line}"/>`,
-      glyph ? iconSvg(PLAN_ICON_NAMES[info.plan.toLowerCase()], bx + 6, mid - 6, 12, t.badge.fg) : '',
-      `<text x="${tx}" y="${mid + 3.7}" ${SVG_FONT} font-size="10.5" font-weight="500" fill="${t.badge.fg}">${escHtml(info.plan)}</text>`
+      glyph ? iconSvg(glyph, gx, mid - 6, 12, t.muted) : '',
+      `<text x="${W}" y="${mid + 4}" text-anchor="end" ${SVG_FONT} font-size="11" font-weight="500" fill="${t.muted}">${escHtml(info.plan)}</text>`
     );
   }
   const sub = info.signedIn ? [info.email, info.org && !isPersonalOrg(info) ? info.org : ''].filter(Boolean).join(' · ') : 'Not signed in';
@@ -2245,9 +2249,9 @@ function activate(context) {
   // Right side, low priority: it sits near the right edge and doesn't move when other items (line, language) come and go.
   const bar = vscode.window.createStatusBarItem('claudeMultiAccount.status', vscode.StatusBarAlignment.Right, -100);
   bar.name = 'Account Hub for Claude';
-  avatarDir = path.join(context.globalStorageUri.fsPath, 'avatars');
   bar.command = 'claudeMultiAccount.switch';
   const terminalEnv = context.environmentVariableCollection;
+  let barTick;
 
   refreshAll = () => {
     saveProfiles();
@@ -2264,6 +2268,7 @@ function activate(context) {
     const pct = top ? Math.round(top.percent) : undefined;
     bar.color = undefined;
     bar.backgroundColor = undefined;
+    clearTimeout(barTick);
     if (!acc) {
       bar.text = `${STATUS_ICON} Unknown account`;
       bar.command = 'claudeMultiAccount.switch';
@@ -2274,13 +2279,18 @@ function activate(context) {
       bar.command = 'claudeMultiAccount.manage';
       bar.tooltip = tooltipFor(acc, info, usage, pinned, hover);
     } else {
+      // Pointing shows the hover card; a click opens the account picker.
       bar.command = 'claudeMultiAccount.switch';
       if (pct !== undefined && pct >= 100) {
-        // Limit reached: peach fill and the time it resets.
-        bar.text = `${STATUS_ICON} ${acc.label} · resets ${resetText(top.resetsAt, true)}${flags}`;
+        // Limit reached: peach fill, which limit, and when it resets.
+        bar.text = `${STATUS_ICON} ${acc.label} · ${statusUsage(top)}${flags}`;
         bar.backgroundColor = new vscode.ThemeColor('statusBarItem.warningBackground');
+        // A countdown is redrawn each minute until the limit resets.
+        const left = Date.parse(top.resetsAt) - Date.now();
+        if (left > 0 && left < COUNTDOWN_MS) barTick = setTimeout(() => refreshAll(), Math.min(60000, left + 1000));
       } else {
-        bar.text = `${STATUS_ICON} ${acc.label}${pct !== undefined ? ` · ${pct}%` : ''}${flags}`;
+        // The highest limit, named, so a 0% 5-hour window never hides a full week.
+        bar.text = `${STATUS_ICON} ${acc.label}${top ? ` · ${statusUsage(top)}` : ''}${flags}`;
         // 80% or more: peach text, so you notice before you hit the limit.
         if (pct !== undefined && pct >= 80) bar.color = new vscode.ThemeColor('accountSwitcher.statusWarning');
       }
@@ -2375,6 +2385,7 @@ function activate(context) {
   const expiryTimer = setInterval(checkSignInExpiry, EXPIRY_CHECK_MS);
   context.subscriptions.push({ dispose: () => (clearInterval(alertTimer), clearInterval(expiryTimer)) });
   context.subscriptions.push({ dispose: () => clearInterval(usageTimer) });
+  context.subscriptions.push({ dispose: () => clearTimeout(barTick) });
 
   refreshAll();
   probeMissing();
