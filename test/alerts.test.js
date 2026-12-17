@@ -42,10 +42,10 @@ console.log('PASS limit names and defaults');
 const acc={id:'e1'},inf={signedIn:true};
 assert(!isExpired(acc,inf,now),'unknown: not expired');
 loginState.set('e1',{expiresAt:now+H,loggedIn:true,checkedAt:now});assert(!isExpired(acc,inf,now));
-loginState.set('e1',{expiresAt:now-H,loggedIn:true,checkedAt:now});assert(isExpired(acc,inf,now),'past expiry');
+loginState.set('e1',{expiresAt:now-H,loggedIn:true,checkedAt:now});assert(!isExpired(acc,inf,now),'a passed loginExpiresAt alone is not expired: Claude renews it when used');
 loginState.set('e1',{expiresAt:0,loggedIn:false,checkedAt:now});assert(isExpired(acc,inf,now),'CLI says logged out');
 assert(!isExpired(acc,{signedIn:false},now),'a signed-out account is not "expired"');
-console.log('PASS expired overlay only for a signed-in account whose sign-in ran out');
+console.log('PASS expired overlay only when the CLI says a signed-in account is signed out');
 
 // signedInWith(): only what `claude auth status --json` states outright (shapes seen from Claude Code 2.1.345).
 const sub={loggedIn:true,authMethod:'claude.ai',apiProvider:'firstParty',subscriptionType:'team'};

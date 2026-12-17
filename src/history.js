@@ -22,8 +22,8 @@ const SAME_SESSION = 10 * MIN;
 const FIVE_HOURS = 5 * HOUR;
 /** The most of the weekly % a session can add per point of its own 5-hour % (real sessions add about 0.1–0.2). */
 const FITS_IN_SESSION = 0.35;
-/** A weekly % that shows as 100% counts as the limit reached (Claude reports fractions such as 99.8). */
-const REACHED = 99.5;
+/** A weekly % counts as the limit reached at 100% (percentages are rounded down, as in the Claude Code panel). */
+const REACHED = 100;
 
 let historyFile = path.join(os.homedir(), '.claude-multi-account-history.json');
 /** Tests point the history at a temp file. */

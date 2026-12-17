@@ -14,7 +14,7 @@ const write=(limits)=>{fs.writeFileSync(path.join(dir,'.claude.json'),JSON.strin
 
 write([{kind:'five_hour',percent:61.6,resets_at:at(2)},{kind:'seven_day_opus',percent:90,resets_at:at(50)},{kind:'seven_day',percent:35,resets_at:at(70)}]);
 let u=cardUsage(acc,{signedIn:true});
-assert.deepStrictEqual([u.five.percent,u.weekly.percent],[62,35],'rounded; the all-models weekly limit wins over a model limit');
+assert.deepStrictEqual([u.five.percent,u.weekly.percent],[61,35],'rounded down, as in the Claude Code panel; the all-models weekly limit wins over a model limit');
 assert.strictEqual(cardUsage(acc,{signedIn:false}),null,'nothing for a signed-out account');
 assert.strictEqual(u.five.pace,undefined,'no pace on the 5-hour session');
 assert.strictEqual(u.weekly.pace,'under','weekly: 35% used with 58% of the week gone');

@@ -60,12 +60,12 @@ assert.deepStrictEqual(w.slots.slice(5).map((s) => s.kind), ['limit', 'limit', '
 assert.ok(w.slots.every((s) => s.predicted === null || s.predicted > 0));
 console.log('PASS Week: the forecast says when 100% is reached and predicts nothing after it');
 
-// 99.8% shows as 100%: the limit counts as reached, from the first reading at that level.
+// 99.8% shows as 99% (rounded down); the limit counts as reached at 100%, from the first reading at that level.
 h.record('w', usage(at(0, 11) + 40 * 60000, 99.8, wreset), wnow);
-h.record('w', usage(at(0, 11) + 50 * 60000, 99.9, wreset), wnow);
+h.record('w', usage(at(0, 11) + 50 * 60000, 100, wreset), wnow);
 w = h.weekView(h.readingsOf('w'), 0, wnow);
 assert.ok(w.forecast.reached && w.forecast.hitAt === null, 'a limit shown as 100% is reached, not predicted');
-assert.strictEqual(w.forecast.reachedAt, at(0, 11) + 40 * 60000, 'reached at the first reading that shows 100%');
+assert.strictEqual(w.forecast.reachedAt, at(0, 11) + 50 * 60000, 'reached at the first reading that shows 100%');
 assert.deepStrictEqual(w.slots.slice(5).map((s) => [s.kind, s.predicted]), [['limit', null], ['limit', null], ['limit', null]], 'no bars for the days until the reset');
 console.log('PASS Week: a limit shown as 100% is reached, with the time it was reached');
 
@@ -181,7 +181,7 @@ console.log('PASS Day: one bar per hour, and the 5-hour windows of the day');
 for (let k = 3; k >= 1; k--) h.record('f', usage(t0 - k * DAY + 15 * HOUR, 20 * (4 - k) / 4, reset), dnow);
 h.record('f', usage(t0 + 9 * HOUR, 60, reset), dnow);
 assert.ok(h.dayView(h.readingsOf('f'), 0, dnow).hours.some((x) => x.kind === 'future'), 'usual hours before the limit');
-h.record('f', usage(t0 + 10 * HOUR, 99.6, reset), dnow);
+h.record('f', usage(t0 + 10 * HOUR, 100, reset), dnow);
 const full = h.dayView(h.readingsOf('f'), 0, dnow);
 assert.ok(!full.hours.some((x) => x.kind === 'future' || x.predicted), 'no usual hours at the limit');
 console.log('PASS Day: no predicted hours once the weekly limit is reached');

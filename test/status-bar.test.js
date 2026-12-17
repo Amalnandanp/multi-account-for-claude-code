@@ -28,7 +28,8 @@ assert.strictEqual(statusUsage(L('five_hour',42.4),now),'5h 42%');
 assert.strictEqual(statusUsage(L('seven_day',87,'','Current week (all models)'),now),'week 87%');
 assert.strictEqual(statusUsage(L('seven_day_opus',91,'','Current week (Opus)'),now),'Opus week 91%');
 assert.strictEqual(statusUsage(L('seven_day',100,at(4,17,30),'Current week (all models)'),now),'week limit · resets Sun 5:30 pm');
-assert.strictEqual(statusUsage(L('five_hour',99.6,at(0,10,25)),now),'5h limit · resets in 25 min','99.5% or more counts as reached');
+assert.strictEqual(statusUsage(L('five_hour',99.6,at(0,10,25)),now),'5h 99%','rounded down: 99.6% is not reached');
+assert.strictEqual(statusUsage(L('five_hour',100,at(0,10,25)),now),'5h limit · resets in 25 min','100% is reached');
 assert.strictEqual(statusUsage(L('five_hour',100),now),'5h limit','no reset time known');
 console.log('PASS the status bar names the limit its number belongs to');
 
@@ -37,7 +38,7 @@ const top=topLimit({limits:[L('five_hour',0,fut),L('seven_day',100,fut,'Current 
 assert.strictEqual(top.kind,'seven_day','a full week wins over an empty 5-hour window');
 console.log('PASS the status bar shows the limit closest to full');
 
-assert.deepStrictEqual([0,74,75,89,90,99,99.5,100].map(fullLevel),['','','warm','warm','hot','hot','full','full']);
+assert.deepStrictEqual([0,74,75,89,90,99,99.5,100].map(fullLevel),['','','warm','warm','hot','hot','hot','full']);
 console.log('PASS bars turn warm from 75%, peach from 90% and pale red at 100%');
 
 // The week resets in 4 days, so 3 of its 7 days (42.9%) have passed.

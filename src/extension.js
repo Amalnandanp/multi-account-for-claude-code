@@ -1448,7 +1448,7 @@ function cardUsage(acc, info) {
     if (!l) return null;
     const t = Date.parse(l.resetsAt);
     const over = !isNaN(t) && t <= Date.now();
-    const percent = over ? 0 : Math.max(0, Math.min(100, Math.round(l.percent)));
+    const percent = over ? 0 : Math.max(0, Math.min(100, Math.floor(l.percent)));
     const out = { percent, resetsAt: over ? '' : l.resetsAt, level: fullLevel(percent) };
     const pace = group === 'weekly' && !over ? weeklyPace(l.percent, l.resetsAt) : null;
     return pace ? { ...out, pace: pace.pace, time: pace.time } : out;
@@ -1553,10 +1553,14 @@ function signedInWith(s) {
   return undefined;
 }
 
-/** Signed in according to .claude.json, but the CLI says the sign-in has run out. */
-function isExpired(acc, info = accountInfo(acc), now = Date.now()) {
+/**
+ * Signed in according to .claude.json, but the CLI says it is signed out. A passed `loginExpiresAt`
+ * alone is not enough: Claude renews the sign-in when it is next used, so that time can pass while
+ * the account still works.
+ */
+function isExpired(acc, info = accountInfo(acc)) {
   const st = loginState.get(acc.id);
-  return !!(info.signedIn && st && (st.loggedIn === false || (st.expiresAt && st.expiresAt <= now)));
+  return !!(info.signedIn && st && st.loggedIn === false);
 }
 
 /**
@@ -1976,7 +1980,9 @@ class SettingsViewProvider extends AccountsViewProvider {
     else if (KEYS[m.key]) await c.update(KEYS[m.key], m.value, G);
     else if (ALERT_LEVELS.includes(m.level)) {
       const now = alertSettings().levels;
-      await c.update('alerts.levels', ALERT_LEVELS.filter((l) => (l === m.level ? m.value : now.includes(l))), G);
+      const next = ALERT_LEVELS.filter((l) => (l === m.level ? m.value : now.includes(l)));
+      // The view keeps at least one level ticked; to stop usage alerts, untick both limits instead.
+      if (next.length) await c.update('alerts.levels', next, G);
     }
     this.post();
   }
@@ -2033,8 +2039,8 @@ const pickAccount = async (placeHolder) => {
       const w = weeklyLimit(u);
       const s = sessionLimit(u);
       // Once the weekly limit is used up, the 5-hour % says nothing useful.
-      if (w && w.percent >= 99.5) right = ['Weekly limit reached', resetText(w.resetsAt).replace(/^Resets/, 'resets')].filter(Boolean).join(' · ');
-      else if (s) right = `Session ${Math.round(s.percent)}%`;
+      if (w && w.percent >= 100) right = ['Weekly limit reached', resetText(w.resetsAt).replace(/^Resets/, 'resets')].filter(Boolean).join(' · ');
+      else if (s) right = `Session ${Math.floor(s.percent)}%`;
     }
     const org = info.org && !isPersonalOrg(info) ? info.org : '';
     return {
@@ -2120,7 +2126,7 @@ function limitShortName(l) {
 
 /** What the status bar shows after the account name for its highest limit: "5h 42%", or "week limit · resets Sun 5:30 pm" once reached. */
 function statusUsage(top, now = Date.now()) {
-  const pct = Math.round(top.percent);
+  const pct = Math.floor(top.percent);
   if (pct < 100) return `${limitShortName(top)} ${pct}%`;
   const reset = resetShort(top.resetsAt, now);
   return `${limitShortName(top)} limit${reset ? ` · resets ${reset}` : ''}`;
@@ -2129,7 +2135,7 @@ function statusUsage(top, now = Date.now()) {
 /** How full a limit looks, for the colour of its bar and ring: '' (lilac) under 75%, then warm, peach from 90%, pale red at 100%. */
 function fullLevel(percent) {
   const p = Number(percent) || 0;
-  return p >= 99.5 ? 'full' : p >= 90 ? 'hot' : p >= 75 ? 'warm' : '';
+  return p >= 100 ? 'full' : p >= 90 ? 'hot' : p >= 75 ? 'warm' : '';
 }
 
 const WEEK_MS = 7 * 86400000;
@@ -2271,7 +2277,7 @@ function hoverCard(acc, info, limits, footer) {
     const y = head + 14 + i * (BLOCK + SEP);
     const stale = !!l.resetsAt && Date.parse(l.resetsAt) <= Date.now();
     const raw = stale ? 0 : Number(l.percent) || 0;
-    const pct = Math.max(0, Math.min(100, Math.round(raw)));
+    const pct = Math.max(0, Math.min(100, Math.floor(raw)));
     const color = t.bar[fullLevel(raw)];
     const pace = !stale && limitGroup(l.kind) === 'weekly' ? weeklyPace(raw, l.resetsAt) : null;
     const barY = y + 24;
@@ -2346,7 +2352,7 @@ function tooltipFor(acc, info, usage, pinned, { canSwitch = true, anySignedIn = 
     info.signedIn ? info.email : 'not signed in',
     ...limits.map((l) => {
       const pace = limitGroup(l.kind) === 'weekly' ? weeklyPace(l.percent, l.resetsAt) : null;
-      return `${cardLimitName(l)} ${Math.round(l.percent)}% used${pace ? `, ${PACE_TEXT[pace.pace].toLowerCase()}` : ''}`;
+      return `${cardLimitName(l)} ${Math.floor(l.percent)}% used${pace ? `, ${PACE_TEXT[pace.pace].toLowerCase()}` : ''}`;
     }),
   ].join(', ');
   md.appendMarkdown(`<img src="${card.uri}" width="${card.width}" height="${card.height}" alt="${escHtml(alt)}">\n\n`);
@@ -2386,7 +2392,7 @@ function activate(context) {
     const flags = `${pinned ? ' $(pin)' : ''}${acc && duplicateOf.has(acc.id) ? ' $(error)' : ''}`;
     const usage = acc && info.signedIn ? usageOf(acc, info) : undefined;
     const top = topLimit(usage);
-    const pct = top ? Math.round(top.percent) : undefined;
+    const pct = top ? Math.floor(top.percent) : undefined;
     bar.color = undefined;
     bar.backgroundColor = undefined;
     clearTimeout(barTick);

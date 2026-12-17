@@ -1,6 +1,6 @@
 // One tooltip for every view. It floats over the page (never adds a scroll bar), opens below its element when
 // there is room and above it when there is not, and always stays inside the visible area.
-// Sources: an element's data-tip text, the hidden .tipbox of an .info icon, or data-tip-trunc: the element's full
+// Sources: an element's data-tip text (data-tip-wide lets it wrap), the hidden .tipbox of an .info icon, or data-tip-trunc: the element's full
 // text (or the attribute's value), shown only while the text is cut off.
 (function () {
   'use strict';
@@ -28,7 +28,8 @@
     }
     if (el.dataset.tip) {
       box.textContent = el.dataset.tip;
-      box.classList.remove('wide');
+      // data-tip-wide: a sentence that may wrap, styled like the ⓘ tooltips.
+      box.classList.toggle('wide', el.hasAttribute('data-tip-wide'));
       return true;
     }
     const src = el.querySelector(':scope > .tipbox');

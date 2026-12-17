@@ -59,6 +59,11 @@
   function render() {
     if (!state) return;
     const a = state.alerts;
+    // With both limits unticked no usage alert can show, so the levels are greyed out (their ticks are kept).
+    const noLimit = !a.fiveHour && !a.weekly;
+    // At least one level stays ticked: the last one is locked, so "limits on, no levels" can't happen here.
+    const ticked = LEVELS.filter((l) => a.levels.includes(l));
+    const locked = (l) => !noLimit && ticked.length === 1 && ticked[0] === l;
     app.innerHTML = `
       <div class="settings">
         <section aria-labelledby="set-switching">
@@ -73,10 +78,12 @@
             ${check('fiveHour', '5-hour limit', a.fiveHour)}
             ${check('weekly', 'Weekly limit', a.weekly)}
           </div>
-          <div class="set-line levels" role="group" aria-label="Alert me when usage reaches">
+          <div class="set-line levels" role="group" aria-label="Alert me when usage reaches"${
+            noLimit ? ' aria-disabled="true" data-tip-wide data-tip="Tick 5-hour limit or Weekly limit to choose when alerts show."' : ''}>
             ${LEVELS.map(
-              (l) => `<label class="check-row level-pill"><input type="checkbox" data-level="${l}" ${a.levels.includes(l) ? 'checked' : ''}
-                aria-label="Alert at ${l}% used"> ${l}%</label>`
+              (l) => `<label class="check-row level-pill${locked(l) ? ' locked' : ''}"${
+                locked(l) ? ' data-tip-wide data-tip="At least one level is needed. To stop usage alerts, untick 5-hour limit and Weekly limit."' : ''}><input type="checkbox" data-level="${l}" ${a.levels.includes(l) ? 'checked' : ''}
+                ${noLimit || locked(l) ? 'disabled' : ''} aria-label="Alert at ${l}% used${locked(l) ? ', needed: at least one level stays on' : ''}"> ${l}%</label>`
             ).join('')}
           </div>
           ${check('signIn', 'Warn 1 day before a sign-in expires', a.signIn, TIPS.signIn)}
