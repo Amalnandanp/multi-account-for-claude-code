@@ -196,6 +196,7 @@ button, input, select { font: inherit; color: inherit; }
 .more-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; font-size: 11px; color: var(--muted); }
 .more-row b { color: var(--ink); font-weight: 600; }
 .more-val { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.more-with { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
 .more-limit { display: grid; gap: 4px; }
 .more-limit .caption { margin-top: 0; }
 

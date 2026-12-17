@@ -333,6 +333,11 @@ function findClaude() {
 
 function claudeEnv(acc) {
   const env = { ...process.env };
+  // Same variables the Claude Code panel gets (an API key set there changes how Claude signs in).
+  // User value only: the setting is machine-scoped, and a project never chooses what claude runs with.
+  for (const e of claudeEnvInspect().globalValue || []) {
+    if (e && typeof e.name === 'string' && e.name && e.name !== ENV_KEY && typeof e.value === 'string') env[e.name] = e.value;
+  }
   if (acc && acc.configDir) env[ENV_KEY] = expand(acc.configDir);
   else delete env[ENV_KEY];
   return env;
@@ -1529,6 +1534,25 @@ const EXPIRY_CHECK_MS = 6 * HOUR_MS;
 const loginState = new Map();
 let expiryRunning = false;
 
+const PROVIDERS = { bedrock: 'Amazon Bedrock', vertex: 'Google Vertex AI', foundry: 'Microsoft Foundry' };
+const KEY_SOURCES = { ANTHROPIC_API_KEY: 'ANTHROPIC_API_KEY is also set', apiKeyHelper: 'An apiKeyHelper setting is also set' };
+
+/**
+ * How an account signs in, from `claude auth status --json`: only what the CLI states outright, never a
+ * guess. With a subscription and a key both found it names both, not which one Claude uses (that depends
+ * on an approval only Claude sees). Anything else (apiKeyHelper alone, unknown values) gives undefined.
+ */
+function signedInWith(s) {
+  if (!s || !s.loggedIn) return undefined;
+  if (s.authMethod === 'claude.ai') {
+    const src = typeof s.apiKeySource === 'string' && s.apiKeySource;
+    return { value: 'Claude subscription', note: src ? KEY_SOURCES[src] || 'An API key is also set' : '' };
+  }
+  if (s.authMethod === 'api_key' && s.apiKeySource === 'ANTHROPIC_API_KEY') return { value: 'API key', note: 'From ANTHROPIC_API_KEY' };
+  if (s.authMethod === 'third_party' && PROVIDERS[s.apiProvider]) return { value: PROVIDERS[s.apiProvider], note: '' };
+  return undefined;
+}
+
 /** Signed in according to .claude.json, but the CLI says the sign-in has run out. */
 function isExpired(acc, info = accountInfo(acc), now = Date.now()) {
   const st = loginState.get(acc.id);
@@ -1559,7 +1583,12 @@ async function checkSignInExpiry() {
         continue;
       }
       const at = s && typeof s.loginExpiresAt === 'string' ? Date.parse(s.loginExpiresAt) : NaN;
-      loginState.set(acc.id, { expiresAt: Number.isFinite(at) ? at : 0, loggedIn: !!(s && s.loggedIn), checkedAt: Date.now() });
+      loginState.set(acc.id, {
+        expiresAt: Number.isFinite(at) ? at : 0,
+        loggedIn: !!(s && s.loggedIn),
+        signedInWith: signedInWith(s),
+        checkedAt: Date.now(),
+      });
       changed = true;
       const warned = memento.get('alerts.expiryWarned') || {};
       if (!alertSettings().signIn || !(s && s.loggedIn) || !expiryDue(at, warned[acc.id])) continue;
@@ -1648,6 +1677,7 @@ class AccountsViewProvider {
           notice: notices.get(a.id) || null,
           again: !!(p && p.again),
           expired: !p && isExpired(a, info),
+          signedInWith: info.signedIn && !dup && !p && !isExpired(a, info) ? (loginState.get(a.id) || {}).signedInWith || null : null,
           usage: dup ? null : cardUsage(a, info),
         };
       }),

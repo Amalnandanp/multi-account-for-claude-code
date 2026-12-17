@@ -2,6 +2,14 @@
 
 All notable changes to Account Hub for Claude (formerly Account Switcher for Claude). Each release groups its changes under **New features**, **Design and usability**, **Fixes**, **Security and privacy** and **Under the hood**.
 
+## 2.12.0 — 2026-12-17
+
+### New features
+- **Signed in with.** Each account's **More details** now says how Claude signs in for that account: Claude subscription, API key, Amazon Bedrock, Google Vertex AI or Microsoft Foundry. When an API key is set next to a subscription, an ⓘ after the value says so (for example "ANTHROPIC_API_KEY is also set"). The line shows only what Claude Code reports for certain, and stays hidden otherwise.
+
+### Under the hood
+- The extension's own `claude` runs (sign-in, usage refresh, sign-in checks) now get the variables from your User `claudeCode.environmentVariables` setting, as the Claude Code panel does. A project's value is never used.
+
 ## 2.11.0 — 2026-12-17
 
 ### Design and usability
