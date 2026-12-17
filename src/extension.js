@@ -1477,6 +1477,8 @@ function alertSettings() {
     weekly: c.get('alerts.weeklyLimit') !== false,
     levels: Array.isArray(levels) ? ALERT_LEVELS.filter((l) => levels.includes(l)) : DEFAULT_ALERT_LEVELS,
     signIn: c.get('alerts.signInExpiry') !== false,
+    sessionReset: c.get('alerts.sessionReset') !== false,
+    fastUse: c.get('alerts.fastUse') === true,
   };
 }
 
@@ -1524,6 +1526,93 @@ function checkLimitAlerts() {
   }
   if (changed) memento.update('alerts.fired', { ...fired, [acc.id]: mine });
 }
+
+// ---------- smart alerts ----------
+
+/** How late a reset may still be announced (VS Code may have been closed when it happened). */
+const RESET_LATE_MS = 12 * HOUR_MS;
+
+/**
+ * Session reset: `prev` keeps, per limit kind, the reset time of a limit last seen full ({kind: ms}). Limits at
+ * 100% are added; those whose reset time has passed are returned in `due` (once) and dropped.
+ */
+function resetAlerts(prev, limits, now = Date.now()) {
+  const record = { ...(prev || {}) };
+  for (const l of limits || []) {
+    const at = Date.parse(l.resetsAt);
+    if (limitGroup(l.kind) && l.percent >= 100 && at > now) record[l.kind] = at;
+  }
+  const due = [];
+  for (const [kind, at] of Object.entries(record)) {
+    if (at > now) continue;
+    if (now - at < RESET_LATE_MS) due.push(kind);
+    delete record[kind];
+  }
+  return { record, due };
+}
+
+/** Name of a limit kind for the reset notification ("5-hour limit", "weekly Opus limit"). */
+const resetName = (kind) => limitName({ kind, label: limitLabel(kind) });
+
+let showUsageFor = () => undefined;
+
+/**
+ * Smart alerts, every minute in the focused window, for every signed-in account (not only the active one):
+ * a limit that ran out has reset, and weekly use far above the account's usual pace (off by default).
+ */
+function checkSmartAlerts(now = Date.now()) {
+  if (!memento || !vscode.window.state.focused) return;
+  const s = alertSettings();
+  const { accounts, infos, duplicateOf } = snapshot();
+  const active = activeAccount(accounts);
+  const full = memento.get('alerts.full') || {};
+  const fastDay = memento.get('alerts.fastUse') || {};
+  let fullChanged = false;
+  let fastChanged = false;
+  for (const a of accounts) {
+    const info = infos.get(a.id);
+    if (!info.signedIn || duplicateOf.has(a.id)) continue;
+    const usage = usageOf(a, info);
+    const { record, due } = resetAlerts(full[a.id], usage ? usage.limits : [], now);
+    if (JSON.stringify(record) !== JSON.stringify(full[a.id] || {})) {
+      full[a.id] = record;
+      fullChanged = true;
+    }
+    if (s.sessionReset) {
+      for (const kind of due) {
+        const sw = a === active ? [] : [`Switch to ${a.label}`];
+        vscode.window
+          .showInformationMessage(`${a.label}'s ${resetName(kind)} has reset. You can use it again.`, ...sw)
+          .then((pick) => pick && pick === sw[0] && useAccount(findAccount(a.id)));
+      }
+    }
+    if (s.fastUse && fastDay[a.id] !== dayKey(now)) {
+      let fast;
+      try {
+        fast = history.fastUse(history.readingsOf(a.id), now);
+      } catch {
+        fast = null;
+      }
+      if (fast) {
+        fastDay[a.id] = dayKey(now);
+        fastChanged = true;
+        const when = fast.runsOutAt ? resetShort(new Date(fast.runsOutAt).toISOString(), now) : '';
+        const runsOut = when ? ` At this pace it runs out ${/^\d/.test(when) ? `at ${when}` : when}.` : '';
+        vscode.window
+          .showWarningMessage(`${a.label} used ${fast.used}% of its week in the last hour, about ${fast.times} times your usual.${runsOut}`, 'Open Usage')
+          .then((pick) => pick === 'Open Usage' && showUsageFor(a.id));
+      }
+    }
+  }
+  if (fullChanged) memento.update('alerts.full', full);
+  if (fastChanged) memento.update('alerts.fastUse', fastDay);
+}
+
+/** Local calendar day, for "at most once a day". */
+const dayKey = (t) => {
+  const d = new Date(t);
+  return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+};
 
 /** True when a sign-in ends within a day and that end date has not been warned about yet. */
 const expiryDue = (expiresAt, warnedFor, now = Date.now()) =>
@@ -1975,7 +2064,7 @@ class SettingsViewProvider extends AccountsViewProvider {
     if (m.type !== 'set' || typeof m.value !== 'boolean') return;
     const c = vscode.workspace.getConfiguration('claudeMultiAccount');
     const G = vscode.ConfigurationTarget.Global;
-    const KEYS = { terminal: 'terminalFollowsAccount', pinReminder: 'pinReminder', fiveHour: 'alerts.fiveHourLimit', weekly: 'alerts.weeklyLimit', signIn: 'alerts.signInExpiry' };
+    const KEYS = { terminal: 'terminalFollowsAccount', pinReminder: 'pinReminder', fiveHour: 'alerts.fiveHourLimit', weekly: 'alerts.weeklyLimit', signIn: 'alerts.signInExpiry', sessionReset: 'alerts.sessionReset', fastUse: 'alerts.fastUse' };
     if (m.key === 'reload') await c.update('reloadAfterSwitch', m.value ? 'always' : 'ask', G);
     else if (KEYS[m.key]) await c.update(KEYS[m.key], m.value, G);
     else if (ALERT_LEVELS.includes(m.level)) {
@@ -2372,6 +2461,11 @@ function activate(context) {
   if (!ratingState().firstSeen) saveRating({ firstSeen: Date.now() });
   const provider = new AccountsViewProvider(context.extensionUri);
   const usageProvider = new UsageViewProvider(context.extensionUri);
+  showUsageFor = (id) => {
+    usageProvider.sel = { ...usageProvider.sel, id, view: 'day', offset: 0 };
+    usageProvider.post();
+    vscode.commands.executeCommand('claudeMultiAccount.usage.focus');
+  };
   const settingsProvider = new SettingsViewProvider(context.extensionUri);
   // Right side, low priority: it sits near the right edge and doesn't move when other items (line, language) come and go.
   const bar = vscode.window.createStatusBarItem('claudeMultiAccount.status', vscode.StatusBarAlignment.Right, -100);
@@ -2439,6 +2533,7 @@ function activate(context) {
     usageProvider.post();
     settingsProvider.post();
     checkLimitAlerts();
+    checkSmartAlerts();
   };
 
   let storeWatcher;
@@ -2510,7 +2605,7 @@ function activate(context) {
   // Keeps the status bar current through a long day without Claude: only fetches once the copy is stale.
   const usageTimer = setInterval(() => vscode.window.state.focused && refreshUsage(), 5 * 60000);
   // Claude Code rewrites its usage copy while you work: look for crossed alert levels every minute.
-  const alertTimer = setInterval(() => (checkLimitAlerts(), recordHistory()), 60000);
+  const alertTimer = setInterval(() => (checkLimitAlerts(), recordHistory(), checkSmartAlerts()), 60000);
   const expiryTimer = setInterval(checkSignInExpiry, EXPIRY_CHECK_MS);
   context.subscriptions.push({ dispose: () => (clearInterval(alertTimer), clearInterval(expiryTimer)) });
   context.subscriptions.push({ dispose: () => clearInterval(usageTimer) });

@@ -19,6 +19,8 @@
     terminal: 'The claude command in new terminals runs as the active account. Open terminals keep theirs.',
     pinReminder: "When a project opens with an account other than its pinned one, a notification offers to switch. It shows only while the pinned account has limit left.",
     signIn: "A day before an account's sign-in runs out, you get a notification. From there, you can sign in again.",
+    sessionReset: "When an account's 5-hour session or weekly limit runs out, you get a notification as soon as it resets, so you know you can work again.",
+    fastUse: 'You get a notification when an account is using its weekly limit much faster than it usually does, so you can slow down before it runs out.',
   };
   const LEVELS = [50, 80, 100];
 
@@ -87,6 +89,11 @@
             ).join('')}
           </div>
           ${check('signIn', 'Warn 1 day before a sign-in expires', a.signIn, TIPS.signIn)}
+        </section>
+        <section aria-labelledby="set-smart">
+          <h3 id="set-smart">Smart alerts</h3>
+          ${check('sessionReset', 'Notify me when a session resets', a.sessionReset, TIPS.sessionReset)}
+          ${check('fastUse', 'Warn me when tokens burn faster than my usual pace', a.fastUse, TIPS.fastUse)}
         </section>
         ${help()}
       </div>`;

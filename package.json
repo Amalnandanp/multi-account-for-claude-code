@@ -2,7 +2,7 @@
   "name": "claude-account-manager",
   "displayName": "Account Hub for Claude",
   "description": "Switch Claude Code accounts in one click and track your 5-hour and weekly usage limits, sessions and models, right inside VS Code.",
-  "version": "2.12.0",
+  "version": "2.13.0",
   "publisher": "amalnandanp",
   "license": "MIT",
   "icon": "images/icon.png",
@@ -243,6 +243,16 @@
           "type": "boolean",
           "default": true,
           "description": "Show a notification a day before an account's sign-in expires, with a button to sign in again."
+        },
+        "claudeMultiAccount.alerts.sessionReset": {
+          "type": "boolean",
+          "default": true,
+          "description": "After an account's 5-hour session or weekly limit runs out, show a notification as soon as it resets."
+        },
+        "claudeMultiAccount.alerts.fastUse": {
+          "type": "boolean",
+          "default": false,
+          "description": "Show a notification when an account uses its weekly limit much faster than usual (at least 10% in an hour and about 3 times its usual rate), at most once a day."
         }
       }
     },

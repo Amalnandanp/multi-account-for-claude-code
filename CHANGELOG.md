@@ -2,6 +2,13 @@
 
 All notable changes to Account Hub for Claude (formerly Account Switcher for Claude). Each release groups its changes under **New features**, **Design and usability**, **Fixes**, **Security and privacy** and **Under the hood**.
 
+## 2.13.0 — 2026-12-17
+
+### New features
+- **Smart alerts**, a new group in **Settings**:
+  - **Notify me when a session resets** (on by default): after an account's 5-hour session or weekly limit runs out, a notification tells you as soon as it resets, with **Switch to** that account when it isn't the active one. It works for every account, not only the active one.
+  - **Warn me when tokens burn faster than my usual pace** (off by default): a notification when an account uses at least 10% of its week within about an hour, around 3 times its usual rate or more, and when it would run out at that pace. At most once a day per account, with **Open Usage**.
+
 ## 2.12.0 — 2026-12-17
 
 ### New features
@@ -11,9 +18,6 @@ All notable changes to Account Hub for Claude (formerly Account Switcher for Cla
 - In **Settings › Usage alerts**, the **50%**, **80%** and **100%** choices are greyed out while both **5-hour limit** and **Weekly limit** are unticked, since no usage alert can show then. Your picks are kept for when you tick a limit again.
 - At least one of **50%**, **80%** and **100%** stays ticked: the last one can't be unticked. To stop usage alerts, untick **5-hour limit** and **Weekly limit**.
 - Usage percentages are now rounded down, as in the Claude Code panel, so both show the same number (65.8% shows as 65%). A limit shows as 100% only once it is fully used.
-
-### Fixes
-- An account no longer shows **Sign in again** while its sign-in still works. The card used to say the sign-in had expired as soon as Claude's sign-in renewal time passed, even though Claude renews it the next time it's used. It now shows only when Claude Code reports the account as signed out.
 
 ### Fixes
 - An account no longer shows **Sign in again** while its sign-in still works. The card used to say the sign-in had expired as soon as Claude's sign-in renewal time passed, even though Claude renews it the next time it's used. It now shows only when Claude Code reports the account as signed out.
