@@ -29,7 +29,7 @@ Account Hub for Claude lets you switch the Claude Code extension in VS Code betw
 | [Manage your accounts](#manage-your-accounts) | • **Rename:** give an account a new name, right on its card.<br>• **Sign in and out:** sign in and out of any account right from the extension.<br>• **Remove:** sign out and move the account's folder to the Trash.<br>• **Pin to a project:** get a reminder to switch when you open that project with another account. |
 | [Usage and forecast](#usage-and-forecast) | • **Limits:** how much of the 5-hour session and the weekly limit each account has used.<br>• **Day:** usage for each hour of the day.<br>• **Week:** usage for each day, with a forecast for the rest of the week.<br>• **Models:** how much each model is used. |
 | [Status bar](#status-bar) | • **Live usage:** the active account's name and usage, always in view.<br>• **Account details:** hover to see its plan, both limits, when they reset and your weekly pace.<br>• **Quick switch:** click to pick any account and switch to it. |
-| [Manage alerts](#manage-alerts) | • **Usage alerts:** a notification when the 5-hour or the weekly limit reaches 50%, 80% or 100%.<br>• **Sign-in expiry alert:** a warning a day before a sign-in expires.<br>• **Pinned account reminder:** a reminder to switch when you open a project with an account other than the one pinned to it.<br>*Highly customizable: turn any alert on or off and choose its levels in Settings.* |
+| [Manage alerts](#manage-alerts) | • **Usage alerts:** a notification when the 5-hour or the weekly limit reaches 50%, 80% or 100%.<br>• **Sign-in expiry alert:** a warning a day before a sign-in expires.<br>• **Smart alerts:** a notification when a used-up limit resets, and an optional warning when usage runs much faster than usual.<br>• **Pinned account reminder:** a reminder to switch when you open a project with an account other than the one pinned to it.<br>*Highly customizable: turn any alert on or off and choose its levels in Settings.* |
 
 ## Getting started
 
@@ -108,6 +108,7 @@ History starts when you install the extension and is kept for 10 weeks. When the
 
 - **Usage alerts:** A notification when the active account reaches an alert level of its 5-hour session or its weekly limit (80% and 100% by default, 50% optional), with a button to switch to another account. Each alert shows once per limit window.
 - **Sign-in expiry alert:** A warning a day before an account's sign-in expires, with "Sign in again".
+- **Smart alerts:** A notification when a session or weekly limit that ran out resets, and (if you turn it on) a warning when an account burns through its week much faster than usual.
 - **Pinned account reminder:** When a project opens with another account than the one pinned to it, a notification offers "Switch" or "Not now". It only asks while the pinned account is signed in and has limit left.
 
 *Highly customizable: turn any alert on or off and choose its levels in the **Settings** view, under Accounts and Usage.*

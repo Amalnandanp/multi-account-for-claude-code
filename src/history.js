@@ -221,6 +221,38 @@ function sessionParts(events, sessions, from, to) {
 
 const sum = (arr) => arr.reduce((a, b) => a + b, 0);
 
+const FAST_MIN_UP = 10;
+const FAST_TIMES = 3;
+const FAST_FRESH = 15 * MIN;
+const USUAL_DAYS = 14;
+const USUAL_MIN_HOURS = 5;
+
+/**
+ * Weekly use far above the usual pace: at least 10% of the week within about the last hour (comparing the newest
+ * reading with one 45 to 90 minutes older, in the same week), at a rate at least 3 times the usual one. Usual =
+ * weekly % per hour that had any use, over the two weeks before. Only with a fresh reading and at least 5 such
+ * hours, otherwise null (never a guess). { used, times, runsOutAt } where runsOutAt is set when 100% would be
+ * reached before the week resets.
+ */
+function fastUse(readings, now = Date.now()) {
+  const last = readings[readings.length - 1];
+  if (!last || now - last.t > FAST_FRESH) return null;
+  const start = readings
+    .filter((r) => Math.abs(r.reset - last.reset) < SAME_WINDOW && r.t <= last.t - 45 * MIN && r.t >= last.t - 90 * MIN)
+    .pop();
+  if (!start) return null;
+  const up = last.p - start.p;
+  if (up < FAST_MIN_UP) return null;
+  const rate = up / ((last.t - start.t) / HOUR);
+  const before = eventsOf(readings).filter((e) => e.t < start.t && e.t >= now - USUAL_DAYS * DAY);
+  const hours = new Set(before.map((e) => Math.floor(e.t / HOUR))).size;
+  if (hours < USUAL_MIN_HOURS) return null;
+  const usual = sum(before.map((e) => e.inc)) / hours;
+  if (!(usual > 0) || rate < FAST_TIMES * usual) return null;
+  const out = last.t + ((100 - last.p) / rate) * HOUR;
+  return { used: Math.floor(up), times: Math.round(rate / usual), runsOutAt: last.p < 100 && out < last.reset ? Math.round(out) : null };
+}
+
 /** The weekly windows that can be shown, newest first: the current one (even without readings yet), then older ones. */
 function weekList(readings, now = Date.now()) {
   const wins = windowsOf(readings).map((w) => w.reset);
@@ -630,6 +662,7 @@ module.exports = {
   eventsOf,
   sessionsOf,
   sessionParts,
+  fastUse,
   weekList,
   weekView,
   weekBounds,

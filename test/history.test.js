@@ -236,3 +236,20 @@ h.modelsView(folder, h.weekBounds(start, reset)).then((m) => {
   console.log('PASS Models: desktop app sessions count for the account it is signed in as');
   fs.rmSync(tmp, { recursive: true, force: true });
 });
+
+// fastUse(): weekly use far above the usual pace, only when sure.
+{
+  const now = Date.UTC(2026, 11, 17, 15), reset = now + 3 * DAY, R = (t, p) => ({ t, p, reset, five: 10, fiveReset: t + HOUR });
+  // Usual: 1% per hour of use over 8 earlier hours (one reading per hour), then 15% in the last hour.
+  const usual = Array.from({ length: 9 }, (_, i) => R(now - 2 * DAY + i * HOUR, 20 + i));
+  const fast = usual.concat(R(now - 61 * 60000, 30), R(now - 2 * 60000, 45));
+  const f = h.fastUse(fast, now);
+  assert.ok(f && f.used === 15 && f.times >= 3, 'fast use found: 15% in an hour, many times the usual');
+  assert.ok(f.runsOutAt && f.runsOutAt < reset, 'says when 100% would be reached before the reset');
+  assert.strictEqual(h.fastUse(usual.concat(R(now - 61 * 60000, 30), R(now - 2 * 60000, 36)), now), null, 'under 10% in the hour: nothing');
+  assert.strictEqual(h.fastUse(fast, now + 30 * 60000), null, 'no fresh reading: nothing');
+  assert.strictEqual(h.fastUse(fast.slice(6), now), null, 'too little history to know the usual pace: nothing');
+  const busy = Array.from({ length: 9 }, (_, i) => R(now - 2 * DAY + i * HOUR, i * 6)).concat(R(now - 61 * 60000, 60), R(now - 2 * 60000, 72));
+  assert.strictEqual(h.fastUse(busy, now), null, 'fast, but not 3 times the usual: nothing');
+  console.log('PASS fast use: 10% in an hour at 3 times the usual pace, only with fresh readings and enough history');
+}

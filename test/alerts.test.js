@@ -4,8 +4,8 @@ const SRC = process.argv[2] || path.join(__dirname, '..', 'src', 'extension.js')
 let envSetting={};
 const stub={workspace:{getConfiguration:()=>({get:()=>undefined,inspect:()=>envSetting})},window:{state:{focused:true}},env:{appName:'Visual Studio Code'},extensions:{getExtension:()=>undefined},commands:{executeCommand:()=>Promise.resolve()}};
 const o=Module._load;Module._load=function(r,...a){return r==='vscode'?stub:o.call(this,r,...a)};
-const m=new Module(SRC,null);m.filename=SRC;m.paths=Module._nodeModulePaths(path.dirname(SRC));m._compile(fs.readFileSync(SRC,'utf8')+'\nmodule.exports.__t={nextLimitAlert,expiryDue,limitName,limitGroup,alertSettings,isExpired,loginState,signedInWith,claudeEnv};',SRC);
-const {nextLimitAlert,expiryDue,limitName,limitGroup,alertSettings,isExpired,loginState,signedInWith,claudeEnv}=m.exports.__t;
+const m=new Module(SRC,null);m.filename=SRC;m.paths=Module._nodeModulePaths(path.dirname(SRC));m._compile(fs.readFileSync(SRC,'utf8')+'\nmodule.exports.__t={nextLimitAlert,expiryDue,limitName,limitGroup,alertSettings,isExpired,loginState,signedInWith,claudeEnv,resetAlerts};',SRC);
+const {nextLimitAlert,expiryDue,limitName,limitGroup,alertSettings,isExpired,loginState,signedInWith,claudeEnv,resetAlerts}=m.exports.__t;
 const H=36e5,now=Date.UTC(2026,11,20,12),L=[50,80,100];
 const reset=new Date(now+3*H).toISOString(),next=new Date(now+8*H).toISOString();
 const lim=(percent,resetsAt=reset)=>({kind:'five_hour',label:'Current session',percent,resetsAt});
@@ -36,7 +36,7 @@ assert.strictEqual(limitGroup('session'),'fiveHour');assert.strictEqual(limitGro
 assert.strictEqual(limitName({kind:'five_hour',label:'Current session'}),'5-hour limit');
 assert.strictEqual(limitName({kind:'weekly_all',label:'Current week (all models)'}),'weekly limit');
 assert.strictEqual(limitName({kind:'weekly_opus',label:'Current week (Opus)'}),'weekly Opus limit');
-assert.deepStrictEqual(alertSettings(),{fiveHour:true,weekly:true,levels:[80,100],signIn:true},'on by default, alerts from 80%');
+assert.deepStrictEqual(alertSettings(),{fiveHour:true,weekly:true,levels:[80,100],signIn:true,sessionReset:true,fastUse:false},'on by default, alerts from 80%');
 console.log('PASS limit names and defaults');
 
 const acc={id:'e1'},inf={signedIn:true};
@@ -67,4 +67,19 @@ assert.strictEqual(env.CLAUDE_CONFIG_DIR,'/tmp/acc-a','the account folder always
 assert.strictEqual(env.FROM_PROJECT,undefined,'a project value is never used');
 envSetting={};
 console.log('PASS claude runs get the User environment variables, never the project ones');
+
+// resetAlerts(): a limit seen at 100% is announced once, after its reset time.
+{
+  const lim5=(percent,at)=>({kind:'five_hour',label:'Current session',percent,resetsAt:new Date(at).toISOString()});
+  let r=resetAlerts(undefined,[lim5(60,now+H)],now);
+  assert.deepStrictEqual(r,{record:{},due:[]},'not full: nothing remembered');
+  r=resetAlerts(undefined,[lim5(100,now+H)],now);
+  assert.deepStrictEqual(r.due,[]);assert.strictEqual(r.record.five_hour,now+H,'full: its reset time is remembered');
+  const later=resetAlerts(r.record,[lim5(100,now+H)],now+H+60000);
+  assert.deepStrictEqual(later,{record:{},due:['five_hour']},'after the reset: announced once, then forgotten');
+  assert.deepStrictEqual(resetAlerts(later.record,[],now+H+120000).due,[],'not announced twice');
+  assert.deepStrictEqual(resetAlerts(r.record,[],now+H+13*H).due,[],'too late (VS Code closed for long): not announced');
+  assert.deepStrictEqual(resetAlerts(undefined,[{kind:'extra',label:'x',percent:100,resetsAt:new Date(now+H).toISOString()}],now).record,{},'unknown limits are ignored');
+  console.log('PASS session reset: only after a limit was full, once, soon after it resets');
+}
 
