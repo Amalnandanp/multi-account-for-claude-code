@@ -48,6 +48,7 @@ assert.strictEqual(weeklyPace(45,reset4,now).pace,'on','within 5 points of the t
 assert.strictEqual(weeklyPace(60,reset4,now).pace,'ahead','will run out before the reset');
 assert.strictEqual(weeklyPace(5,new Date(now+6.5*864e5).toISOString(),now),null,'no pace in the first day of the week');
 assert.strictEqual(weeklyPace(100,reset4,now),null,'no pace once the limit is reached');
+assert.strictEqual(weeklyPace(99.7,reset4,now).pace,'ahead','99.7% shows as 99%, so pace still shows');
 assert.strictEqual(weeklyPace(30,'',now),null,'no pace without a reset time');
 assert.strictEqual(weeklyPace(30,new Date(now-1e3).toISOString(),now),null,'no pace after the reset');
 console.log('PASS weekly pace compares use with the time gone, from a day into the week');
