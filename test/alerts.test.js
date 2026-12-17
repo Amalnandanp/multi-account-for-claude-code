@@ -1,10 +1,11 @@
 // nextLimitAlert(), expiryDue() and limitName(): when usage alerts and the sign-in warning show. Run: npm test
 const fs=require('fs'),path=require('path'),Module=require('module'),assert=require('assert');
 const SRC = process.argv[2] || path.join(__dirname, '..', 'src', 'extension.js');
-const stub={workspace:{getConfiguration:()=>({get:()=>undefined,inspect:()=>({})})},window:{state:{focused:true}},env:{appName:'Visual Studio Code'},extensions:{getExtension:()=>undefined},commands:{executeCommand:()=>Promise.resolve()}};
+let envSetting={};
+const stub={workspace:{getConfiguration:()=>({get:()=>undefined,inspect:()=>envSetting})},window:{state:{focused:true}},env:{appName:'Visual Studio Code'},extensions:{getExtension:()=>undefined},commands:{executeCommand:()=>Promise.resolve()}};
 const o=Module._load;Module._load=function(r,...a){return r==='vscode'?stub:o.call(this,r,...a)};
-const m=new Module(SRC,null);m.filename=SRC;m.paths=Module._nodeModulePaths(path.dirname(SRC));m._compile(fs.readFileSync(SRC,'utf8')+'\nmodule.exports.__t={nextLimitAlert,expiryDue,limitName,limitGroup,alertSettings,isExpired,loginState};',SRC);
-const {nextLimitAlert,expiryDue,limitName,limitGroup,alertSettings,isExpired,loginState}=m.exports.__t;
+const m=new Module(SRC,null);m.filename=SRC;m.paths=Module._nodeModulePaths(path.dirname(SRC));m._compile(fs.readFileSync(SRC,'utf8')+'\nmodule.exports.__t={nextLimitAlert,expiryDue,limitName,limitGroup,alertSettings,isExpired,loginState,signedInWith,claudeEnv};',SRC);
+const {nextLimitAlert,expiryDue,limitName,limitGroup,alertSettings,isExpired,loginState,signedInWith,claudeEnv}=m.exports.__t;
 const H=36e5,now=Date.UTC(2026,11,20,12),L=[50,80,100];
 const reset=new Date(now+3*H).toISOString(),next=new Date(now+8*H).toISOString();
 const lim=(percent,resetsAt=reset)=>({kind:'five_hour',label:'Current session',percent,resetsAt});
@@ -45,3 +46,25 @@ loginState.set('e1',{expiresAt:now-H,loggedIn:true,checkedAt:now});assert(isExpi
 loginState.set('e1',{expiresAt:0,loggedIn:false,checkedAt:now});assert(isExpired(acc,inf,now),'CLI says logged out');
 assert(!isExpired(acc,{signedIn:false},now),'a signed-out account is not "expired"');
 console.log('PASS expired overlay only for a signed-in account whose sign-in ran out');
+
+// signedInWith(): only what `claude auth status --json` states outright (shapes seen from Claude Code 2.1.345).
+const sub={loggedIn:true,authMethod:'claude.ai',apiProvider:'firstParty',subscriptionType:'team'};
+assert.deepStrictEqual(signedInWith(sub),{value:'Claude subscription',note:''});
+assert.deepStrictEqual(signedInWith({...sub,apiKeySource:'ANTHROPIC_API_KEY'}),{value:'Claude subscription',note:'ANTHROPIC_API_KEY is also set'},'both found: names both, not which one is used');
+assert.deepStrictEqual(signedInWith({...sub,apiKeySource:'somethingNew'}),{value:'Claude subscription',note:'An API key is also set'});
+assert.deepStrictEqual(signedInWith({loggedIn:true,authMethod:'api_key',apiProvider:'firstParty',apiKeySource:'ANTHROPIC_API_KEY'}),{value:'API key',note:'From ANTHROPIC_API_KEY'});
+assert.deepStrictEqual(signedInWith({loggedIn:true,authMethod:'third_party',apiProvider:'bedrock'}),{value:'Amazon Bedrock',note:''});
+assert.strictEqual(signedInWith({loggedIn:true,authMethod:'none',apiProvider:'firstParty',apiKeySource:'apiKeyHelper'}),undefined,'apiKeyHelper alone: unsure, hidden');
+assert.strictEqual(signedInWith({loggedIn:true,authMethod:'third_party',apiProvider:'other'}),undefined,'unknown provider: hidden');
+assert.strictEqual(signedInWith({loggedIn:false,authMethod:'none'}),undefined);
+assert.strictEqual(signedInWith(undefined),undefined);
+console.log('PASS Signed in with: shown only when certain');
+
+envSetting={globalValue:[{name:'ANTHROPIC_API_KEY',value:'k'},{name:'CLAUDE_CONFIG_DIR',value:'/elsewhere'},{name:'',value:'x'}],workspaceValue:[{name:'FROM_PROJECT',value:'1'}]};
+const env=claudeEnv({configDir:'/tmp/acc-a'});
+assert.strictEqual(env.ANTHROPIC_API_KEY,'k','claude runs get the User claudeCode.environmentVariables');
+assert.strictEqual(env.CLAUDE_CONFIG_DIR,'/tmp/acc-a','the account folder always wins');
+assert.strictEqual(env.FROM_PROJECT,undefined,'a project value is never used');
+envSetting={};
+console.log('PASS claude runs get the User environment variables, never the project ones');
+

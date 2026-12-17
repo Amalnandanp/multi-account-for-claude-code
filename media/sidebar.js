@@ -116,9 +116,17 @@
             ${caption}</div>`;
     };
     const u = a.usage;
+    // Shown only when claude auth status says it outright (see signedInWith() in extension.js).
+    const w = a.signedInWith;
+    // The extra fact (e.g. "ANTHROPIC_API_KEY is also set") sits in an ⓘ tooltip after the value.
+    const info = (text) =>
+      `<span class="info" tabindex="0" aria-label="${esc(text)}">${icon('info', 'xs')}<span class="tipbox" role="tooltip">${esc(text)}</span></span>`;
+    const signIn = w && w.value
+      ? row('Signed in with', `<span class="more-with"><b class="more-val">${esc(w.value)}</b>${w.note ? info(w.note) : ''}</span>`)
+      : '';
     const body = open
       ? `<div class="more-body" id="more-body-${esc(a.id)}">
-          ${a.plan ? row('Plan', planBadge(a.plan)) : ''}${a.org ? row('Organization', `<b class="more-val">${esc(a.org)}</b>`) : ''}
+          ${a.plan ? row('Plan', planBadge(a.plan)) : ''}${a.org ? row('Organization', `<b class="more-val">${esc(a.org)}</b>`) : ''}${signIn}
           ${u ? limit('5-hour session', u.five) + limit('Weekly limit', u.weekly) : '<div class="caption">Usage shows here after Claude Code runs as this account.</div>'}
         </div>`
       : '';

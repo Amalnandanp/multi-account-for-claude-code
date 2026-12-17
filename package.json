@@ -2,7 +2,7 @@
   "name": "claude-account-manager",
   "displayName": "Account Hub for Claude",
   "description": "Switch Claude Code accounts in one click and track your 5-hour and weekly usage limits, sessions and models, right inside VS Code.",
-  "version": "2.11.0",
+  "version": "2.12.0",
   "publisher": "amalnandanp",
   "license": "MIT",
   "icon": "images/icon.png",
