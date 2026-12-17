@@ -1976,7 +1976,9 @@ class SettingsViewProvider extends AccountsViewProvider {
     else if (KEYS[m.key]) await c.update(KEYS[m.key], m.value, G);
     else if (ALERT_LEVELS.includes(m.level)) {
       const now = alertSettings().levels;
-      await c.update('alerts.levels', ALERT_LEVELS.filter((l) => (l === m.level ? m.value : now.includes(l))), G);
+      const next = ALERT_LEVELS.filter((l) => (l === m.level ? m.value : now.includes(l)));
+      // The view keeps at least one level ticked; to stop usage alerts, untick both limits instead.
+      if (next.length) await c.update('alerts.levels', next, G);
     }
     this.post();
   }

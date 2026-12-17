@@ -818,6 +818,10 @@ body.vscode-light .check-row.level-pill:has(input:checked) { background: color-m
 .check-row.level-pill input:checked::after { width: 6px; height: 3px; margin-top: -1.5px; }
 .check-row.level-pill:has(input:focus-visible) { outline: 1px solid var(--lilac); outline-offset: 1px; }
 .check-row.level-pill input:focus-visible { outline: none; }
+.check-row.level-pill:has(input:disabled):not(.locked) { opacity: .45; cursor: default; }
+.check-row.level-pill.locked { cursor: default; }
+.check-row.level-pill input:disabled { cursor: default; }
+.check-row.level-pill input:disabled:not(:checked):hover { border-color: var(--line-strong); }
 
 /* ---------- sign in again ---------- */
 /* An expired sign-in covers the card (keeping its border) with what happened and one button. */
