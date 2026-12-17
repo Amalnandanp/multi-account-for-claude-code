@@ -1553,10 +1553,14 @@ function signedInWith(s) {
   return undefined;
 }
 
-/** Signed in according to .claude.json, but the CLI says the sign-in has run out. */
-function isExpired(acc, info = accountInfo(acc), now = Date.now()) {
+/**
+ * Signed in according to .claude.json, but the CLI says it is signed out. A passed `loginExpiresAt`
+ * alone is not enough: Claude renews the sign-in when it is next used, so that time can pass while
+ * the account still works.
+ */
+function isExpired(acc, info = accountInfo(acc)) {
   const st = loginState.get(acc.id);
-  return !!(info.signedIn && st && (st.loggedIn === false || (st.expiresAt && st.expiresAt <= now)));
+  return !!(info.signedIn && st && st.loggedIn === false);
 }
 
 /**

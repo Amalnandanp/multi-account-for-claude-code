@@ -11,6 +11,9 @@ All notable changes to Account Hub for Claude (formerly Account Switcher for Cla
 - In **Settings › Usage alerts**, the **50%**, **80%** and **100%** choices are greyed out while both **5-hour limit** and **Weekly limit** are unticked, since no usage alert can show then. Your picks are kept for when you tick a limit again.
 - At least one of **50%**, **80%** and **100%** stays ticked: the last one can't be unticked. To stop usage alerts, untick **5-hour limit** and **Weekly limit**.
 
+### Fixes
+- An account no longer shows **Sign in again** while its sign-in still works. The card used to say the sign-in had expired as soon as Claude's sign-in renewal time passed, even though Claude renews it the next time it's used. It now shows only when Claude Code reports the account as signed out.
+
 ### Under the hood
 - The extension's own `claude` runs (sign-in, usage refresh, sign-in checks) now get the variables from your User `claudeCode.environmentVariables` setting, as the Claude Code panel does. A project's value is never used.
 
