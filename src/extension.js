@@ -2151,7 +2151,7 @@ const PACE_MARGIN = 5;
 function weeklyPace(percent, resetsAt, now = Date.now()) {
   const t = Date.parse(resetsAt);
   const p = Number(percent) || 0;
-  if (!resetsAt || isNaN(t) || t <= now || p >= 99.5) return null;
+  if (!resetsAt || isNaN(t) || t <= now || p >= 100) return null;
   const gone = WEEK_MS - (t - now);
   if (gone < PACE_FROM_MS) return null;
   const time = Math.min(100, (gone / WEEK_MS) * 100);
