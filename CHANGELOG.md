@@ -2,6 +2,12 @@
 
 All notable changes to Account Hub for Claude (formerly Account Switcher for Claude). Each release groups its changes under **New features**, **Design and usability**, **Fixes**, **Security and privacy** and **Under the hood**.
 
+## 2.13.1 — 2026-12-19
+
+### Fixes
+- An account whose sign-in has run out now shows **Sign in again** again. Claude Code keeps reporting such an account as signed in, so the card now goes by the sign-in's end date, once Claude Code confirms that date has passed. It stays until you sign in again or Claude renews the sign-in.
+- **Sign in again** shows as soon as VS Code opens, instead of after a while. The extension remembers each account's sign-in end date and checks again right when it passes.
+
 ## 2.13.0 — 2026-12-17
 
 ### New features

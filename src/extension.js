@@ -923,6 +923,8 @@ async function onSignedIn(acc, info, again = false, wasSignedIn = again) {
   saveProfiles(acc.id);
   acc = findAccount(acc.id) || acc;
   loginState.delete(acc.id);
+  saveLoginState();
+  checkSignInExpiry({ force: true }); // record the new sign-in's end date now
   if (again) {
     // A listed account, signed in over its card: say so under it. Nothing to switch.
     setNotice(acc.id, 'info', wasSignedIn ? `${acc.label} is signed in again.` : `${acc.label} is signed in.`, { again: true });
@@ -1619,9 +1621,65 @@ const expiryDue = (expiresAt, warnedFor, now = Date.now()) =>
   Number.isFinite(expiresAt) && expiresAt > now && expiresAt - now <= DAY_MS && warnedFor !== expiresAt;
 
 const EXPIRY_CHECK_MS = 6 * HOUR_MS;
-/** id -> { expiresAt, loggedIn, checkedAt }: the CLI's last answer about each account's sign-in. */
+/** While a sign-in reads as run out, look again this often: it ends once Claude Code shows a later end date. */
+const EXPIRED_RECHECK_MS = 10 * 60000;
+/** id -> { expiresAt, loggedIn, checkedAt }: the CLI's last answer about each account's sign-in. Kept in globalState. */
 const loginState = new Map();
 let expiryRunning = false;
+let expiryAgain = false;
+let expiryTimer;
+
+/** Loads the last answers saved by any window, so a run-out sign-in shows on the card as soon as VS Code opens. */
+function loadLoginState() {
+  const saved = (memento && memento.get('signIn.state')) || {};
+  for (const [id, st] of Object.entries(saved)) {
+    if (st && typeof st.checkedAt === 'number' && !loginState.has(id)) loginState.set(id, st);
+  }
+}
+
+function saveLoginState() {
+  if (!memento) return;
+  const ids = new Set(getAccounts().map((a) => a.id));
+  const out = {};
+  for (const [id, st] of loginState) if (ids.has(id)) out[id] = st;
+  memento.update('signIn.state', out);
+}
+
+/**
+ * The sign-in has run out: Claude Code says signed out, or its `loginExpiresAt` had already passed when we
+ * last asked. Claude Code keeps saying loggedIn: true after that time, so the date is the real signal. A
+ * time that passed only since our last answer is not enough (Claude may have renewed it meanwhile): that
+ * case is asked again at once. The state stays until a later answer shows a new end date or a sign-in.
+ */
+const ranOut = (st) => !!st && (st.loggedIn === false || (st.expiresAt > 0 && st.checkedAt >= st.expiresAt));
+
+/**
+ * True when the CLI should be asked about this account now. With a saved end date nothing is asked while
+ * it is more than a day away: only once when the last day starts (for the warning, or to pick up a renewed
+ * date) and again when the time passes. Accounts with no date (API keys, older Claude Code) keep the 6-hour round.
+ */
+function expiryCheckDue(st, now = Date.now()) {
+  if (!st) return true; // a new account, or a new install
+  if (ranOut(st)) return now - st.checkedAt >= EXPIRED_RECHECK_MS;
+  if (!(st.expiresAt > 0)) return now - st.checkedAt >= EXPIRY_CHECK_MS;
+  if (st.expiresAt <= now) return true; // passed since the last answer: confirm now
+  return st.expiresAt - now <= DAY_MS && st.checkedAt < st.expiresAt - DAY_MS;
+}
+
+/** The next time expiryCheckDue() turns true because of a saved end date: the start of its last day, or the end. */
+function nextExpiryCheckAt(st, now = Date.now()) {
+  if (!st || ranOut(st) || !(st.expiresAt > now)) return Infinity;
+  const dayBefore = st.expiresAt - DAY_MS;
+  return st.checkedAt < dayBefore && dayBefore > now ? dayBefore : st.expiresAt;
+}
+
+/** Sets a timer for the next saved end date (or its last day), so the overlay shows the moment a sign-in runs out. */
+function scheduleExpiryCheck(now = Date.now()) {
+  clearTimeout(expiryTimer);
+  const next = Math.min(...[...loginState.values()].map((st) => nextExpiryCheckAt(st, now)));
+  if (next === Infinity) return;
+  expiryTimer = setTimeout(() => checkSignInExpiry({ force: true }), Math.min(next - now + 5000, 2 ** 31 - 1));
+}
 
 const PROVIDERS = { bedrock: 'Amazon Bedrock', vertex: 'Google Vertex AI', foundry: 'Microsoft Foundry' };
 const KEY_SOURCES = { ANTHROPIC_API_KEY: 'ANTHROPIC_API_KEY is also set', apiKeyHelper: 'An apiKeyHelper setting is also set' };
@@ -1642,32 +1700,27 @@ function signedInWith(s) {
   return undefined;
 }
 
-/**
- * Signed in according to .claude.json, but the CLI says it is signed out. A passed `loginExpiresAt`
- * alone is not enough: Claude renews the sign-in when it is next used, so that time can pass while
- * the account still works.
- */
+/** Signed in according to .claude.json, but the sign-in has run out (see ranOut()). */
 function isExpired(acc, info = accountInfo(acc)) {
-  const st = loginState.get(acc.id);
-  return !!(info.signedIn && st && st.loggedIn === false);
+  return !!(info.signedIn && ranOut(loginState.get(acc.id)));
 }
 
 /**
  * Asks `claude auth status` when each signed-in account's sign-in ends: the card shows an overlay once
  * it has run out, and (if the setting is on) a notification warns a day before.
  */
-async function checkSignInExpiry() {
-  if (!memento || expiryRunning || !vscode.window.state.focused) return;
+async function checkSignInExpiry({ force = false } = {}) {
+  if (!memento || (!force && !vscode.window.state.focused)) return;
+  if (expiryRunning) {
+    expiryAgain = expiryAgain || force; // a forced check during a run (a new sign-in) runs right after it
+    return;
+  }
   expiryRunning = true;
   let changed = false;
   try {
     for (const acc of getAccounts()) {
       if (pending.has(acc.id) || !accountInfo(acc).signedIn) continue;
-      const known = loginState.get(acc.id);
-      const age = known ? Date.now() - known.checkedAt : Infinity;
-      // Every 6 hours, or after 10 minutes when the last answer says it has run out (it may have been renewed).
-      const ranOut = known && (known.loggedIn === false || (known.expiresAt && known.expiresAt <= Date.now()));
-      if (age < (ranOut ? 10 * 60000 : EXPIRY_CHECK_MS)) continue;
+      if (!expiryCheckDue(loginState.get(acc.id))) continue;
       const res = await runClaude(acc, ['auth', 'status', '--json']);
       let s;
       try {
@@ -1697,7 +1750,15 @@ async function checkSignInExpiry() {
     }
   } finally {
     expiryRunning = false;
-    if (changed) refreshAll();
+    if (changed) {
+      saveLoginState();
+      refreshAll();
+    }
+    scheduleExpiryCheck();
+    if (expiryAgain) {
+      expiryAgain = false;
+      checkSignInExpiry({ force: true });
+    }
   }
 }
 
@@ -2457,6 +2518,7 @@ let refreshAll = () => {};
 function activate(context) {
   memento = context.globalState;
   projectState = context.workspaceState;
+  loadLoginState();
   pinOnStart().catch(() => {});
   if (!ratingState().firstSeen) saveRating({ firstSeen: Date.now() });
   const provider = new AccountsViewProvider(context.extensionUri);
@@ -2606,8 +2668,8 @@ function activate(context) {
   const usageTimer = setInterval(() => vscode.window.state.focused && refreshUsage(), 5 * 60000);
   // Claude Code rewrites its usage copy while you work: look for crossed alert levels every minute.
   const alertTimer = setInterval(() => (checkLimitAlerts(), recordHistory(), checkSmartAlerts()), 60000);
-  const expiryTimer = setInterval(checkSignInExpiry, EXPIRY_CHECK_MS);
-  context.subscriptions.push({ dispose: () => (clearInterval(alertTimer), clearInterval(expiryTimer)) });
+  const expiryRound = setInterval(checkSignInExpiry, EXPIRY_CHECK_MS);
+  context.subscriptions.push({ dispose: () => (clearInterval(alertTimer), clearInterval(expiryRound), clearTimeout(expiryTimer)) });
   context.subscriptions.push({ dispose: () => clearInterval(usageTimer) });
   context.subscriptions.push({ dispose: () => clearTimeout(barTick) });
 
@@ -2615,8 +2677,9 @@ function activate(context) {
   probeMissing();
   checkDeps(true);
   refreshUsage();
-  // Leave start-up to the views first; the sign-in check runs `claude auth status` once per account.
-  const firstExpiryCheck = setTimeout(checkSignInExpiry, 30000);
+  // The saved answers already show on the cards. Shortly after start-up, ask only about accounts with no saved
+  // answer or whose saved end date has passed or is within a day (expiryCheckDue), focused or not.
+  const firstExpiryCheck = setTimeout(() => checkSignInExpiry({ force: true }), 3000);
   context.subscriptions.push({ dispose: () => clearTimeout(firstExpiryCheck) });
 }
 
