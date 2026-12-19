@@ -4,8 +4,8 @@ const SRC = process.argv[2] || path.join(__dirname, '..', 'src', 'extension.js')
 let envSetting={};
 const stub={workspace:{getConfiguration:()=>({get:()=>undefined,inspect:()=>envSetting})},window:{state:{focused:true}},env:{appName:'Visual Studio Code'},extensions:{getExtension:()=>undefined},commands:{executeCommand:()=>Promise.resolve()}};
 const o=Module._load;Module._load=function(r,...a){return r==='vscode'?stub:o.call(this,r,...a)};
-const m=new Module(SRC,null);m.filename=SRC;m.paths=Module._nodeModulePaths(path.dirname(SRC));m._compile(fs.readFileSync(SRC,'utf8')+'\nmodule.exports.__t={nextLimitAlert,expiryDue,limitName,limitGroup,alertSettings,isExpired,loginState,signedInWith,claudeEnv,resetAlerts};',SRC);
-const {nextLimitAlert,expiryDue,limitName,limitGroup,alertSettings,isExpired,loginState,signedInWith,claudeEnv,resetAlerts}=m.exports.__t;
+const m=new Module(SRC,null);m.filename=SRC;m.paths=Module._nodeModulePaths(path.dirname(SRC));m._compile(fs.readFileSync(SRC,'utf8')+'\nmodule.exports.__t={nextLimitAlert,expiryDue,limitName,limitGroup,alertSettings,isExpired,loginState,signedInWith,claudeEnv,resetAlerts,expiryCheckDue,nextExpiryCheckAt,loadLoginState,setMemento:(g)=>{memento=g}};',SRC);
+const {nextLimitAlert,expiryDue,limitName,limitGroup,alertSettings,isExpired,loginState,signedInWith,claudeEnv,resetAlerts,expiryCheckDue,nextExpiryCheckAt,loadLoginState,setMemento}=m.exports.__t;
 const H=36e5,now=Date.UTC(2026,11,20,12),L=[50,80,100];
 const reset=new Date(now+3*H).toISOString(),next=new Date(now+8*H).toISOString();
 const lim=(percent,resetsAt=reset)=>({kind:'five_hour',label:'Current session',percent,resetsAt});
@@ -42,10 +42,31 @@ console.log('PASS limit names and defaults');
 const acc={id:'e1'},inf={signedIn:true};
 assert(!isExpired(acc,inf,now),'unknown: not expired');
 loginState.set('e1',{expiresAt:now+H,loggedIn:true,checkedAt:now});assert(!isExpired(acc,inf,now));
-loginState.set('e1',{expiresAt:now-H,loggedIn:true,checkedAt:now});assert(!isExpired(acc,inf,now),'a passed loginExpiresAt alone is not expired: Claude renews it when used');
-loginState.set('e1',{expiresAt:0,loggedIn:false,checkedAt:now});assert(isExpired(acc,inf,now),'CLI says logged out');
-assert(!isExpired(acc,{signedIn:false},now),'a signed-out account is not "expired"');
-console.log('PASS expired overlay only when the CLI says a signed-in account is signed out');
+// Claude Code keeps saying loggedIn: true after loginExpiresAt passes, so the date decides, once confirmed.
+loginState.set('e1',{expiresAt:now-H,loggedIn:true,checkedAt:now-2*H});assert(!isExpired(acc,inf),'passed only since the last answer: not yet (Claude may have renewed it)');
+assert(expiryCheckDue(loginState.get('e1'),now),'...so it is asked again at once');
+loginState.set('e1',{expiresAt:now-H,loggedIn:true,checkedAt:now});assert(isExpired(acc,inf),'the CLI still gives the passed date: expired');
+assert(!expiryCheckDue(loginState.get('e1'),now+5*6e4)&&expiryCheckDue(loginState.get('e1'),now+11*6e4),'while expired, asked again every 10 minutes');
+loginState.set('e1',{expiresAt:now+30*24*H,loggedIn:true,checkedAt:now+11*6e4});assert(!isExpired(acc,inf),'a later end date clears it');
+loginState.set('e1',{expiresAt:0,loggedIn:false,checkedAt:now});assert(isExpired(acc,inf),'CLI says logged out');
+assert(!isExpired(acc,{signedIn:false}),'a signed-out account is not "expired"');
+// With a saved end date, nothing is asked until its last day starts, then again once it passes.
+let st={expiresAt:now+20*D,loggedIn:true,checkedAt:now};
+assert(!expiryCheckDue(st,now+6*H)&&!expiryCheckDue(st,now+18*D),'a far end date: no runs at start-up or every 6 hours');
+assert(expiryCheckDue(st,now+19*D+H),'its last day starts: ask once (warning, or a renewed date)');
+st={...st,checkedAt:now+19*D+H};assert(!expiryCheckDue(st,now+19*D+2*H)&&expiryCheckDue(st,now+20*D+6e4),'then again once it has passed');
+assert.strictEqual(nextExpiryCheckAt({expiresAt:now+20*D,loggedIn:true,checkedAt:now},now),now+19*D,'timer: start of the last day');
+assert.strictEqual(nextExpiryCheckAt(st,now+19*D+2*H),now+20*D,'timer: the end itself');
+assert.strictEqual(nextExpiryCheckAt({expiresAt:now-H,loggedIn:true,checkedAt:now},now),Infinity,'no timer once run out');
+st={expiresAt:0,loggedIn:true,checkedAt:now};assert(!expiryCheckDue(st,now+5*H)&&expiryCheckDue(st,now+6*H),'no end date: every 6 hours');
+assert(expiryCheckDue(undefined,now),'new account or new install: ask now');
+loginState.clear();
+console.log('PASS expired overlay once a confirmed loginExpiresAt has passed or the CLI says signed out, until a new date or sign-in');
+// Saved answers load at start-up, so the overlay shows as soon as VS Code opens, before any `claude auth status` run.
+setMemento({get:(k)=>k==='signIn.state'?{e1:{expiresAt:now-H,loggedIn:true,checkedAt:now},bad:{expiresAt:1}}:undefined,update:()=>Promise.resolve()});
+loadLoginState();assert(isExpired(acc,inf),'expired at start-up from the saved answer');assert(!loginState.has('bad'),'malformed entries are skipped');
+loginState.clear();setMemento(undefined);
+console.log('PASS the expired overlay shows at start-up from the last saved answer');
 
 // signedInWith(): only what `claude auth status --json` states outright (shapes seen from Claude Code 2.1.345).
 const sub={loggedIn:true,authMethod:'claude.ai',apiProvider:'firstParty',subscriptionType:'team'};
