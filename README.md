@@ -1,4 +1,4 @@
-# Account Hub for Claude
+# Account Hub for Claude Code: Account Switcher & Usage Limits
 
 [![VS Code Marketplace version](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FAmalnandanp%2Fmulti-account-for-claude-code%2Fbadges%2Fversion.json&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB2aWV3Qm94PSIwIDAgMjQgMjQiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI%2BPHBhdGggZmlsbD0iI2ZmZmZmZiIgZD0iTTIzLjE1IDIuNTg3TDE4LjIxLjIxYTEuNDk0IDEuNDk0IDAgMCAwLTEuNzA1LjI5bC05LjQ2IDguNjMtNC4xMi0zLjEyOGEuOTk5Ljk5OSAwIDAgMC0xLjI3Ni4wNTdMLjMyNyA3LjI2MUExIDEgMCAwIDAgLjMyNiA4Ljc0TDMuODk5IDEyIC4zMjYgMTUuMjZhMSAxIDAgMCAwIC4wMDEgMS40NzlMMS42NSAxNy45NGEuOTk5Ljk5OSAwIDAgMCAxLjI3Ni4wNTdsNC4xMi0zLjEyOCA5LjQ2IDguNjNhMS40OTIgMS40OTIgMCAwIDAgMS43MDQuMjlsNC45NDItMi4zNzdBMS41IDEuNSAwIDAgMCAyNCAyMC4wNlYzLjkzOWExLjUgMS41IDAgMCAwLS44NS0xLjM1MnptLTUuMTQ2IDE0Ljg2MUwxMC44MjYgMTJsNy4xNzgtNS40NDh2MTAuODk2eiIvPjwvc3ZnPg%3D%3D)](https://marketplace.visualstudio.com/items?itemName=amalnandanp.claude-account-manager)
 [![VS Code Marketplace installs](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FAmalnandanp%2Fmulti-account-for-claude-code%2Fbadges%2Finstalls.json&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB2aWV3Qm94PSIwIDAgMjQgMjQiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI%2BPHBhdGggZmlsbD0iI2ZmZmZmZiIgZD0iTTIzLjE1IDIuNTg3TDE4LjIxLjIxYTEuNDk0IDEuNDk0IDAgMCAwLTEuNzA1LjI5bC05LjQ2IDguNjMtNC4xMi0zLjEyOGEuOTk5Ljk5OSAwIDAgMC0xLjI3Ni4wNTdMLjMyNyA3LjI2MUExIDEgMCAwIDAgLjMyNiA4Ljc0TDMuODk5IDEyIC4zMjYgMTUuMjZhMSAxIDAgMCAwIC4wMDEgMS40NzlMMS42NSAxNy45NGEuOTk5Ljk5OSAwIDAgMCAxLjI3Ni4wNTdsNC4xMi0zLjEyOCA5LjQ2IDguNjNhMS40OTIgMS40OTIgMCAwIDAgMS43MDQuMjlsNC45NDItMi4zNzdBMS41IDEuNSAwIDAgMCAyNCAyMC4wNlYzLjkzOWExLjUgMS41IDAgMCAwLS44NS0xLjM1MnptLTUuMTQ2IDE0Ljg2MUwxMC44MjYgMTJsNy4xNzgtNS40NDh2MTAuODk2eiIvPjwvc3ZnPg%3D%3D)](https://marketplace.visualstudio.com/items?itemName=amalnandanp.claude-account-manager)
@@ -7,7 +7,7 @@
 
 ![Account Hub for Claude: Every Claude account, in one place. Switch in one click, see each account's limits, and know before you run out. Features: one-click switch, usage forecast, limit alerts, pin per project. Beside it, the Work and Personal account cards and the weekly usage chart, with handwritten notes: pin an account to a project, switch accounts in one click, each day's 5-hour sessions, and forecast for the days ahead.](images/readme-banner.webp)
 
-Account Hub for Claude lets you switch the Claude Code extension in VS Code between your Claude accounts in one click, and see each account's usage in detail: its limits, history and a forecast for the week. It's designed with care for the small details, fits right into your light or dark theme, and lets you tune its alerts and reminders to the way you work.
+Account Hub for Claude Code lets you switch the Claude Code extension in VS Code between your Claude accounts in one click, and see each account's usage in detail: its limits, history and a forecast for the week. It's designed with care for the small details, fits right into your light or dark theme, and lets you tune its alerts and reminders to the way you work.
 
 ### Install
 
@@ -35,7 +35,7 @@ Account Hub for Claude lets you switch the Claude Code extension in VS Code betw
 
 Requires the [Claude Code](https://marketplace.visualstudio.com/items?itemName=anthropic.claude-code) extension. The account you're already signed in with shows up as the first account.
 
-1. Install Account Hub for Claude (see [Install](#install)).
+1. Install Account Hub for Claude Code (see [Install](#install)).
 2. Open **Account Hub** in the activity bar and click **Add account**.
 3. Sign in in the browser window that opens. If the page shows a code, paste it into the box in the sidebar. The account is added and named after your login.
 4. Click the account's **Inactive** pill to make it active. The window reloads with the new account.

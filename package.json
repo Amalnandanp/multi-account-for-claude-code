@@ -1,6 +1,6 @@
 {
   "name": "claude-account-manager",
-  "displayName": "Account Hub for Claude",
+  "displayName": "Account Hub for Claude Code: Account Switcher & Usage Limits",
   "description": "Switch Claude Code accounts in one click and track your 5-hour and weekly usage limits, sessions and models, right inside VS Code.",
   "version": "2.13.1",
   "publisher": "amalnandanp",
@@ -39,7 +39,14 @@
     "limits",
     "sessions",
     "tokens",
-    "productivity"
+    "productivity",
+    "multiple accounts",
+    "multi account",
+    "cursor",
+    "windsurf",
+    "claude max",
+    "claude pro",
+    "login"
   ],
   "main": "./src/extension.js",
   "activationEvents": [
@@ -110,7 +117,7 @@
       "activitybar": [
         {
           "id": "claudeMultiAccount",
-          "title": "Account Hub for Claude",
+          "title": "Account Hub for Claude Code",
           "icon": "images/activity-bar.svg"
         }
       ]
@@ -179,7 +186,7 @@
       ]
     },
     "configuration": {
-      "title": "Account Hub for Claude",
+      "title": "Account Hub for Claude Code",
       "properties": {
         "claudeMultiAccount.reloadAfterSwitch": {
           "type": "string",
@@ -258,7 +265,7 @@
     },
     "icons": {
       "account-switcher-accounts": {
-        "description": "Account Hub for Claude",
+        "description": "Account Hub for Claude Code",
         "default": {
           "fontPath": "images/glyphs.woff",
           "fontCharacter": "\\E000"
