@@ -1,0 +1,178 @@
+{
+ "points": [
+  {
+   "date": "2026-12-13",
+   "marketplace": {
+    "version": "2.8.0",
+    "install": 14,
+    "trendingdaily": 0,
+    "trendingmonthly": 0,
+    "trendingweekly": 0,
+    "updateCount": 5,
+    "weightedRating": 4.444277195623227,
+    "downloadCount": 201
+   },
+   "openvsx": {
+    "version": "2.8.0",
+    "downloadCount": 832,
+    "averageRating": 5,
+    "reviewCount": 1
+   },
+   "github": {
+    "stars": 0,
+    "forks": 0,
+    "watchers": 0,
+    "openIssues": 0,
+    "commits": 73,
+    "releases": 11,
+    "releaseDownloads": 13
+   },
+   "total": 846
+  },
+  {
+   "date": "2026-12-14",
+   "marketplace": {
+    "version": "2.9.1",
+    "install": 14,
+    "trendingdaily": 0,
+    "trendingmonthly": 0,
+    "trendingweekly": 0,
+    "updateCount": 14,
+    "weightedRating": 4.4441841091325625,
+    "downloadCount": 232
+   },
+   "openvsx": {
+    "version": "2.9.1",
+    "downloadCount": 951,
+    "averageRating": 5,
+    "reviewCount": 1
+   },
+   "github": {
+    "stars": 0,
+    "forks": 0,
+    "watchers": 0,
+    "openIssues": 0,
+    "commits": 82,
+    "releases": 13,
+    "releaseDownloads": 15
+   },
+   "total": 965
+  },
+  {
+   "date": "2026-12-16",
+   "marketplace": {
+    "version": "2.10.1",
+    "install": 14,
+    "trendingdaily": 0,
+    "trendingmonthly": 0,
+    "trendingweekly": 0,
+    "updateCount": 18,
+    "weightedRating": 4.4441944662934345,
+    "downloadCount": 279
+   },
+   "openvsx": {
+    "version": "2.10.1",
+    "downloadCount": 1120,
+    "averageRating": 5,
+    "reviewCount": 1
+   },
+   "github": {
+    "stars": 0,
+    "forks": 0,
+    "watchers": 0,
+    "openIssues": 0,
+    "commits": 92,
+    "releases": 15,
+    "releaseDownloads": 16
+   },
+   "total": 1134
+  },
+  {
+   "date": "2026-12-17",
+   "marketplace": {
+    "version": "2.11.0",
+    "install": 14,
+    "trendingdaily": 0,
+    "trendingmonthly": 0,
+    "trendingweekly": 0,
+    "updateCount": 20,
+    "weightedRating": 4.4441944662934345,
+    "downloadCount": 310
+   },
+   "openvsx": {
+    "version": "2.11.0",
+    "downloadCount": 1258,
+    "averageRating": 5,
+    "reviewCount": 1
+   },
+   "github": {
+    "stars": 0,
+    "forks": 0,
+    "watchers": 0,
+    "openIssues": 0,
+    "commits": 98,
+    "releases": 16,
+    "releaseDownloads": 18
+   },
+   "total": 1272
+  },
+  {
+   "date": "2026-12-18",
+   "marketplace": {
+    "version": "2.13.0",
+    "install": 15,
+    "trendingdaily": 0,
+    "trendingmonthly": 0,
+    "trendingweekly": 0,
+    "updateCount": 24,
+    "weightedRating": 4.4441944662934345,
+    "downloadCount": 311
+   },
+   "openvsx": {
+    "version": "2.13.0",
+    "downloadCount": 1364,
+    "averageRating": 5,
+    "reviewCount": 1
+   },
+   "github": {
+    "stars": 0,
+    "forks": 0,
+    "watchers": 0,
+    "openIssues": 0,
+    "commits": 106,
+    "releases": 17,
+    "releaseDownloads": 19
+   },
+   "total": 1379
+  },
+  {
+   "date": "2026-12-19",
+   "marketplace": {
+    "version": "2.13.1",
+    "install": 15,
+    "trendingdaily": 0,
+    "trendingmonthly": 0,
+    "trendingweekly": 0,
+    "updateCount": 25,
+    "weightedRating": 4.444286539572501,
+    "downloadCount": 345
+   },
+   "openvsx": {
+    "version": "2.13.1",
+    "downloadCount": 1467,
+    "averageRating": 5,
+    "reviewCount": 1
+   },
+   "github": {
+    "stars": 0,
+    "forks": 0,
+    "watchers": 0,
+    "openIssues": 0,
+    "commits": 110,
+    "releases": 18,
+    "releaseDownloads": 20
+   },
+   "total": 1482
+  }
+ ]
+}
