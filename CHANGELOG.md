@@ -1,8 +1,11 @@
 # Changelog
 
-All notable changes to Account Hub for Claude (formerly Account Switcher for Claude). Each release groups its changes under **New features**, **Design and usability**, **Fixes**, **Security and privacy** and **Under the hood**.
+All notable changes to Account Hub for Claude Code (formerly Account Hub for Claude, and Account Switcher for Claude). Each release groups its changes under **New features**, **Design and usability**, **Fixes**, **Security and privacy** and **Under the hood**.
 
 ## 2.13.1 — 2026-12-19
+
+### Design and usability
+- **New name: Account Hub for Claude Code.** In the stores it is listed as Account Hub for Claude Code: Account Switcher & Usage Limits. Your accounts, settings, pins and usage history stay as they are.
 
 ### Fixes
 - An account whose sign-in has run out now shows **Sign in again** again. Claude Code keeps reporting such an account as signed in, so the card now goes by the sign-in's end date, once Claude Code confirms that date has passed. It stays until you sign in again or Claude renews the sign-in.
