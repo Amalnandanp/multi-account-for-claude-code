@@ -45,6 +45,7 @@
         <section aria-labelledby="set-help" class="help">
           <h3 id="set-help">Help</h3>
           <span id="opens-browser" class="sr">Opens in your browser</span>
+          ${helpLink('dashboard', 'sparkle', 'Open Dashboard', false)}
           ${helpLink('readme', 'book', 'How switching works', false)}
           ${helpLink('changelog', 'sparkle', "What's new", false, badge)}
           ${helpLink('issue', 'alert', 'Report a problem', true)}

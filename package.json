@@ -50,7 +50,8 @@
   ],
   "main": "./src/extension.js",
   "activationEvents": [
-    "onStartupFinished"
+    "onStartupFinished",
+    "onWebviewPanel:claudeMultiAccount.dashboard"
   ],
   "contributes": {
     "commands": [
@@ -94,6 +95,12 @@
         "command": "claudeMultiAccount.openConfig",
         "title": "Open Accounts File",
         "category": "Account Hub"
+      },
+      {
+        "command": "claudeMultiAccount.openDashboard",
+        "title": "Open Dashboard",
+        "category": "Account Hub",
+        "icon": "$(link-external)"
       },
       {
         "command": "claudeMultiAccount.manage",
@@ -158,6 +165,11 @@
           "group": "navigation@2"
         },
         {
+          "command": "claudeMultiAccount.openDashboard",
+          "when": "view == claudeMultiAccount.accounts",
+          "group": "navigation@3"
+        },
+        {
           "command": "claudeMultiAccount.openConfig",
           "when": "view == claudeMultiAccount.accounts",
           "group": "2_more@1"
@@ -171,6 +183,11 @@
           "command": "claudeMultiAccount.refreshUsage",
           "when": "view == claudeMultiAccount.usage",
           "group": "navigation@1"
+        },
+        {
+          "command": "claudeMultiAccount.openDashboard",
+          "when": "view == claudeMultiAccount.usage",
+          "group": "navigation@2"
         },
         {
           "command": "claudeMultiAccount.rate",
@@ -299,7 +316,7 @@
     "icons": "node scripts/build-icons.js",
     "package": "node -e \"require('fs').mkdirSync('dist',{recursive:true})\" && vsce package --out dist/",
     "publish": "vsce publish",
-    "test": "node test/usage-refresh.test.js && node test/process-kill.test.js && node test/quick-add.test.js && node test/tooltip.test.js && node test/rating.test.js && node test/alerts.test.js && node test/help.test.js && node test/card-usage.test.js && node test/pin.test.js && node test/card-actions.test.js && node test/history.test.js && node test/status-bar.test.js && node test/sign-in-expiry.test.js && node test/skills.test.js",
+    "test": "node test/usage-refresh.test.js && node test/process-kill.test.js && node test/quick-add.test.js && node test/tooltip.test.js && node test/rating.test.js && node test/alerts.test.js && node test/help.test.js && node test/card-usage.test.js && node test/pin.test.js && node test/card-actions.test.js && node test/history.test.js && node test/status-bar.test.js && node test/sign-in-expiry.test.js && node test/skills.test.js && node test/dashboard.test.js",
     "audit": "npm audit --omit=optional"
   },
   "bugs": {
