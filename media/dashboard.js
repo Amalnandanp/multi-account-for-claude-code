@@ -1,0 +1,182 @@
+// Dashboard tab: the left menu, the header with the account picker and refresh, and the open section.
+// A section draws itself through window.DashboardSections[id] = { title, render(view) } where view is
+// { data, loading, error, account, post }; without one, the section shows a short placeholder.
+(function () {
+  'use strict';
+  const vscode = acquireVsCodeApi();
+  const app = document.getElementById('app');
+  const ICONS = window.ICONS || {};
+  window.DashboardSections = window.DashboardSections || {};
+  let state = null;
+  /** The open section's last answer: { id, accountId, data, loading, error }. */
+  let section = null;
+  let menuOpen = false;
+
+  const esc = (v) =>
+    String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const icon = (name, size = 'sm') =>
+    `<span class="i ${size}" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none">${ICONS[name] || ''}</svg></span>`;
+  const post = (m) => vscode.postMessage(m);
+
+  function nav() {
+    const items = state.sections
+      .map((s) => {
+        const cur = s.id === state.section;
+        const divider = s.divider ? '<li class="nav-divider" role="separator"></li>' : '';
+        const later = s.later ? '<span class="nav-later">Later</span>' : '';
+        const attrs = s.later
+          ? ` aria-disabled="true" data-tip="${esc(s.label)} comes to the dashboard in a later version."`
+          : cur
+            ? ' aria-current="page"'
+            : '';
+        return `${divider}<li><button type="button" class="nav-item${cur ? ' on' : ''}${s.later ? ' later' : ''}" data-act="nav" data-id="${esc(s.id)}" aria-label="${esc(s.label)}${s.later ? ', later' : ''}"${attrs}>
+          ${icon(s.icon)}<span class="nav-label">${esc(s.label)}</span>${later}</button></li>`;
+      })
+      .join('');
+    return `
+      <nav class="dash-nav" aria-label="Dashboard">
+        <div class="brand"><span class="logo" aria-hidden="true">${icon('accounts')}</span><span class="brand-name">Account Hub</span></div>
+        <ul>${items}</ul>
+      </nav>`;
+  }
+
+  function picker() {
+    const list = state.accounts;
+    const a = list.find((x) => x.id === state.accountId);
+    if (!a) return '';
+    const row = (x) =>
+      `<span class="av" aria-hidden="true">${esc(x.initials)}</span><span class="nm">${esc(x.label)}</span>${x.active ? '<span class="pill active">Active</span>' : ''}`;
+    const items = list
+      .map((x) => `<button type="button" role="menuitemradio" aria-checked="${x.id === a.id}" data-act="pick" data-id="${esc(x.id)}">${row(x)}</button>`)
+      .join('');
+    const many = list.length > 1;
+    return `
+      <div class="dash-picker">
+        <button type="button" class="dash-pick" ${many ? `data-act="menu" aria-haspopup="menu" aria-expanded="${menuOpen}"` : 'aria-disabled="true"'}
+          aria-label="Account: ${esc(a.label)}${a.active ? ', active' : ''}">
+          ${row(a)}${many ? `<span class="chev">${icon('chevron-right', 'xs')}</span>` : ''}
+        </button>
+        ${menuOpen && many ? `<div class="menu dash-menu" role="menu" aria-label="Show account" data-menu>${items}</div>` : ''}
+      </div>`;
+  }
+
+  function placeholder(s) {
+    return `
+      <div class="dash-empty">
+        <span class="dash-empty-icon" aria-hidden="true">${icon(s.icon, '')}</span>
+        <p>${esc(s.label)} for this account will show here.</p>
+      </div>`;
+  }
+
+  function body(s) {
+    const view = window.DashboardSections[s.id];
+    const account = state.accounts.find((x) => x.id === state.accountId) || null;
+    if (!account) return `<div class="dash-empty"><p>Add an account in the side panel to get started.</p></div>`;
+    const mine = section && section.id === s.id && section.accountId === state.accountId ? section : null;
+    if (!view || typeof view.render !== 'function') return placeholder(s);
+    return view.render({ data: mine ? mine.data : null, loading: !mine || !!mine.loading, error: mine ? mine.error : '', account, post, esc, icon });
+  }
+
+  function render() {
+    if (!state) return;
+    const s = state.sections.find((x) => x.id === state.section) || state.sections[0];
+    const view = window.DashboardSections[s.id];
+    const title = (view && view.title) || s.label;
+    app.innerHTML = `
+      <div class="dash">
+        ${nav()}
+        <main class="dash-main" aria-labelledby="dash-title">
+          <header class="dash-head">
+            <h1 id="dash-title">${esc(title)}</h1>
+            <span class="dash-spacer"></span>
+            ${picker()}
+            <button type="button" class="icon-btn" data-act="refresh" data-tip="Refresh" aria-label="Refresh">${icon('refresh')}</button>
+          </header>
+          <div class="dash-body" aria-live="polite">${body(s)}</div>
+        </main>
+      </div>`;
+    // Remember the open section for the tab VS Code restores after a reload.
+    vscode.setState({ section: state.section });
+  }
+
+  /** Keeps keyboard focus on the same control when the page redraws. */
+  function redraw() {
+    const f = document.activeElement;
+    const d = f && f.dataset ? f.dataset : {};
+    const sel = d.act ? `[data-act="${d.act}"]${d.id ? `[data-id="${CSS.escape(d.id)}"]` : ''}` : '';
+    render();
+    if (sel) {
+      const again = app.querySelector(sel);
+      if (again) again.focus();
+    }
+  }
+
+  function closeMenu(focusPicker) {
+    menuOpen = false;
+    render();
+    if (focusPicker) {
+      const b = app.querySelector('.dash-pick');
+      if (b) b.focus();
+    }
+  }
+
+  app.addEventListener('click', (e) => {
+    const el = e.target.closest('[data-act]');
+    if (!el || !app.querySelector('.dash').contains(el)) {
+      if (menuOpen && !e.target.closest('[data-menu]')) closeMenu(false);
+      return;
+    }
+    const act = el.dataset.act;
+    if (act === 'menu') {
+      menuOpen = !menuOpen;
+      render();
+      if (menuOpen) {
+        const first = app.querySelector('[data-menu] [aria-checked="true"]') || app.querySelector('[data-menu] button');
+        if (first) first.focus();
+      }
+      return;
+    }
+    if (act === 'pick') {
+      menuOpen = false;
+      state.accountId = el.dataset.id;
+      section = null;
+      render();
+      const b = app.querySelector('.dash-pick');
+      if (b) b.focus();
+      return post({ type: 'pick', id: el.dataset.id });
+    }
+    if (act === 'nav') {
+      if (el.getAttribute('aria-disabled') === 'true') return;
+      return post({ type: 'nav', id: el.dataset.id });
+    }
+    if (act === 'refresh') return post({ type: 'refresh' });
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (!menuOpen) return;
+    if (e.key === 'Escape') return closeMenu(true);
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      const items = [...app.querySelectorAll('[data-menu] button')];
+      const i = items.indexOf(document.activeElement);
+      const next = items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length];
+      if (next) next.focus();
+      e.preventDefault();
+    }
+  });
+  window.addEventListener('blur', () => menuOpen && closeMenu(false));
+
+  window.addEventListener('message', ({ data: m }) => {
+    if (!m) return;
+    if (m.type === 'state') {
+      if (state && state.accountId !== m.accountId) section = null;
+      state = m;
+      redraw();
+    } else if (m.type === 'section') {
+      section = m;
+      if (state && m.id === state.section) redraw();
+    }
+  });
+
+  // Section scripts load after this one, so say ready once they have all run.
+  document.addEventListener('DOMContentLoaded', () => post({ type: 'ready' }));
+})();

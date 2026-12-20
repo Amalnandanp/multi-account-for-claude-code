@@ -10,6 +10,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { execFile, spawn } = require('child_process');
 const history = require('./history');
+const { Dashboard, serializer: dashboardSerializer, VIEW_TYPE: DASHBOARD_VIEW } = require('./dashboard');
 
 const ENV_KEY = 'CLAUDE_CONFIG_DIR';
 const HOME = os.homedir();
@@ -1424,6 +1425,8 @@ async function openHelp(what) {
     await vscode.env.openExternal(vscode.Uri.parse(issueUrl(), true));
   } else if (what === 'rate') {
     await rateExtension();
+  } else if (what === 'dashboard') {
+    await vscode.commands.executeCommand('claudeMultiAccount.openDashboard');
   } else if (what === 'coffee') {
     await vscode.env.openExternal(vscode.Uri.parse(HELP_URLS.coffee, true));
   }
@@ -1902,6 +1905,8 @@ class AccountsViewProvider {
         return checkDeps(true);
       case 'quickAdd':
         return quickAdd();
+      case 'openDashboard':
+        return vscode.commands.executeCommand('claudeMultiAccount.openDashboard');
       case 'add': {
         if (m.signIn && cliMissing()) return;
         const { error, acc: created } = createAccount(m);
@@ -2514,6 +2519,8 @@ function tooltipFor(acc, info, usage, pinned, { canSwitch = true, anySignedIn = 
 // ---------- activation ----------
 
 let refreshAll = () => {};
+/** The dashboard tab (src/dashboard.js), set in activate(). */
+let dashboard;
 
 function activate(context) {
   memento = context.globalState;
@@ -2529,6 +2536,15 @@ function activate(context) {
     vscode.commands.executeCommand('claudeMultiAccount.usage.focus');
   };
   const settingsProvider = new SettingsViewProvider(context.extensionUri);
+  // The dashboard tab (one at a time). Sections such as Skills register their data loaders on it.
+  dashboard = new Dashboard({
+    extensionUri: context.extensionUri,
+    memento: context.globalState,
+    accounts: () => {
+      const active = activeAccount();
+      return getAccounts().map((a) => ({ id: a.id, label: a.label, configDir: a.configDir || '', folder: folderOf(a), active: !!active && active.id === a.id }));
+    },
+  });
   // Right side, low priority: it sits near the right edge and doesn't move when other items (line, language) come and go.
   const bar = vscode.window.createStatusBarItem('claudeMultiAccount.status', vscode.StatusBarAlignment.Right, -100);
   bar.name = 'Account Hub for Claude Code';
@@ -2594,6 +2610,7 @@ function activate(context) {
     provider.post();
     usageProvider.post();
     settingsProvider.post();
+    dashboard.refresh();
     checkLimitAlerts();
     checkSmartAlerts();
   };
@@ -2614,6 +2631,8 @@ function activate(context) {
     vscode.window.registerWebviewViewProvider('claudeMultiAccount.accounts', provider),
     vscode.window.registerWebviewViewProvider('claudeMultiAccount.usage', usageProvider),
     vscode.window.registerWebviewViewProvider('claudeMultiAccount.settingsView', settingsProvider),
+    vscode.window.registerWebviewPanelSerializer(DASHBOARD_VIEW, dashboardSerializer(dashboard)),
+    vscode.commands.registerCommand('claudeMultiAccount.openDashboard', (section) => dashboard.open(typeof section === 'string' ? section : undefined)),
     vscode.commands.registerCommand('claudeMultiAccount.switch', async () => {
       const reloads = vscode.workspace.getConfiguration('claudeMultiAccount').get('reloadAfterSwitch') === 'always';
       const base = 'Switch Claude account';

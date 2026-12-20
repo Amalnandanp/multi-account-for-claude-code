@@ -472,6 +472,29 @@ body.vscode-light .btn.remove { color: #ffffff; }
 .text-btn:hover { color: var(--ink); }
 
 /* ---------- add account ---------- */
+/* Open Dashboard: a dashed row under the accounts. */
+.dash-link-row { padding: 8px 16px 0; }
+.dash-link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 12px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.dash-link .i { color: var(--lilac); }
+body.vscode-light .dash-link .i { color: var(--lilac-text); }
+.dash-link:hover { border-color: var(--lilac); background: var(--lilac-fill); }
+.dash-link:focus-visible { outline: 1px solid var(--vscode-focusBorder, var(--lilac)); outline-offset: 1px; }
+.dash-link-text { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.dash-link-hint { flex: none; color: var(--muted); font-size: 10px; }
+
 .add { padding: 8px 16px 0; display: grid; gap: 10px; }
 .add h2 { margin: 0; font-size: 11px; font-weight: 600; }
 form { display: grid; gap: 10px; }

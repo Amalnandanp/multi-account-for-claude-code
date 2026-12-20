@@ -2,6 +2,11 @@
 
 All notable changes to Account Hub for Claude Code (formerly Account Hub for Claude, and Account Switcher for Claude). Each release groups its changes under **New features**, **Design and usability**, **Fixes**, **Security and privacy** and **Under the hood**.
 
+## 2.14.0 — 2026-12-20
+
+### New features
+- **Dashboard.** **Open Dashboard** opens Account Hub in an editor tab, with room for more than the side panel. A menu on the left lists its sections, starting with **Skills**, and the account picker at the top shows the active account first and remembers the one you pick. Open it from the button at the top of **Accounts** or **Usage**, the **Open Dashboard** row under your accounts, **Settings › Help**, or the Command Palette. There is only ever one dashboard tab, and it comes back after VS Code reloads.
+
 ## 2.13.1 — 2026-12-19
 
 ### Design and usability
