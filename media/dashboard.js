@@ -192,7 +192,9 @@
       state = m;
       redraw();
     } else if (m.type === 'section') {
-      section = m;
+      // A reload of the same account's data keeps showing what is there until the new data comes (no spinner flash).
+      const same = section && section.id === m.id && section.accountId === m.accountId && section.data;
+      section = m.loading && !m.data && same ? { ...m, data: section.data } : m;
       if (state && m.id === state.section) redraw();
     }
   });

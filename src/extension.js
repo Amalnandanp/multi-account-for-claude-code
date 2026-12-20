@@ -2546,7 +2546,8 @@ function activate(context) {
       return getAccounts().map((a) => ({ id: a.id, label: a.label, configDir: a.configDir || '', folder: folderOf(a), active: !!active && active.id === a.id }));
     },
   });
-  // Skills section: the scanner's list for the picked account, kept current by a watcher while the tab is open.
+  // Skills section: the scanner's list for the picked account, kept current by a watcher while the tab is open, with
+  // how often each skill ran (read in the background from the account's session files, kept 5 minutes).
   const skillsSection = createSkillsSection({
     host: {
       workspaceFolders: () => (vscode.workspace.workspaceFolders || []).filter((f) => f.uri.scheme === 'file').map((f) => f.uri.fsPath),
@@ -2554,6 +2555,11 @@ function activate(context) {
       reveal: (file) => vscode.commands.executeCommand('revealFileInOS', vscode.Uri.file(file)),
       copy: (text) => vscode.env.clipboard.writeText(text),
       openUrl: (url) => safeUrl(url) && vscode.env.openExternal(vscode.Uri.parse(url, true)),
+      // Usage per skill reads the same session files as the Models view (desktop app sessions go to their own account).
+      usageSources: (acc) => {
+        const full = getAccounts().find((a) => a.id === acc.id);
+        return full ? modelSources(full) : [];
+      },
     },
     onChange: () => dashboard.load('skills'),
   });

@@ -1,6 +1,7 @@
 // Skills section of the dashboard: turns the scanner's result (src/skills.js) into what the Skills view shows for the
-// picked account, keeps it current with a file watcher, and runs the view's buttons (Open SKILL.md, Reveal folder,
-// Copy /name, What are skills?). Read only: nothing here writes a file.
+// picked account, keeps it current with a file watcher, adds how often each skill ran (src/skill-usage.js, read in the
+// background), and runs the view's buttons (Open SKILL.md, Reveal folder, Copy /name, What are skills?). Read only:
+// nothing here writes a file.
 //
 // The webview never sends a path: buttons name a skill by its `key`, and the file is looked up in the last scan of
 // the account shown. Run: npm test
@@ -8,6 +9,7 @@
 const os = require('os');
 const path = require('path');
 const skills = require('./skills');
+const skillUsage = require('./skill-usage');
 
 /** The one page the Skills view opens in the browser (it also passes safeUrl()). */
 const DOCS_URL = 'https://code.claude.com/docs/en/skills';
@@ -63,6 +65,20 @@ function reasonsText(s) {
   return out;
 }
 
+/**
+ * The names a run of this skill may use in the session files: its own, and for a claude.ai skill also the name
+ * without `anthropic-skills:` when no other skill shown has that name.
+ */
+function runNames(s, live) {
+  const names = [s.name];
+  const i = s.name.indexOf(':');
+  if (s.source === 'claudeai' && i > 0) {
+    const bare = s.name.slice(i + 1);
+    if (!live.some((o) => o !== s && o.name === bare)) names.push(bare);
+  }
+  return names;
+}
+
 /** The fields one row and its details panel need; no file contents beyond the header's own text. */
 function toRow(s, byKey, home) {
   const f = s.fields || {};
@@ -105,11 +121,17 @@ const SOURCES = ['personal', 'project', 'plugin', 'enterprise', 'claudeai'];
  * `summary.listed` counts the skills Claude can start (it sees their names); `summary.limited` those that are off
  * or name only. Hidden copies (another copy of the same name wins) are listed but not counted.
  */
-function viewData(result, { hasWorkspace = false, home = os.homedir() } = {}) {
+function viewData(result, { hasWorkspace = false, home = os.homedir(), runs = null, usageAvailable = runs !== null, now = Date.now() } = {}) {
   const byKey = new Map(result.skills.map((s) => [s.key, s]));
-  const rows = result.skills.map((s) => toRow(s, byKey, home));
   const sum = skills.summarize(result.skills);
   const live = result.skills.filter((s) => !s.hiddenBy);
+  // Uses per skill once the session files are read. A hidden copy never runs: its runs belong to the copy used.
+  // A project skill counts only sessions that ran in its project.
+  const rows = result.skills.map((s) => {
+    const row = toRow(s, byKey, home);
+    row.usage = runs && !s.hiddenBy ? skillUsage.usageOf(runs, runNames(s, live), { root: s.source === 'project' ? s.projectRoot || '' : '', now }) : null;
+    return row;
+  });
   const summary = {
     total: sum.total,
     listed: live.filter((s) => s.invokedBy === 'both' || s.invokedBy === 'claude').length,
@@ -122,6 +144,7 @@ function viewData(result, { hasWorkspace = false, home = os.homedir() } = {}) {
     commands: live.filter((s) => s.kind === 'command').length,
     bySource: sum.bySource,
     listingChars: sum.listingChars,
+    unused: runs ? rows.filter((r) => r.usage && !r.usage.uses).length : null,
   };
   const present = new Set(rows.map((r) => r.source));
   return {
@@ -133,6 +156,7 @@ function viewData(result, { hasWorkspace = false, home = os.homedir() } = {}) {
     errorCount: (result.errors || []).length,
     hasWorkspace,
     personalFolder: tilde(path.join(result.configDir, 'skills'), home),
+    usage: { available: usageAvailable, ready: !!runs, days: skillUsage.WINDOW_DAYS },
     docsUrl: DOCS_URL,
   };
 }
@@ -143,12 +167,14 @@ function viewData(result, { hasWorkspace = false, home = os.homedir() } = {}) {
  * host: {
  *   workspaceFolders(): string[]           open folders (file paths)
  *   openFile(file), reveal(file), copy(text), openUrl(url)
+ *   usageSources?(account)                  where to read its session files (see skill-usage readRuns); no usage without it
  *   home?                                   tests point this at a temp folder
  *   managedDir?                             tests pass null to skip company skills
  * }
- * cache: a skills.createCache() (tests pass their own); onChange(): called when watched files change.
+ * cache: a skills.createCache() (tests pass their own); usageCache: a skill-usage createUsageCache(); onChange(): called
+ * when watched files change or a usage read finishes.
  */
-function createSkillsSection({ host, cache = skills.createCache(), onChange = () => {} }) {
+function createSkillsSection({ host, cache = skills.createCache(), usageCache = skillUsage.createUsageCache(), onChange = () => {} }) {
   /** Last scan per account id, for looking up a key the webview names. */
   const last = new Map();
   let watcher = null;
@@ -187,7 +213,10 @@ function createSkillsSection({ host, cache = skills.createCache(), onChange = ()
       watchFor(opts);
       const result = await cache.get(opts);
       last.set(acc.id, result);
-      return viewData(result, { hasWorkspace: opts.workspaceFolders.length > 0, home: opts.home });
+      // Usage is read in the background: the list shows at once, and again with the numbers when they are in.
+      const canRead = typeof host.usageSources === 'function';
+      const hit = canRead ? usageCache.get(acc.id, host.usageSources(acc), () => onChange(), { force }) : null;
+      return viewData(result, { hasWorkspace: opts.workspaceFolders.length > 0, home: opts.home, runs: hit ? hit.runs : null, usageAvailable: canRead });
     },
     async onMessage(m, acc) {
       if (m.type === 'skills:docs') return host.openUrl(DOCS_URL);
@@ -207,4 +236,4 @@ function createSkillsSection({ host, cache = skills.createCache(), onChange = ()
   };
 }
 
-module.exports = { createSkillsSection, viewData, reasonsText, shownFolder, tilde, DOCS_URL };
+module.exports = { createSkillsSection, viewData, reasonsText, shownFolder, runNames, tilde, DOCS_URL };

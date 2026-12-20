@@ -1,5 +1,5 @@
 // Skills section of the dashboard: summary numbers, search, filters, sort, the skills table and the details panel.
-// Data comes from src/skills-section.js; buttons send { type: 'skills:open' | 'skills:reveal' | 'skills:copy', key }
+// Data comes from src/skills-section.js (each row's `usage`, once the session files are read); buttons send { type: 'skills:open' | 'skills:reveal' | 'skills:copy', key }
 // or { type: 'skills:docs' } and never a path. Search, filters, sort and the selected skill live here, so typing
 // redraws only the table and the details panel.
 (function () {
@@ -20,11 +20,12 @@
     hidden: ['Hidden', 'Another skill with the same name is used instead.'],
   };
   const RUNS = { both: 'You and Claude', you: 'You', claude: 'Claude', none: 'No one' };
-  const SORTS = { name: 'Name', source: 'Source' };
+  const SORTS = { name: 'Name', source: 'Source', used: 'Most used', last: 'Last used' };
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const SOURCE_ORDER = ['enterprise', 'personal', 'project', 'claudeai', 'plugin'];
 
   /** What the person has picked; kept while the tab is open. */
-  const ui = { q: '', source: 'all', state: 'all', sort: 'name', selected: '', copied: '' };
+  const ui = { q: '', source: 'all', state: 'all', unused: false, sort: 'name', selected: '', copied: '' };
   /** The last view the frame gave render(). */
   let view = null;
   let copiedTimer = 0;
@@ -36,11 +37,16 @@
     const list = data.skills.filter((s) => {
       if (ui.source !== 'all' && (ui.source === 'command' ? s.kind !== 'command' : s.source !== ui.source)) return false;
       if (ui.state !== 'all' && s.state !== ui.state) return false;
+      if (ui.unused && !(s.usage && !s.usage.uses)) return false;
       if (q && !`/${s.name}\n${s.description}\n${s.whenToUse}`.toLowerCase().includes(q)) return false;
       return true;
     });
     const byName = (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+    const uses = (s) => (s.usage ? s.usage.uses : -1);
+    const last = (s) => (s.usage ? s.usage.last : -1);
     if (ui.sort === 'source') list.sort((a, b) => SOURCE_ORDER.indexOf(a.source) - SOURCE_ORDER.indexOf(b.source) || byName(a, b));
+    else if (ui.sort === 'used') list.sort((a, b) => uses(b) - uses(a) || last(b) - last(a) || byName(a, b));
+    else if (ui.sort === 'last') list.sort((a, b) => last(b) - last(a) || uses(b) - uses(a) || byName(a, b));
     else list.sort(byName);
     return list;
   }
@@ -58,6 +64,35 @@
   const info = (text, esc, icon) =>
     `<span class="info" tabindex="0" aria-label="${esc(text)}">${icon('info', 'xs')}<span class="tipbox" role="tooltip">${esc(text)}</span></span>`;
   const count = (n) => Number(n || 0).toLocaleString('en-US');
+  /** "5:29 pm": always am/pm. */
+  const clock = (t) => {
+    const d = new Date(t);
+    const h = d.getHours();
+    return `${h % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`;
+  };
+  const dayStart = (t) => {
+    const d = new Date(t);
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  };
+  /** "Dec 12", with the year when it isn't this year. */
+  const date = (t, now) => {
+    const d = new Date(t);
+    return `${MONTHS[d.getMonth()]} ${d.getDate()}${d.getFullYear() !== new Date(now).getFullYear() ? `, ${d.getFullYear()}` : ''}`;
+  };
+  /** When a skill last ran, short: "5 min ago", "2 hours ago", "Today", "Yesterday", "3 days ago", "Dec 12". */
+  function ago(t, now = Date.now()) {
+    const mins = Math.max(0, Math.floor((now - t) / 60000));
+    if (mins < 1) return 'Just now';
+    if (mins < 60) return `${mins} min ago`;
+    const days = Math.round((dayStart(now) - dayStart(t)) / 86400000);
+    if (days <= 0) return mins < 6 * 60 ? `${Math.floor(mins / 60)} hour${mins < 120 ? '' : 's'} ago` : 'Today';
+    if (days === 1) return 'Yesterday';
+    if (days < 7) return `${days} days ago`;
+    return date(t, now);
+  }
+  const WHO = { you: 'you', claude: 'Claude' };
+  /** Who started it, for a tooltip: "You 4 · Claude 38". */
+  const split = (u) => `You ${count(u.you)} · Claude ${count(u.claude)}`;
   const chars = (n) => (n >= 10000 ? `${Math.round(n / 1000)}k` : n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n));
 
   function summary(d, esc, icon) {
@@ -74,9 +109,33 @@
       <section class="sk-summary" aria-label="Summary">
         ${tile('Listed to Claude', `<b>${count(s.listed)}</b>`, 'Skills Claude can start by itself. It reads their names, and their descriptions unless they are name only, at the start of each session.', `<span class="sk-of">of ${count(s.total)}</span>`)}
         ${tile('Turned off or name only', `<b>${count(s.limited)}</b>`, 'Skills that are off, or that Claude sees only by name.')}
-        ${tile('Where they come from', `<span class="sk-tile-text">${bySource || 'None yet'}</span>`, '')}
+        ${unusedTile(d, esc, icon, tile, bySource)}
         ${tile('Skill list size', `<b>${esc(chars(s.listingChars))}</b>`, 'About how many characters of skill names and descriptions Claude reads at the start of each session. Each description counts up to 1,536 characters.', '<span class="sk-of">characters</span>')}
       </section>`;
+  }
+
+  /** "Not used in N days": a button that shows only those skills. Without session files to read, where they come from. */
+  function unusedTile(d, esc, icon, tile, bySource) {
+    if (!d.usage || !d.usage.available) return tile('Where they come from', `<span class="sk-tile-text">${bySource || 'None yet'}</span>`, '');
+    const days = d.usage.days;
+    const tip = `Skills that didn't run in the last ${days} days in this account's Claude Code sessions, started by you or by Claude. Select to show only them.`;
+    if (!d.usage.ready) return tile(`Not used in ${days} days`, '<span class="sk-tile-text faint">Reading sessions…</span>', tip);
+    return `
+      <button type="button" class="sk-tile sk-tile-btn${ui.unused ? ' on' : ''}" data-act="skills-unused" aria-pressed="${ui.unused}">
+        <span class="sk-tile-label">Not used in ${days} days${info(tip, esc, icon)}</span>
+        <span class="sk-tile-value"><b>${count(d.summary.unused)}</b>${ui.unused ? '<span class="sk-of">shown</span>' : ''}</span>
+      </button>`;
+  }
+
+  /** The Used cell: uses in the window and when it last ran; who started it in the tooltip. */
+  function usedCell(s, d, esc) {
+    if (!d.usage || !d.usage.available) return '';
+    if (!d.usage.ready) return '<td class="sk-used"><span class="faint">…</span></td>';
+    const u = s.usage;
+    if (!u) return `<td class="sk-used"><span class="faint" data-tip="${esc(`Runs of /${s.name} count for the copy that is used.`)}" data-tip-wide>—</span></td>`;
+    const when = u.last ? ago(u.last) : 'Never';
+    const tip = u.last ? `${split(u)} in the last ${d.usage.days} days. Last run ${date(u.last, Date.now())} at ${clock(u.last)}, by ${WHO[u.lastBy] || 'you'}.` : 'No runs found in the saved sessions of this account.';
+    return `<td class="sk-used"><span class="sk-used-n${u.uses ? '' : ' faint'}" data-tip="${esc(tip)}" data-tip-wide>${u.uses ? count(u.uses) : 'None'}</span><span class="sk-used-when">${esc(when)}</span></td>`;
   }
 
   function toolbar(d, esc) {
@@ -95,9 +154,9 @@
       </div>`;
   }
 
-  function rows(list, esc, icon) {
+  function rows(list, d, esc, icon) {
     if (!list.length) {
-      return `<div class="sk-none"><p>No skills match.</p><button type="button" class="link" data-act="skills-clear">Clear search and filters</button></div>`;
+      return `<div class="sk-none"><p>${ui.unused ? `Every skill shown here ran in the last ${d.usage.days} days.` : 'No skills match.'}</p><button type="button" class="link" data-act="skills-clear">Clear search and filters</button></div>`;
     }
     const body = list
       .map((s) => {
@@ -115,18 +174,29 @@
             </td>
             <td>${badge(s, esc)}</td>
             <td class="sk-runs">${esc(RUNS[s.invokedBy] || '')}</td>
+            ${usedCell(s, d, esc)}
             <td>${statePill(s, esc)}</td>
           </tr>`;
       })
       .join('');
     return `
       <table class="sk-table">
-        <thead><tr><th scope="col">Skill</th><th scope="col">Source</th><th scope="col">Runs it</th><th scope="col">State</th></tr></thead>
+        <thead><tr><th scope="col">Skill</th><th scope="col">Source</th><th scope="col">Runs it</th>${d.usage && d.usage.available ? `<th scope="col" class="sk-th-used">Used, ${esc(String(d.usage.days))} days</th>` : ''}<th scope="col">State</th></tr></thead>
         <tbody>${body}</tbody>
       </table>`;
   }
 
-  function details(s, esc, icon) {
+  function lastUsed(s, d, esc) {
+    if (!d.usage || !d.usage.available || !d.usage.ready || !s.usage) return '';
+    const u = s.usage;
+    const text = u.last
+      ? `${date(u.last, Date.now())}, ${clock(u.last)} · ${count(u.uses)} time${u.uses === 1 ? '' : 's'} in ${d.usage.days} days`
+      : "Never · no runs in this account's saved sessions";
+    const by = u.uses ? `<div class="muted">${esc(split(u))}</div>` : '';
+    return `<dt>Last used</dt><dd>${esc(text)}${by}</dd>`;
+  }
+
+  function details(s, d, esc, icon) {
     if (!s) return '';
     const row = (k, v) => `<dt>${esc(k)}</dt><dd>${v}</dd>`;
     const src = `${badge(s, esc)}${s.plugin ? ` <span class="muted">${esc(s.plugin)}</span>` : ''}${s.nested ? ` <span class="muted">in ${esc(s.nested)}</span>` : ''}`;
@@ -151,6 +221,7 @@
           ${row('State', `${statePill(s, esc)}${why}`)}
           ${s.allowedTools.length ? row('Allowed tools', `<span class="sk-tools">${esc(s.allowedTools.join(', '))}</span>`) : ''}
           ${s.details.map(([k, v]) => row(k, esc(v))).join('')}
+          ${lastUsed(s, d, esc)}
           ${row('Size', esc(size))}
         </dl>
         ${notes.map((n) => `<p class="sk-callout">${icon('info', 'xs')}<span>${n}</span></p>`).join('')}
@@ -181,10 +252,15 @@
     const sel = list.find((s) => s.key === ui.selected) || null;
     const shown = list.length === v.data.skills.length ? `${count(list.length)} skills` : `${count(list.length)} of ${count(v.data.skills.length)} skills`;
     return {
-      list: `<div class="sk-count" role="status">${esc0(shown)}</div><div class="sk-table-wrap" data-scroll="skills-table">${rows(list, v.esc, v.icon)}</div>`,
-      details: details(sel, v.esc, v.icon),
+      list: `<div class="sk-count" role="status">${esc0(shown)}${hint(v)}</div><div class="sk-table-wrap" data-scroll="skills-table">${rows(list, v.data, v.esc, v.icon)}</div>`,
+      details: details(sel, v.data, v.esc, v.icon),
     };
   }
+  /** Next to the count while only unused skills show: what to do with them. */
+  const hint = (v) =>
+    ui.unused
+      ? `<span class="sk-hint"> · Not used in ${v.esc(String(v.data.usage.days))} days. Setting them to Name only or Off makes the skill list Claude reads each session shorter. <button type="button" class="link" data-act="skills-unused">Show all</button></span>`
+      : '';
   const esc0 = (t) => (view ? view.esc(t) : String(t));
 
   function render(v) {
@@ -224,6 +300,14 @@
     root.querySelector('.sk-split').classList.toggle('no-details', !parts.details);
     const wrap = list.querySelector('[data-scroll]');
     if (wrap) wrap.scrollTop = top;
+    const tile = root.querySelector('.sk-tile-btn');
+    if (tile) {
+      tile.classList.toggle('on', ui.unused);
+      tile.setAttribute('aria-pressed', String(ui.unused));
+      const of = tile.querySelector('.sk-of');
+      if (ui.unused && !of) tile.querySelector('.sk-tile-value').insertAdjacentHTML('beforeend', '<span class="sk-of">shown</span>');
+      else if (!ui.unused && of) of.remove();
+    }
     root.querySelectorAll('.sk-chip').forEach((c) => {
       const on = c.dataset.id === ui.source;
       c.classList.toggle('on', on);
@@ -262,10 +346,15 @@
       ui.source = key;
       return update();
     }
+    if (act === 'skills-unused') {
+      ui.unused = !ui.unused;
+      return update();
+    }
     if (act === 'skills-clear') {
       ui.q = '';
       ui.source = 'all';
       ui.state = 'all';
+      ui.unused = false;
       const root = document.querySelector('.dash-body .sk');
       if (root) {
         root.querySelector('.sk-search').value = '';
@@ -340,5 +429,5 @@
   });
 
   window.DashboardSections = window.DashboardSections || {};
-  window.DashboardSections.skills = { title: 'Skills', render };
+  window.DashboardSections.skills = { title: 'Skills', render, ago };
 })();
