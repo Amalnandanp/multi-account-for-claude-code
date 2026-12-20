@@ -60,6 +60,7 @@ const stub = {
     getConfiguration: () => ({ get: () => undefined, inspect: () => ({}), update: () => Promise.resolve() }),
     onDidChangeConfiguration: () => ({ dispose() {} }),
     onDidGrantWorkspaceTrust: () => ({ dispose() {} }),
+    onDidChangeWorkspaceFolders: () => ({ dispose() {} }),
   },
   window: {
     state: { focused: true },
@@ -220,7 +221,10 @@ const last = (p, type) => [...p.sent].reverse().find((m) => m.type === type);
   assert.strictEqual(d.picked().id, 'a');
 
   // ---------- restore after reload ----------
+  let closedFor = 0;
+  d.registerSection('probe', { load: async () => null, onClose: () => closedFor++ });
   p1.dispose();
+  assert.strictEqual(closedFor, 1, 'closing the tab tells each section (so watchers stop)');
   assert.strictEqual(d.panel, undefined);
   const restored = fakePanel();
   await serializer(d).deserializeWebviewPanel(restored, { section: 'skills' });
@@ -328,6 +332,8 @@ const last = (p, type) => [...p.sent].reverse().find((m) => m.type === type);
   assert.strictEqual(calls.revealed, 1, 'and re-focuses it after');
   await lastPanel.receive({ type: 'ready' });
   assert.strictEqual(last(lastPanel, 'state').section, 'skills');
+  assert(lastPanel.webview.html.includes('skills.js'), 'the Skills view script is loaded');
+  assert(last(lastPanel, 'section'), 'the Skills section answers for the picked account');
   console.log('PASS the extension registers Open Dashboard, its buttons and links, and the restore');
   for (const s of context.subscriptions) try { s && s.dispose && s.dispose(); } catch {}
   process.exit(0);

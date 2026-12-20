@@ -35,6 +35,8 @@ function initials(label) {
 
 class Dashboard {
   /**
+   * Section providers: { load(account, { force }), onMessage?(message, account, dashboard), onClose?() } (onClose runs
+   * when the tab is closed).
    * @param {object} o
    * @param {vscode.Uri} o.extensionUri
    * @param {vscode.Memento} o.memento  globalState: the picked account is remembered across windows and restarts.
@@ -115,6 +117,8 @@ class Dashboard {
     panel.onDidDispose(() => {
       subs.forEach((s) => s && s.dispose && s.dispose());
       if (this.panel === panel) this.panel = undefined;
+      // Sections stop their watchers until the tab opens again.
+      for (const provider of this.sections.values()) if (typeof provider.onClose === 'function') provider.onClose();
     });
   }
 

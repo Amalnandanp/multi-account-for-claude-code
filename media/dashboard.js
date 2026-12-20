@@ -1,6 +1,8 @@
 // Dashboard tab: the left menu, the header with the account picker and refresh, and the open section.
-// A section draws itself through window.DashboardSections[id] = { title, render(view) } where view is
-// { data, loading, error, account, post }; without one, the section shows a short placeholder.
+// A section draws itself through window.DashboardSections[id] = { title, render(view), mounted?(bodyElement) } where
+// view is { data, loading, error, account, post, esc, icon }; without one, the section shows a short placeholder.
+// render() returns HTML; mounted() runs after each draw. Elements marked data-scroll="<name>" keep their scroll
+// position across redraws.
 (function () {
   'use strict';
   const vscode = acquireVsCodeApi();
@@ -97,17 +99,35 @@
       </div>`;
     // Remember the open section for the tab VS Code restores after a reload.
     vscode.setState({ section: state.section });
+    // A section that wires up its own controls does it here, after every draw.
+    if (view && typeof view.mounted === 'function') view.mounted(app.querySelector('.dash-body'));
   }
 
-  /** Keeps keyboard focus on the same control when the page redraws. */
+  /**
+   * Keeps keyboard focus (and the caret in a text box) on the same control when the page redraws, and the scroll
+   * position of every element marked `data-scroll="<name>"`.
+   */
   function redraw() {
     const f = document.activeElement;
     const d = f && f.dataset ? f.dataset : {};
     const sel = d.act ? `[data-act="${d.act}"]${d.id ? `[data-id="${CSS.escape(d.id)}"]` : ''}` : '';
+    const caret = f && typeof f.selectionStart === 'number' ? [f.selectionStart, f.selectionEnd] : null;
+    const scrolls = [...app.querySelectorAll('[data-scroll]')].map((el) => [el.dataset.scroll, el.scrollTop]);
     render();
+    for (const [name, top] of scrolls) {
+      const el = app.querySelector(`[data-scroll="${CSS.escape(name)}"]`);
+      if (el) el.scrollTop = top;
+    }
     if (sel) {
       const again = app.querySelector(sel);
-      if (again) again.focus();
+      if (again) {
+        again.focus({ preventScroll: true });
+        if (caret && typeof again.setSelectionRange === 'function') {
+          try {
+            again.setSelectionRange(caret[0], caret[1]);
+          } catch {}
+        }
+      }
     }
   }
 
