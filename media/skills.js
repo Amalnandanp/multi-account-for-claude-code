@@ -1,7 +1,7 @@
 // Skills section of the dashboard: summary numbers, search, filters, sort, the skills table and the details panel.
-// Data comes from src/skills-section.js; buttons send { type: 'skills:open' | 'skills:reveal' | 'skills:copy', key }
-// or { type: 'skills:docs' } and never a path. Search, filters, sort and the selected skill live here, so typing
-// redraws only the table and the details panel.
+// Data comes from src/skills-section.js; buttons send { type: 'skills:open' | 'skills:reveal' | 'skills:copy', key },
+// { type: 'skills:docs' } or { type: 'skills:set', keys, state, scope } and never a path. Search, filters, sort, the
+// selected skill, the ticked skills and the scope picked live here, so typing redraws only the table and details.
 (function () {
   'use strict';
   const SOURCE = {
@@ -19,12 +19,18 @@
     off: ['Off', 'Neither you nor Claude can start it.'],
     hidden: ['Hidden', 'Another skill with the same name is used instead.'],
   };
+  /** The four states a skill can be set to, in Claude Code's order. */
+  const SETTABLE = ['on', 'name-only', 'user-only', 'off'];
+  const SCOPE = {
+    account: ['This account', "Saved in this account's settings. Every project you open with this account uses it."],
+    project: ['This project', 'Saved in .claude/settings.local.json in this project, for you on this computer only. It wins over the account setting.'],
+  };
   const RUNS = { both: 'You and Claude', you: 'You', claude: 'Claude', none: 'No one' };
   const SORTS = { name: 'Name', source: 'Source' };
   const SOURCE_ORDER = ['enterprise', 'personal', 'project', 'claudeai', 'plugin'];
 
   /** What the person has picked; kept while the tab is open. */
-  const ui = { q: '', source: 'all', state: 'all', sort: 'name', selected: '', copied: '' };
+  const ui = { q: '', source: 'all', state: 'all', sort: 'name', selected: '', copied: '', scope: 'account', scopeFor: {}, checked: new Set(), note: null, noteId: 0 };
   /** The last view the frame gave render(). */
   let view = null;
   let copiedTimer = 0;
@@ -55,6 +61,23 @@
     const [label, tip] = STATE[s.state] || [s.state, ''];
     return `<span class="sk-state sk-state-${esc(s.state)}" data-tip="${esc(tip)}" data-tip-wide>${esc(label)}</span>`;
   };
+  /** Where a change to this skill is saved: the scope picked for it, else where its own setting already is, else the last pick. */
+  const scopeOf = (s) => {
+    const files = (view && view.data && view.data.files) || {};
+    let sc = ui.scopeFor[s.key] || (s.overrideScope === 'account' || s.overrideScope === 'project' ? s.overrideScope : ui.scope);
+    if (sc === 'project' && !files.project) sc = 'account';
+    return sc;
+  };
+  const canSet = (s) => !s.lock && SETTABLE.includes(s.state);
+  /** The state control in a row: a menu of the four states, or the plain pill with why it can't change. */
+  const stateControl = (s, esc, icon) => {
+    if (!canSet(s)) {
+      const lock = s.lockText ? `<span class="sk-lock" tabindex="0" aria-label="${esc(s.lockText)}" data-tip="${esc(s.lockText)}" data-tip-wide>${icon('info', 'xs')}</span>` : '';
+      return `<span class="sk-state-wrap">${statePill(s, esc)}${lock}</span>`;
+    }
+    const opts = SETTABLE.map((v) => `<option value="${v}"${v === s.state ? ' selected' : ''}>${esc(STATE[v][0])}</option>`).join('');
+    return `<select class="sk-set sk-set-${esc(s.state)}" data-act="skills-set" data-id="${esc(s.key)}" aria-label="State for Claude of /${esc(s.name)}" data-tip="${esc(STATE[s.state][1])}" data-tip-wide>${opts}</select>`;
+  };
   const info = (text, esc, icon) =>
     `<span class="info" tabindex="0" aria-label="${esc(text)}">${icon('info', 'xs')}<span class="tipbox" role="tooltip">${esc(text)}</span></span>`;
   const count = (n) => Number(n || 0).toLocaleString('en-US');
@@ -77,6 +100,38 @@
         ${tile('Where they come from', `<span class="sk-tile-text">${bySource || 'None yet'}</span>`, '')}
         ${tile('Skill list size', `<b>${esc(chars(s.listingChars))}</b>`, 'About how many characters of skill names and descriptions Claude reads at the start of each session. Each description counts up to 1,536 characters.', '<span class="sk-of">characters</span>')}
       </section>`;
+  }
+
+  function noteBar(esc, icon) {
+    const n = ui.note;
+    if (!n) return '<div class="sk-note-bar" role="status" aria-live="polite"></div>';
+    const ic = n.tone === 'error' ? 'alert' : n.tone === 'warn' ? 'info' : 'check';
+    return `
+      <div class="sk-note-bar" role="status" aria-live="polite">
+        <p class="sk-change sk-change-${esc(n.tone)}">${icon(ic, 'xs')}<span>${esc(n.text)}</span>
+          <button type="button" class="icon-btn" data-act="skills-note-close" aria-label="Close note">${icon('close', 'xs')}</button></p>
+      </div>`;
+  }
+
+  /** Shown above the table while skills are ticked: set them all to one state, in one scope. */
+  function bulkBar(list, esc) {
+    const n = ui.checked.size;
+    if (!n) return '';
+    const files = (view && view.data && view.data.files) || {};
+    const scope = ui.scope === 'project' && files.project ? 'project' : 'account';
+    const states = SETTABLE.map((v) => `<option value="${v}">${esc(STATE[v][0])}</option>`).join('');
+    const scopes = Object.keys(SCOPE)
+      .filter((k) => k === 'account' || files.project)
+      .map((k) => `<option value="${k}"${k === scope ? ' selected' : ''}>${esc(SCOPE[k][0])}</option>`)
+      .join('');
+    return `
+      <div class="sk-bulk" role="group" aria-label="Change ticked skills">
+        <b>${count(n)} ticked</b>
+        <select class="sk-select" data-act="skills-bulk-set" aria-label="Set ticked skills to"><option value="">Set state…</option>${states}</select>
+        <select class="sk-select" data-act="skills-bulk-scope" aria-label="Save for">${scopes}</select>
+        <span class="dash-spacer"></span>
+        <button type="button" class="link" data-act="skills-uncheck">Clear</button>
+      </div>`;
   }
 
   function toolbar(d, esc) {
@@ -108,6 +163,7 @@
           : '';
         return `
           <tr class="sk-row${sel ? ' on' : ''}${s.state === 'hidden' || s.state === 'off' ? ' dim' : ''}" data-key="${esc(s.key)}" aria-selected="${sel}">
+            <td class="sk-c-tick">${canSet(s) ? `<input type="checkbox" data-act="skills-tick" data-id="${esc(s.key)}" aria-label="Tick /${esc(s.name)}"${ui.checked.has(s.key) ? ' checked' : ''}>` : ''}</td>
             <td class="sk-c-name">
               <button type="button" class="sk-name" data-act="skills-pick" data-id="${esc(s.key)}" aria-label="${esc(label)}" aria-current="${sel}">/${esc(s.name)}</button>
               <div class="sk-desc">${esc(s.description) || '<span class="faint">No description</span>'}</div>
@@ -115,15 +171,48 @@
             </td>
             <td>${badge(s, esc)}</td>
             <td class="sk-runs">${esc(RUNS[s.invokedBy] || '')}</td>
-            <td>${statePill(s, esc)}</td>
+            <td>${stateControl(s, esc, icon)}</td>
           </tr>`;
       })
       .join('');
     return `
       <table class="sk-table">
-        <thead><tr><th scope="col">Skill</th><th scope="col">Source</th><th scope="col">Runs it</th><th scope="col">State</th></tr></thead>
+        <thead><tr><th scope="col" class="sk-c-tick">${tickAll(list, esc)}</th><th scope="col">Skill</th><th scope="col">Source</th><th scope="col">Runs it</th><th scope="col">State for Claude</th></tr></thead>
         <tbody>${body}</tbody>
       </table>`;
+  }
+
+  function tickAll(list, esc) {
+    const can = list.filter(canSet);
+    if (!can.length) return '<span class="sr-only">Tick</span>';
+    const all = can.every((s) => ui.checked.has(s.key));
+    return `<input type="checkbox" data-act="skills-tick-all" aria-label="Tick all ${esc(String(can.length))} shown"${all ? ' checked' : ''}>`;
+  }
+
+  /** The details panel's state block: the four states, where to save, and where it goes. */
+  function stateBlock(s, esc, icon, why) {
+    if (!canSet(s)) {
+      return s.lockText ? `<p class="sk-callout">${icon('info', 'xs')}<span>${esc(s.lockText)}</span></p>` : '';
+    }
+    const files = (view && view.data && view.data.files) || {};
+    const sc = scopeOf(s);
+    const seg = SETTABLE.map(
+      (v) => `<button type="button" class="sk-seg-btn${v === s.state ? ' on' : ''}" data-act="skills-seg" data-id="${v}" aria-pressed="${v === s.state}" data-tip="${esc(STATE[v][1])}" data-tip-wide>${esc(STATE[v][0])}</button>`
+    ).join('');
+    const radio = (k) => {
+      const off = k === 'project' && !files.project;
+      return `<label class="sk-radio${off ? ' faint' : ''}"${off ? ' data-tip="Open a folder to save a state for one project." data-tip-wide' : ` data-tip="${esc(SCOPE[k][1])}" data-tip-wide`}>
+          <input type="radio" name="sk-scope" data-act="skills-scope" data-id="${k}" value="${k}"${k === sc ? ' checked' : ''}${off ? ' disabled' : ''}>${esc(SCOPE[k][0])}</label>`;
+    };
+    const file = files[sc] || '';
+    return `
+      <section class="sk-stateblock" aria-label="State for Claude">
+        <h3>State for Claude</h3>
+        <div class="sk-seg" role="group" aria-label="State for Claude">${seg}</div>
+        ${why}
+        <div class="sk-scopes" role="radiogroup" aria-label="Save for">${radio('account')}${radio('project')}</div>
+        <p class="sk-saved">Saved in ${esc(file)}. Claude Code sessions you start from now on use it.</p>
+      </section>`;
   }
 
   function details(s, esc, icon) {
@@ -148,11 +237,12 @@
           ${row('Source', src)}
           ${row('Folder', `<span class="sk-path" data-tip-trunc>${esc(s.folder)}</span>${s.symlink ? ' <span class="muted">(link)</span>' : ''}`)}
           ${row('Runs it', esc(RUNS[s.invokedBy] || ''))}
-          ${row('State', `${statePill(s, esc)}${why}`)}
+          ${canSet(s) ? '' : row('State', `${statePill(s, esc)}${why}`)}
           ${s.allowedTools.length ? row('Allowed tools', `<span class="sk-tools">${esc(s.allowedTools.join(', '))}</span>`) : ''}
           ${s.details.map(([k, v]) => row(k, esc(v))).join('')}
           ${row('Size', esc(size))}
         </dl>
+        ${stateBlock(s, esc, icon, why)}
         ${notes.map((n) => `<p class="sk-callout">${icon('info', 'xs')}<span>${n}</span></p>`).join('')}
         <div class="btns">
           <button type="button" class="btn" data-act="skills-open" data-id="${esc(s.key)}">${icon('open-external', 'xs')}${esc(file)}</button>
@@ -181,7 +271,7 @@
     const sel = list.find((s) => s.key === ui.selected) || null;
     const shown = list.length === v.data.skills.length ? `${count(list.length)} skills` : `${count(list.length)} of ${count(v.data.skills.length)} skills`;
     return {
-      list: `<div class="sk-count" role="status">${esc0(shown)}</div><div class="sk-table-wrap" data-scroll="skills-table">${rows(list, v.esc, v.icon)}</div>`,
+      list: `<div class="sk-count" role="status">${esc0(shown)}</div>${bulkBar(list, v.esc)}<div class="sk-table-wrap" data-scroll="skills-table">${rows(list, v.esc, v.icon)}</div>`,
       details: details(sel, v.esc, v.icon),
     };
   }
@@ -193,6 +283,14 @@
     if (v.error) return `<div class="dash-empty"><p class="err-text">${esc(v.error)}</p><button type="button" class="btn ghost" data-act="refresh">${icon('refresh', 'xs')}Try again</button></div>`;
     if (!v.data) return `<div class="dash-empty" aria-busy="true"><span class="spin">${icon('spinner')}</span><p>Reading skills…</p></div>`;
     const d = v.data;
+    // A note about the last change comes once, with the list read after it.
+    if (d.note && d.note.id !== ui.noteId) {
+      ui.noteId = d.note.id;
+      ui.note = d.note;
+    }
+    // Ticks only stay on skills that are still listed and can still change.
+    const can = new Set(d.skills.filter(canSet).map((s) => s.key));
+    for (const k of [...ui.checked]) if (!can.has(k)) ui.checked.delete(k);
     if (!d.skills.length) return empty(d, v);
     const parts = listAndDetails(v);
     const problems = d.errorCount
@@ -202,6 +300,7 @@
       <div class="sk">
         ${summary(d, esc, icon)}
         ${toolbar(d, esc)}
+        ${noteBar(esc, icon)}
         ${problems}
         <div class="sk-split${parts.details ? '' : ' no-details'}">
           <div class="sk-list">${parts.list}</div>
@@ -274,6 +373,21 @@
       return update();
     }
     if (act === 'skills-docs') return view.post({ type: 'skills:docs' });
+    if (act === 'skills-seg') {
+      const s = view.data.skills.find((x) => x.key === ui.selected);
+      if (s && canSet(s) && key !== s.state) setState([s.key], key, scopeOf(s));
+      return;
+    }
+    if (act === 'skills-note-close') {
+      ui.note = null;
+      const bar = document.querySelector('.dash-body .sk-note-bar');
+      if (bar) bar.innerHTML = '';
+      return;
+    }
+    if (act === 'skills-uncheck') {
+      ui.checked.clear();
+      return update();
+    }
     if (act === 'skills-open') return view.post({ type: 'skills:open', key });
     if (act === 'skills-reveal') return view.post({ type: 'skills:reveal', key });
     if (act === 'skills-copy') {
@@ -295,9 +409,51 @@
     update();
   });
 
+  /** Sends a change; the list comes back with a note on what happened. */
+  function setState(keys, state, scope) {
+    if (!keys.length || !SETTABLE.includes(state)) return;
+    ui.note = null;
+    view.post({ type: 'skills:set', keys, state, scope });
+  }
+
   document.addEventListener('change', (e) => {
     const el = e.target;
-    if (!el || !el.dataset) return;
+    if (!el || !el.dataset || !view || !view.data) return;
+    const act = el.dataset.act;
+    if (act === 'skills-set') {
+      const s = view.data.skills.find((x) => x.key === el.dataset.id);
+      if (s && canSet(s) && el.value !== s.state) setState([s.key], el.value, scopeOf(s));
+      return;
+    }
+    if (act === 'skills-scope') {
+      const s = view.data.skills.find((x) => x.key === ui.selected);
+      ui.scope = el.value;
+      if (s) ui.scopeFor[s.key] = el.value;
+      return update();
+    }
+    if (act === 'skills-tick') {
+      if (el.checked) ui.checked.add(el.dataset.id);
+      else ui.checked.delete(el.dataset.id);
+      return update();
+    }
+    if (act === 'skills-tick-all') {
+      const shown = visible(view.data).filter(canSet);
+      for (const s of shown) el.checked ? ui.checked.add(s.key) : ui.checked.delete(s.key);
+      return update();
+    }
+    if (act === 'skills-bulk-scope') {
+      ui.scope = el.value;
+      return;
+    }
+    if (act === 'skills-bulk-set') {
+      if (!el.value) return;
+      const files = view.data.files || {};
+      const scope = ui.scope === 'project' && files.project ? 'project' : 'account';
+      const keys = [...ui.checked];
+      setState(keys, el.value, scope);
+      ui.checked.clear();
+      return;
+    }
     if (el.dataset.act === 'skills-state') ui.state = el.value;
     else if (el.dataset.act === 'skills-sort') ui.sort = el.value;
     else return;

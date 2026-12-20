@@ -167,9 +167,13 @@ body.vscode-high-contrast .nav-item.on, body.vscode-high-contrast-light .nav-ite
 .sk-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 12px; }
 .sk-table th { padding: 8px 10px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 11px; font-weight: 500; text-align: left; }
 .sk-table th:first-child, .sk-table td:first-child { padding-left: 24px; }
-.sk-table th:nth-child(2) { width: 110px; }
-.sk-table th:nth-child(3) { width: 120px; }
-.sk-table th:nth-child(4) { width: 110px; }
+.sk-table th:nth-child(2), .sk-table td:nth-child(2) { padding-left: 6px; }
+.sk-table th:nth-child(1) { width: 46px; }
+.sk-table th:nth-child(3) { width: 110px; }
+.sk-table th:nth-child(4) { width: 120px; }
+.sk-table th:nth-child(5) { width: 124px; }
+.sk-table .sk-c-tick { padding-right: 0; }
+.sk-c-tick input { margin: 0; accent-color: var(--lilac); cursor: pointer; }
 .sk-table td { padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: middle; }
 .sk-row { cursor: pointer; }
 .sk-row:hover { background: var(--soft); }
@@ -192,7 +196,7 @@ body.vscode-high-contrast .nav-item.on, body.vscode-high-contrast-light .nav-ite
   cursor: pointer;
 }
 .sk-name::after { content: ''; position: absolute; inset: 0; } /* the whole row picks the skill */
-.sk-row td:first-child { position: relative; }
+.sk-row td.sk-c-name { position: relative; }
 .sk-desc {
   display: -webkit-box;
   margin-top: 2px;
@@ -237,6 +241,59 @@ body.vscode-high-contrast .nav-item.on, body.vscode-high-contrast-light .nav-ite
 .sk-state-name-only { border-color: var(--lilac); color: var(--lilac-text); }
 .sk-state-user-only { border-color: var(--line-strong); color: var(--ink); }
 .sk-state-off, .sk-state-hidden { color: var(--faint); }
+.sk-state-wrap { display: inline-flex; align-items: center; gap: 4px; }
+.sk-lock { display: inline-grid; place-items: center; color: var(--faint); cursor: default; }
+.sk-lock:focus-visible { outline: 1px solid var(--vscode-focusBorder, var(--lilac)); outline-offset: 1px; border-radius: 3px; }
+
+/* State control: a menu in each row, coloured like the state pill. */
+.sk-set {
+  width: 104px;
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid var(--pill-line);
+  border-radius: 4px;
+  background: var(--field);
+  color: var(--ink);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.sk-set-on { border-color: var(--ok-bg); background: var(--ok-bg); color: var(--ok-fg); }
+.sk-set-name-only { border-color: var(--lilac); color: var(--lilac-text); }
+.sk-set-off { color: var(--faint); }
+.sk-set option { background: var(--vscode-dropdown-background, var(--bg)); color: var(--vscode-dropdown-foreground, var(--ink)); }
+.sk-set:focus-visible, .sk-seg-btn:focus-visible, .sk-c-tick input:focus-visible, .sk-radio input:focus-visible { outline: 1px solid var(--vscode-focusBorder, var(--lilac)); outline-offset: 1px; }
+body.vscode-high-contrast .sk-set-on, body.vscode-high-contrast-light .sk-set-on { background: transparent; color: var(--ink); border-color: var(--vscode-contrastBorder, var(--ink)); }
+
+/* Ticked skills: one bar to set them all. */
+.sk-bulk { display: flex; align-items: center; gap: 8px; margin: 8px 24px 0; padding: 6px 10px; border: 1px solid var(--lilac); border-radius: 6px; background: var(--active-card); font-size: 12px; }
+
+/* Note after a change. */
+.sk-note-bar:empty { display: none; }
+.sk-note-bar { padding: 0 24px; }
+.sk-change { display: flex; align-items: flex-start; gap: 6px; margin: 0; padding: 7px 8px 7px 10px; border: 1px solid var(--line-strong); border-radius: 6px; font-size: 11px; line-height: 16px; }
+.sk-change > span { flex: 1; }
+.sk-change .i { margin-top: 2px; }
+.sk-change .icon-btn { width: 18px; height: 18px; }
+.sk-change-ok { border-color: var(--toast-line); background: var(--toast-bg); color: var(--toast-fg); }
+.sk-change-warn { border-color: var(--lilac); color: var(--lilac-text); }
+.sk-change-error { border-color: var(--error); color: var(--error); }
+
+/* State block in the details panel. */
+.sk-stateblock { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: 6px; }
+.sk-stateblock h3 { margin: 0; font-size: 12px; font-weight: 600; }
+.sk-seg { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 1px solid var(--line-strong); border-radius: 4px; overflow: hidden; }
+.sk-seg-btn { height: 24px; padding: 0 4px; border: 0; border-left: 1px solid var(--line); background: transparent; color: var(--muted); font: inherit; font-size: 11px; white-space: nowrap; cursor: pointer; }
+.sk-seg-btn:first-child { border-left: 0; }
+.sk-seg-btn:hover { background: var(--soft); color: var(--ink); }
+.sk-seg-btn.on { background: var(--ok-bg); color: var(--ok-fg); font-weight: 500; }
+body.vscode-high-contrast .sk-seg-btn.on, body.vscode-high-contrast-light .sk-seg-btn.on { background: transparent; color: var(--ink); outline: 1px solid var(--vscode-contrastActiveBorder, var(--ink)); outline-offset: -1px; }
+.sk-scopes { display: flex; gap: 14px; font-size: 11px; }
+.sk-radio { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+.sk-radio input { margin: 0; accent-color: var(--lilac); }
+.sk-saved { margin: 0; color: var(--muted); font-size: 11px; line-height: 15px; overflow-wrap: anywhere; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 .sk-side { position: sticky; top: 0; align-self: start; max-height: 100vh; overflow: auto; border-left: 1px solid var(--line); }
 .sk-details { display: grid; gap: 10px; padding: 16px; font-size: 12px; }
@@ -262,6 +319,6 @@ body.vscode-high-contrast .nav-item.on, body.vscode-high-contrast-light .nav-ite
 }
 @media (max-width: 560px) {
   .sk-summary, .sk-toolbar { padding: 0 16px; }
-  .sk-table th:nth-child(3), .sk-table td:nth-child(3) { display: none; }
+  .sk-table th:nth-child(4), .sk-table td:nth-child(4) { display: none; }
   .sk-table th:first-child, .sk-table td:first-child { padding-left: 16px; }
 }

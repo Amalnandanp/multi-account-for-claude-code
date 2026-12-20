@@ -170,7 +170,8 @@ skill(path.join(side.configDir, 'skills', 'only-side'), 'description: Side accou
     assert(html.includes('Turned off or name only') && html.includes('Personal 4 · Project 1'), 'summary: limited and by source');
     for (const label of ['All sources', 'Personal', 'Project', 'Commands']) assert(html.includes(`>${label}</button>`), `filter chip ${label}`);
     assert(!html.includes('>Plugin</button>'), 'no chip for a source with no skills');
-    for (const st of ['Name only', 'Off', 'Hidden', 'On']) assert(html.includes(`>${st}</span>`), `state ${st}`);
+    assert(html.includes('>Hidden</span>'), 'state Hidden');
+    for (const st of ['on', 'name-only', 'off']) assert(html.includes(`<option value="${st}" selected>`), `state ${st} in its row's menu`);
     assert(html.includes('Hidden by the personal copy'), 'the losing copy says which one wins');
     assert(html.includes('You and Claude') && html.includes('>No one<'), 'who can start it');
     assert(html.includes('aria-selected="true"') && html.includes('Open SKILL.md') && html.includes('Reveal folder') && html.includes('Copy /broken'), 'the first skill is selected and its details show');

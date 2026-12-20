@@ -1,6 +1,7 @@
 // Skills section of the dashboard: turns the scanner's result (src/skills.js) into what the Skills view shows for the
 // picked account, keeps it current with a file watcher, and runs the view's buttons (Open SKILL.md, Reveal folder,
-// Copy /name, What are skills?). Read only: nothing here writes a file.
+// Copy /name, What are skills?). The one write is a skill's state (`skills:set`), through src/skill-overrides.js,
+// into a settings file; no skill file is ever changed or deleted.
 //
 // The webview never sends a path: buttons name a skill by its `key`, and the file is looked up in the last scan of
 // the account shown. Run: npm test
@@ -8,6 +9,7 @@
 const os = require('os');
 const path = require('path');
 const skills = require('./skills');
+const overrides = require('./skill-overrides');
 
 /** The one page the Skills view opens in the browser (it also passes safeUrl()). */
 const DOCS_URL = 'https://code.claude.com/docs/en/skills';
@@ -29,6 +31,24 @@ const SCOPE_LABEL = {
   local: "the project's .claude/settings.local.json",
   managed: "your organization's settings",
 };
+
+/** Why a skill's state can't be changed here, as the view shows it. */
+const LOCK_TEXT = {
+  plugin: "Plugin skills are turned on or off with their plugin, in Claude Code's /plugin.",
+  enterprise: 'Set up by your organization, so it can only be changed there.',
+  managed: "Your organization's settings set its state, so it can only be changed there.",
+  claudeai: 'claude.ai skills are turned on or off in your claude.ai settings.',
+  hidden: 'Another copy with the same name is used. Change the state of that copy.',
+};
+/** What each state is called in notes after a change. */
+const STATE_NAME = { on: 'On', 'name-only': 'Name only', 'user-only': 'You only', off: 'Off', hidden: 'Hidden' };
+/** Which dashboard scope a skill's own override lives in: 'account', 'project' (either project file), 'managed' or ''. */
+function overrideScope(s) {
+  const sc = s.overrideFrom && s.overrideFrom.scope;
+  if (sc === 'user') return 'account';
+  if (sc === 'project' || sc === 'local') return 'project';
+  return sc || '';
+}
 
 /** `~/…` for a path in the home folder, the path itself otherwise. */
 function tilde(p, home = os.homedir()) {
@@ -83,6 +103,9 @@ function toRow(s, byKey, home) {
     nested: s.nested || '',
     plugin: s.plugin ? s.plugin.name : '',
     readOnly: !!s.readOnly,
+    lock: overrides.lockReason(s),
+    lockText: LOCK_TEXT[overrides.lockReason(s)] || '',
+    overrideScope: overrideScope(s),
     state: s.hiddenBy ? 'hidden' : s.state,
     invokedBy: s.invokedBy,
     hiddenBy: winner ? { name: winner.name, source: winner.source, kind: winner.kind } : null,
@@ -134,7 +157,50 @@ function viewData(result, { hasWorkspace = false, home = os.homedir() } = {}) {
     hasWorkspace,
     personalFolder: tilde(path.join(result.configDir, 'skills'), home),
     docsUrl: DOCS_URL,
+    // Where each scope saves, for the note under the state control.
+    files: {
+      account: tilde(path.join(result.configDir, 'settings.json'), home),
+      project: projectRootOf(result) ? '.claude/settings.local.json' : '',
+    },
   };
+}
+
+/** The folder "This project" writes to: the first open folder, as scan() lists them. */
+function projectRootOf(result) {
+  const roots = (result.settings && result.settings.projectRoots) || [];
+  return roots[0] || null;
+}
+
+/** The plain-words note shown after a change: { tone: 'ok' | 'warn' | 'error', text, id }. */
+function changeNote(check, result, home) {
+  const { names, state, scope, skipped, file, error } = check;
+  const id = check.id;
+  if (error) {
+    const where = error.file ? tilde(error.file, home) : '';
+    const text = {
+      'not-json': `Nothing was saved: ${where} isn't valid JSON. Fix the file, then try again.`,
+      'bad-overrides': `Nothing was saved: skillOverrides in ${where} isn't a list of skills. Fix the file, then try again.`,
+      'no-access': `Nothing was saved: ${where} can't be written.`,
+      'no-project': 'Open a folder to save a state for this project.',
+    }[error.reason] || `Nothing was saved to ${where || 'the settings file'}.`;
+    return { tone: 'error', text, id };
+  }
+  const by = new Map();
+  for (const s of result.skills) if (!s.hiddenBy && !by.has(s.name)) by.set(s.name, s);
+  const missed = [];
+  for (const name of names) {
+    const s = by.get(name);
+    if (!s || s.state === state) continue;
+    const later = s.overrideFrom && overrideScope(s) !== scope && s.reasons.includes('override') ? SCOPE_LABEL[s.overrideFrom.scope] : '';
+    const why = later ? `${later} sets it, and that wins.` : reasonsText(s).filter((w) => !w.startsWith('Set in'))[0] || '';
+    missed.push(`/${name} is ${STATE_NAME[s.state] || s.state}${why ? `: ${why.charAt(0).toLowerCase()}${why.slice(1)}` : '.'}`);
+  }
+  const where = scope === 'project' ? ".claude/settings.local.json (this project, on this computer only)" : tilde(file, home);
+  const count = names.length === 1 ? `/${names[0]}` : `${names.length} skills`;
+  const parts = [`${count} set to ${STATE_NAME[state]} in ${where}. Claude Code sessions you start from now on use it.`];
+  if (skipped) parts.push(`${skipped} skipped: their state can't be changed here.`);
+  if (missed.length) parts.push(`Still different: ${missed.slice(0, 3).join(' ')}${missed.length > 3 ? ` And ${missed.length - 3} more.` : ''}`);
+  return { tone: missed.length || skipped ? 'warn' : 'ok', text: parts.join(' '), id };
 }
 
 /**
@@ -151,6 +217,11 @@ function viewData(result, { hasWorkspace = false, home = os.homedir() } = {}) {
 function createSkillsSection({ host, cache = skills.createCache(), onChange = () => {} }) {
   /** Last scan per account id, for looking up a key the webview names. */
   const last = new Map();
+  /** The last change, checked against the next scan of that account to say what happened. */
+  let check = null;
+  let noteSeq = 0;
+  /** Changes run one after another, so two quick clicks never read and write the same file at once. */
+  let queue = Promise.resolve();
   let watcher = null;
   let watchKey = '';
 
@@ -180,6 +251,38 @@ function createSkillsSection({ host, cache = skills.createCache(), onChange = ()
     return r && typeof key === 'string' ? r.skills.find((s) => s.key === key) || null : null;
   };
 
+  /**
+   * { type: 'skills:set', keys: [key], state, scope }: saves the state for every named skill that can be changed,
+   * then reloads the list, whose first answer carries a note on what happened.
+   */
+  async function setState(m, acc, dash) {
+    const r = last.get(acc.id);
+    if (!r || !Array.isArray(m.keys) || !overrides.STATES.includes(m.state) || !overrides.SCOPES.includes(m.scope)) return;
+    const picked = m.keys.slice(0, 1000).map((k) => find(acc, k)).filter(Boolean);
+    const names = [...new Set(picked.filter((s) => !overrides.lockReason(s)).map((s) => s.name))];
+    const skipped = picked.filter((s) => overrides.lockReason(s)).length;
+    if (!names.length && !skipped) return;
+    const opts = optsFor(acc);
+    check = { id: ++noteSeq, accountId: acc.id, names, state: m.state, scope: m.scope, skipped, file: '' };
+    if (names.length) {
+      try {
+        const out = await overrides.setState({
+          scope: m.scope,
+          state: m.state,
+          names,
+          configDir: r.configDir,
+          projectRoots: (r.settings && r.settings.projectRoots) || [],
+          managed: opts.managedDir === undefined ? skills.managedDir() : opts.managedDir,
+        });
+        check.file = out.file;
+      } catch (e) {
+        check.error = e instanceof overrides.SettingsFileError ? { file: e.file, reason: e.reason } : { file: null, reason: 'not-saved' };
+      }
+    }
+    cache.invalidate(opts);
+    if (dash && typeof dash.load === 'function') return dash.load('skills', true);
+  }
+
   return {
     async load(acc, { force } = {}) {
       const opts = optsFor(acc);
@@ -187,10 +290,20 @@ function createSkillsSection({ host, cache = skills.createCache(), onChange = ()
       watchFor(opts);
       const result = await cache.get(opts);
       last.set(acc.id, result);
-      return viewData(result, { hasWorkspace: opts.workspaceFolders.length > 0, home: opts.home });
+      const data = viewData(result, { hasWorkspace: opts.workspaceFolders.length > 0, home: opts.home });
+      if (check && check.accountId === acc.id) {
+        data.note = changeNote(check, result, opts.home);
+        check = null;
+      }
+      return data;
     },
-    async onMessage(m, acc) {
+    async onMessage(m, acc, dash) {
       if (m.type === 'skills:docs') return host.openUrl(DOCS_URL);
+      if (m.type === 'skills:set') {
+        const run = queue.then(() => setState(m, acc, dash));
+        queue = run.catch(() => {});
+        return run;
+      }
       const s = find(acc, m.key);
       if (!s) return;
       if (m.type === 'skills:open') return host.openFile(s.path);
@@ -207,4 +320,4 @@ function createSkillsSection({ host, cache = skills.createCache(), onChange = ()
   };
 }
 
-module.exports = { createSkillsSection, viewData, reasonsText, shownFolder, tilde, DOCS_URL };
+module.exports = { createSkillsSection, viewData, reasonsText, shownFolder, tilde, changeNote, overrideScope, DOCS_URL };
