@@ -58,7 +58,7 @@ Body line one
     assert.deepStrictEqual(f.metadata, { owner: 'team', tags: ['a', 'b'] });
     assert.strictEqual(f.model, 'opus');
     assert.strictEqual(f.context, 'fork');
-    assert.deepStrictEqual(sk.bodyStats(fm.body), { lines: 2, chars: fm.body.length, shellCommands: 1 });
+    assert.deepStrictEqual(sk.bodyStats(fm.body), { lines: 2, chars: fm.body.length, shellCommands: 1, firstLineChars: 13 });
 
     for (const [v, b] of [['no', false], ['off', false], ['0', false], ['1', true], ['TRUE', true], ['maybe', undefined]]) assert.strictEqual(sk.toBool(v), b, v);
 

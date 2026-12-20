@@ -342,14 +342,20 @@ function parseFrontmatter(fileText) {
   return res;
 }
 
-/** Lines, characters and shell commands (`!` followed by a backtick command) in a skill's body. */
+/**
+ * Lines, characters and shell commands in a skill's body. A command is `!` and a backtick command at the start of a
+ * line or after a blank (Claude Code ignores it anywhere else), or a fenced block opened with three backticks and `!`.
+ * `firstLineChars` is the length of the first non-empty line, which Claude Code uses when there is no description.
+ */
 function bodyStats(body) {
   const b = String(body || '');
   const trimmed = b.replace(/\s+$/, '');
+  const first = (b.split(/\r?\n/).find((l) => l.trim()) || '').trim();
   return {
     lines: trimmed ? trimmed.split(/\r?\n/).length : 0,
     chars: b.length,
-    shellCommands: (b.match(/(^|[^\\`])!`[^`\n]+`/g) || []).length,
+    shellCommands: (b.match(/(^|\s)!`[^`\n]+`/gm) || []).length + (b.match(/^[ \t]*```!\s*$/gm) || []).length,
+    firstLineChars: first.length,
   };
 }
 
@@ -382,7 +388,7 @@ function settingsFiles(configDir, projectRoots, managed) {
  * `disableBundledSkills` and `syncClaudeAiSkills`; deny rules and enabled plugins are collected from all of them.
  */
 async function readSettings(files) {
-  const out = { overrides: {}, overrideFrom: {}, deny: [], enabledPlugins: {}, disableBundledSkills: false, syncClaudeAiSkills: true, disableSkillShellExecution: false, listingBudgetFraction: undefined, errors: [] };
+  const out = { overrides: {}, overrideFrom: {}, deny: [], enabledPlugins: {}, disableBundledSkills: false, syncClaudeAiSkills: true, disableSkillShellExecution: false, listingBudgetFraction: undefined, listingMaxDescChars: undefined, listingCharBudget: undefined, errors: [] };
   for (const { scope, file } of files) {
     const { value, error } = await readJson(file);
     if (error) out.errors.push({ file, error });
@@ -405,6 +411,10 @@ async function readSettings(files) {
     if (typeof value.syncClaudeAiSkills === 'boolean') out.syncClaudeAiSkills = value.syncClaudeAiSkills;
     if (typeof value.disableSkillShellExecution === 'boolean') out.disableSkillShellExecution = value.disableSkillShellExecution;
     if (typeof value.skillListingBudgetFraction === 'number') out.listingBudgetFraction = value.skillListingBudgetFraction;
+    if (Number.isInteger(value.skillListingMaxDescChars) && value.skillListingMaxDescChars > 0) out.listingMaxDescChars = value.skillListingMaxDescChars;
+    // SLASH_COMMAND_TOOL_CHAR_BUDGET in a settings file's env: a fixed character budget for the skill list.
+    const budget = value.env && typeof value.env === 'object' ? Number.parseInt(value.env.SLASH_COMMAND_TOOL_CHAR_BUDGET, 10) : NaN;
+    if (budget > 0) out.listingCharBudget = budget;
   }
   return out;
 }
@@ -744,7 +754,7 @@ function markClashes(skills) {
  *   source ('personal' | 'project' | 'plugin' | 'enterprise' | 'claudeai'), nested ('apps/web' for nested project
  *   skills), plugin ({ id, name } for plugin skills), readOnly, overridable (skillOverrides apply), dir, path,
  *   realDir, symlink, description, whenToUse, descriptionChars, fields (parsed header), parseError, body
- *   ({ lines, chars, shellCommands }), files (supporting files), mtimeMs, hiddenBy (key of the copy that wins),
+ *   ({ lines, chars, shellCommands, firstLineChars }), files (supporting files), mtimeMs, hiddenBy (key of the copy that wins),
  *   state, invokedBy, override, overrideFrom, reasons (see `effectiveState()`).
  */
 async function scan(opts = {}) {
@@ -825,6 +835,8 @@ async function scan(opts = {}) {
       syncClaudeAiSkills: settings.syncClaudeAiSkills,
       disableSkillShellExecution: settings.disableSkillShellExecution,
       listingBudgetFraction: settings.listingBudgetFraction,
+      listingMaxDescChars: settings.listingMaxDescChars,
+      listingCharBudget: settings.listingCharBudget,
       projectRoots: roots,
     },
     errors,

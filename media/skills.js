@@ -1,6 +1,7 @@
 // Skills section of the dashboard: summary numbers, search, filters, sort, the skills table and the details panel.
-// Data comes from src/skills-section.js; buttons send { type: 'skills:open' | 'skills:reveal' | 'skills:copy', key }
-// or { type: 'skills:docs' } and never a path. Search, filters, sort and the selected skill live here, so typing
+// Data comes from src/skills-section.js; buttons send { type: 'skills:open' | 'skills:reveal' | 'skills:copy', key },
+// { type: 'skills:docs' } or { type: 'skills:context', value } and never a path. The Checks tab lists same-name copies,
+// SKILL.md problems, skills that run commands or skip prompts, and how full the skill list is (src/skills-checks.js). Search, filters, sort and the selected skill live here, so typing
 // redraws only the table and the details panel.
 (function () {
   'use strict';
@@ -24,7 +25,8 @@
   const SOURCE_ORDER = ['enterprise', 'personal', 'project', 'claudeai', 'plugin'];
 
   /** What the person has picked; kept while the tab is open. */
-  const ui = { q: '', source: 'all', state: 'all', sort: 'name', selected: '', copied: '' };
+  const ui = { q: '', source: 'all', state: 'all', sort: 'name', selected: '', copied: '', tab: 'all', context: '' };
+  const CONTEXT_LABEL = { '200k': '200k tokens', '1m': '1M tokens' };
   /** The last view the frame gave render(). */
   let view = null;
   let copiedTimer = 0;
@@ -75,8 +77,130 @@
         ${tile('Listed to Claude', `<b>${count(s.listed)}</b>`, 'Skills Claude can start by itself. It reads their names, and their descriptions unless they are name only, at the start of each session.', `<span class="sk-of">of ${count(s.total)}</span>`)}
         ${tile('Turned off or name only', `<b>${count(s.limited)}</b>`, 'Skills that are off, or that Claude sees only by name.')}
         ${tile('Where they come from', `<span class="sk-tile-text">${bySource || 'None yet'}</span>`, '')}
-        ${tile('Skill list size', `<b>${esc(chars(s.listingChars))}</b>`, 'About how many characters of skill names and descriptions Claude reads at the start of each session. Each description counts up to 1,536 characters.', '<span class="sk-of">characters</span>')}
+        ${sizeTile(d, esc, icon)}
       </section>`;
+  }
+
+  // ---------- checks ----------
+
+  /** The room the skill list takes: { used, budget, pct, level } for the picked context window. */
+  function room(d) {
+    const b = d.checks.budget;
+    const ctx = ui.context || d.checks.contextWindow;
+    const budget = b.budgets[ctx] || b.budgets['200k'];
+    const pct = budget ? Math.round((b.used / budget) * 100) : 0;
+    const level = pct >= 100 ? 'max' : pct >= 90 ? 'hot' : pct >= 75 ? 'warm' : '';
+    return { used: b.used, budget, pct, level, ctx };
+  }
+  const meter = (r, label) =>
+    `<div class="sk-meter${r.level ? ' ' + r.level : ''}" role="meter" aria-label="${label}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.min(r.pct, 100)}"><span data-pct="${Math.min(r.pct, 100)}"></span></div>`;
+  function roomTip(d, r) {
+    const b = d.checks.budget;
+    const of = b.fixed ? 'the fixed budget set with SLASH_COMMAND_TOOL_CHAR_BUDGET' : `${Math.round(b.fraction * 1000) / 10}% of a ${CONTEXT_LABEL[r.ctx]} context`;
+    return `About ${count(r.used)} of ${count(r.budget)} characters (${of}). Claude reads this list of skill names and descriptions in every session. When it is over, Claude Code drops the descriptions of the skills you use least.`;
+  }
+
+  function sizeTile(d, esc, icon) {
+    const r = room(d);
+    return `
+      <div class="sk-tile">
+        <div class="sk-tile-label">Skill list size${info(roomTip(d, r), esc, icon)}</div>
+        <div class="sk-tile-value"><b>${esc(r.pct)}%</b><span class="sk-of">of the room Claude gives skills</span></div>
+        ${meter(r, 'Skill list size')}
+      </div>`;
+  }
+
+  const LEVEL_ICON = { error: 'alert', warn: 'alert', info: 'info' };
+  /** The flags under a row's description: the most serious problem and the first safety note. */
+  function flags(s, esc, icon) {
+    const out = [];
+    const p = s.problems.find((x) => x.level !== 'info');
+    if (p) out.push(`<span class="sk-flag ${esc(p.level)}" data-tip="${esc(p.text)}" data-tip-wide>${icon(LEVEL_ICON[p.level], 'xs')}${esc(p.label)}</span>`);
+    const x = s.safety.find((y) => !y.off);
+    if (x) out.push(`<span class="sk-flag safety" data-tip="${esc(x.text)}" data-tip-wide>${icon('alert', 'xs')}${esc(x.label)}</span>`);
+    return out.length ? `<div class="sk-flags">${out.join('')}</div>` : '';
+  }
+
+  /** The Checks tab: room in the skill list, same-name copies, problems and skills that run things. */
+  function checksView(d, esc, icon) {
+    const byKey = new Map(d.skills.map((s) => [s.key, s]));
+    const go = (key, text) => {
+      const s = byKey.get(key);
+      return s ? `<button type="button" class="link sk-go" data-act="skills-goto" data-id="${esc(key)}">${text || `/${esc(s.name)}`}</button>` : '';
+    };
+    const srcName = (s) => (SOURCE[sourceKey(s)] || [s.source])[0];
+    const b = d.checks.budget;
+    const r = room(d);
+    const opt = (v) => `<option value="${esc(v)}"${v === r.ctx ? ' selected' : ''}>${esc(CONTEXT_LABEL[v])}</option>`;
+    const over = r.pct >= 100;
+    const roomNotes = [];
+    if (over) roomNotes.push(`The list is over its room, so Claude Code drops the descriptions of the skills you use least, and Claude may not pick them by itself. Set some skills to Name only, shorten long descriptions, or raise skillListingBudgetFraction in settings.`);
+    if (b.cut) roomNotes.push(`${count(b.cut)} description${b.cut === 1 ? ' is' : 's are'} longer than ${count(b.maxDesc)} characters and cut short.`);
+    if (b.fixed) roomNotes.push(`SLASH_COMMAND_TOOL_CHAR_BUDGET in settings sets the room to ${count(b.fixed)} characters, whatever the context window.`);
+    const top = b.top.length
+      ? `<p class="sk-check-sub">Biggest entries</p><ul class="sk-check-list">${b.top.map((t) => `<li>${go(t.key)}<span class="muted">${esc(count(t.chars))} characters</span></li>`).join('')}</ul>`
+      : '';
+    const roomCard = `
+      <section class="sk-check-card" aria-labelledby="sk-room-h">
+        <div class="sk-check-head">
+          <h2 id="sk-room-h">Room in the skill list</h2>
+          <span class="dash-spacer"></span>
+          ${b.fixed ? '' : `<label class="sk-ctx">Context window <select class="sk-select" data-act="skills-context" aria-label="Context window size">${Object.keys(CONTEXT_LABEL).map(opt).join('')}</select></label>`}
+        </div>
+        <p class="sk-room"><b>${esc(r.pct)}%</b> <span class="muted">about ${esc(count(r.used))} of ${esc(count(r.budget))} characters, ${count(b.entries)} skill${b.entries === 1 ? '' : 's'} listed</span></p>
+        ${meter(r, 'Room in the skill list')}
+        ${roomNotes.map((n) => `<p class="sk-callout${over ? ' warn' : ''}">${icon(over ? 'alert' : 'info', 'xs')}<span>${esc(n)}</span></p>`).join('')}
+        ${top}
+      </section>`;
+
+    const clashCard = d.checks.clashes.length
+      ? `
+      <section class="sk-check-card" aria-labelledby="sk-clash-h">
+        <h2 id="sk-clash-h">Same name, more than one copy</h2>
+        <p class="sk-check-sub">Claude Code uses one copy of each name: your company's over personal, personal over project, and a skill over an older command.</p>
+        <ul class="sk-check-list">${d.checks.clashes
+          .map((c) => {
+            const w = byKey.get(c.winner);
+            const hidden = c.hidden.map((k) => byKey.get(k)).filter(Boolean);
+            return `<li><span class="sk-mono">/${esc(c.name)}</span><span>Uses the ${go(c.winner, esc(srcName(w).toLowerCase()) + ' copy')}. Hidden: ${hidden.map((h) => go(h.key, esc(srcName(h).toLowerCase()) + ' copy')).join(', ')}</span></li>`;
+          })
+          .join('')}</ul>
+      </section>`
+      : '';
+
+    const withProblems = d.skills.filter((s) => s.problems.length);
+    const problemCard = withProblems.length
+      ? `
+      <section class="sk-check-card" aria-labelledby="sk-prob-h">
+        <h2 id="sk-prob-h">Problems in skill files</h2>
+        <ul class="sk-check-list sk-issues">${withProblems
+          .flatMap((s) => s.problems.map((p) => `<li class="${esc(p.level)}">${icon(LEVEL_ICON[p.level], 'xs')}<span>${go(s.key)} <b>${esc(p.label)}.</b> ${esc(p.text)}</span></li>`))
+          .join('')}</ul>
+      </section>`
+      : '';
+
+    const risky = d.skills.filter((s) => s.safety.length);
+    const safetyCard = risky.length
+      ? `
+      <section class="sk-check-card" aria-labelledby="sk-safe-h">
+        <h2 id="sk-safe-h">Runs commands or skips prompts</h2>
+        <p class="sk-check-sub">Personal and project skills that can act on your computer when they run. A project's skills come with the project, so check them in projects you didn't write.</p>
+        <ul class="sk-check-list sk-issues">${risky
+          .flatMap((s) => s.safety.map((x) => `<li class="${x.off ? 'info' : 'safety'}">${icon('alert', 'xs')}<span>${go(s.key)} <b>${esc(x.label)}.</b> ${esc(x.text)}</span></li>`))
+          .join('')}</ul>
+      </section>`
+      : '';
+
+    const clear = !clashCard && !problemCard && !safetyCard
+      ? `<p class="sk-allclear">${icon('check', 'xs')}No name clashes, file problems or skills that run commands.</p>`
+      : '';
+    return `<div class="sk-checks">${roomCard}${clashCard}${problemCard}${safetyCard}${clear}</div>`;
+  }
+
+  function tabs(d, esc) {
+    const tab = (id, label, n) =>
+      `<button type="button" class="sk-tab${ui.tab === id ? ' on' : ''}" role="tab" aria-selected="${ui.tab === id}" data-act="skills-tab" data-id="${esc(id)}">${esc(label)}${n ? `<span class="sk-tab-count">${esc(count(n))}</span>` : ''}</button>`;
+    return `<div class="sk-tabs" role="tablist" aria-label="Skills views">${tab('all', 'All skills', d.skills.length)}${tab('checks', 'Checks', d.checks.count)}</div>`;
   }
 
   function toolbar(d, esc) {
@@ -111,7 +235,7 @@
             <td class="sk-c-name">
               <button type="button" class="sk-name" data-act="skills-pick" data-id="${esc(s.key)}" aria-label="${esc(label)}" aria-current="${sel}">/${esc(s.name)}</button>
               <div class="sk-desc">${esc(s.description) || '<span class="faint">No description</span>'}</div>
-              ${note}
+              ${note}${flags(s, esc, icon)}
             </td>
             <td>${badge(s, esc)}</td>
             <td class="sk-runs">${esc(RUNS[s.invokedBy] || '')}</td>
@@ -137,7 +261,8 @@
       const by = (SOURCE[s.hiddenBy.kind === 'command' ? 'command' : s.hiddenBy.source] || [s.hiddenBy.source])[0].toLowerCase();
       notes.push(`Claude Code uses the ${esc(by)} copy of /${esc(s.hiddenBy.name)} instead of this one.`);
     }
-    if (s.parseError) notes.push(`The header could not be read (${esc(s.parseError)}). Claude Code still loads it, without a description.`);
+    const problems = s.problems.map((p) => `<p class="sk-callout ${esc(p.level)}">${icon(LEVEL_ICON[p.level], 'xs')}<span><b>${esc(p.label)}.</b> ${esc(p.text)}</span></p>`).join('');
+    const safety = s.safety.map((x) => `<div class="sk-safety${x.off ? ' off' : ''}"><p class="sk-safety-h">${icon('alert', 'xs')}${esc(x.label)}</p><p>${esc(x.text)}</p></div>`).join('');
     const file = s.kind === 'command' ? 'Open file' : 'Open SKILL.md';
     return `
       <aside class="sk-details" aria-label="Details for /${esc(s.name)}">
@@ -154,6 +279,7 @@
           ${row('Size', esc(size))}
         </dl>
         ${notes.map((n) => `<p class="sk-callout">${icon('info', 'xs')}<span>${n}</span></p>`).join('')}
+        ${problems}${safety}
         <div class="btns">
           <button type="button" class="btn" data-act="skills-open" data-id="${esc(s.key)}">${icon('open-external', 'xs')}${esc(file)}</button>
           <button type="button" class="btn ghost" data-act="skills-reveal" data-id="${esc(s.key)}">${icon('folder', 'xs')}Reveal folder</button>
@@ -198,12 +324,22 @@
     const problems = d.errorCount
       ? `<p class="sk-problems" data-tip="${esc(d.errors.join('; '))}" data-tip-wide>${icon('alert', 'xs')}${count(d.errorCount)} file${d.errorCount === 1 ? '' : 's'} could not be read</p>`
       : '';
+    if (ui.tab === 'checks') {
+      return `
+      <div class="sk">
+        ${tabs(d, esc)}
+        ${summary(d, esc, icon)}
+        ${problems}
+        <div class="sk-checks-wrap" role="tabpanel" aria-label="Checks">${checksView(d, esc, icon)}</div>
+      </div>`;
+    }
     return `
       <div class="sk">
+        ${tabs(d, esc)}
         ${summary(d, esc, icon)}
         ${toolbar(d, esc)}
         ${problems}
-        <div class="sk-split${parts.details ? '' : ' no-details'}">
+        <div class="sk-split${parts.details ? '' : ' no-details'}" role="tabpanel" aria-label="All skills">
           <div class="sk-list">${parts.list}</div>
           <div class="sk-side" data-scroll="skills-side">${parts.details}</div>
         </div>
@@ -212,7 +348,7 @@
 
   /** Redraws the table and details only, so the search box keeps focus while typing. */
   function update(focusKey) {
-    if (!view || !view.data || !view.data.skills.length) return;
+    if (!view || !view.data || !view.data.skills.length || ui.tab !== 'all') return;
     const root = document.querySelector('.dash-body .sk');
     if (!root) return;
     const parts = listAndDetails(view);
@@ -238,6 +374,25 @@
     }
   }
 
+  /** Sets the meters' widths (the page's rules allow no inline styles in markup). */
+  function mounted(root) {
+    if (!root || !root.querySelectorAll) return;
+    root.querySelectorAll('.sk-meter [data-pct]').forEach((el) => (el.style.width = `${Math.max(0, Math.min(100, Number(el.dataset.pct) || 0))}%`));
+  }
+
+  /** Draws the whole section again (a tab change), in place of the frame's last drawing. */
+  function redrawAll(focusSel) {
+    const body = document.querySelector('.dash-body');
+    if (!body || !view) return;
+    body.innerHTML = render(view);
+    mounted(body);
+    const el = focusSel && body.querySelector(focusSel);
+    if (el) {
+      el.focus();
+      if (el.scrollIntoView) el.scrollIntoView({ block: 'nearest' });
+    }
+  }
+
   // ---------- events (one set, on the page; the frame redraws the body) ----------
 
   document.addEventListener('click', (e) => {
@@ -257,6 +412,24 @@
     if (act === 'skills-pick') {
       ui.selected = key;
       return update(key);
+    }
+    if (act === 'skills-tab') {
+      if (ui.tab === key) return;
+      ui.tab = key === 'checks' ? 'checks' : 'all';
+      return redrawAll(`[data-act="skills-tab"][data-id="${ui.tab}"]`);
+    }
+    if (act === 'skills-goto') {
+      // Show that skill in All skills, clearing a search or filter that would hide it.
+      const s = view.data && view.data.skills.find((x) => x.key === key);
+      if (!s) return;
+      if (!visible(view.data).some((x) => x.key === key)) {
+        ui.q = '';
+        ui.source = 'all';
+        ui.state = 'all';
+      }
+      ui.tab = 'all';
+      ui.selected = key;
+      return redrawAll(`[data-act="skills-pick"][data-id="${CSS.escape(key)}"]`);
     }
     if (act === 'skills-source') {
       ui.source = key;
@@ -298,6 +471,12 @@
   document.addEventListener('change', (e) => {
     const el = e.target;
     if (!el || !el.dataset) return;
+    if (el.dataset.act === 'skills-context') {
+      if (!CONTEXT_LABEL[el.value] || !Object.prototype.hasOwnProperty.call(CONTEXT_LABEL, el.value)) return;
+      ui.context = el.value;
+      view.post({ type: 'skills:context', value: el.value });
+      return redrawAll('[data-act="skills-context"]');
+    }
     if (el.dataset.act === 'skills-state') ui.state = el.value;
     else if (el.dataset.act === 'skills-sort') ui.sort = el.value;
     else return;
@@ -340,5 +519,5 @@
   });
 
   window.DashboardSections = window.DashboardSections || {};
-  window.DashboardSections.skills = { title: 'Skills', render };
+  window.DashboardSections.skills = { title: 'Skills', render, mounted };
 })();
