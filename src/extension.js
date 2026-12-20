@@ -2554,6 +2554,7 @@ function activate(context) {
       reveal: (file) => vscode.commands.executeCommand('revealFileInOS', vscode.Uri.file(file)),
       copy: (text) => vscode.env.clipboard.writeText(text),
       openUrl: (url) => safeUrl(url) && vscode.env.openExternal(vscode.Uri.parse(url, true)),
+      state: context.globalState,
     },
     onChange: () => dashboard.load('skills'),
   });

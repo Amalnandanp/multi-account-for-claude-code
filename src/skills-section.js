@@ -10,6 +10,7 @@ const os = require('os');
 const path = require('path');
 const skills = require('./skills');
 const overrides = require('./skill-overrides');
+const checks = require('./skills-checks');
 
 /** The one page the Skills view opens in the browser (it also passes safeUrl()). */
 const DOCS_URL = 'https://code.claude.com/docs/en/skills';
@@ -24,6 +25,10 @@ const DETAIL_FIELDS = [
   ['disallowedTools', 'Blocked tools'],
   ['license', 'License'],
 ];
+/** Where the picked context window size for the skill list estimate is kept (globalState). */
+const CONTEXT_KEY = 'skills.contextWindow';
+const isContext = (v) => typeof v === 'string' && Object.prototype.hasOwnProperty.call(checks.CONTEXTS, v);
+
 /** What each settings file is called in the details panel. */
 const SCOPE_LABEL = {
   user: "this account's settings",
@@ -84,7 +89,7 @@ function reasonsText(s) {
 }
 
 /** The fields one row and its details panel need; no file contents beyond the header's own text. */
-function toRow(s, byKey, home) {
+function toRow(s, byKey, home, found = { problems: [], safety: [] }) {
   const f = s.fields || {};
   const winner = s.hiddenBy ? byKey.get(s.hiddenBy) : null;
   const details = [];
@@ -117,6 +122,8 @@ function toRow(s, byKey, home) {
     lines: (s.body && s.body.lines) || 0,
     files: s.files || 0,
     parseError: s.parseError || '',
+    problems: found.problems,
+    safety: found.safety,
   };
 }
 
@@ -128,9 +135,10 @@ const SOURCES = ['personal', 'project', 'plugin', 'enterprise', 'claudeai'];
  * `summary.listed` counts the skills Claude can start (it sees their names); `summary.limited` those that are off
  * or name only. Hidden copies (another copy of the same name wins) are listed but not counted.
  */
-function viewData(result, { hasWorkspace = false, home = os.homedir() } = {}) {
+function viewData(result, { hasWorkspace = false, home = os.homedir(), contextWindow = '200k' } = {}) {
   const byKey = new Map(result.skills.map((s) => [s.key, s]));
-  const rows = result.skills.map((s) => toRow(s, byKey, home));
+  const found = checks.checkAll(result);
+  const rows = result.skills.map((s) => toRow(s, byKey, home, found.byKey.get(s.key)));
   const sum = skills.summarize(result.skills);
   const live = result.skills.filter((s) => !s.hiddenBy);
   const summary = {
@@ -155,6 +163,14 @@ function viewData(result, { hasWorkspace = false, home = os.homedir() } = {}) {
     errors: (result.errors || []).slice(0, 20).map((e) => `${tilde(e.file, home)}: ${e.error}`),
     errorCount: (result.errors || []).length,
     hasWorkspace,
+    checks: {
+      budget: found.budget,
+      clashes: found.clashes,
+      shellOff: found.shellOff,
+      contextWindow: isContext(contextWindow) ? contextWindow : '200k',
+      // Things to look at: same-name groups, skills with a problem worth fixing, and skills that run commands or skip prompts.
+      count: found.clashes.length + rows.filter((r) => r.problems.some((p) => p.level !== 'info') || r.safety.some((x) => !x.off)).length,
+    },
     personalFolder: tilde(path.join(result.configDir, 'skills'), home),
     docsUrl: DOCS_URL,
     // Where each scope saves, for the note under the state control.
@@ -211,6 +227,7 @@ function changeNote(check, result, home) {
  *   openFile(file), reveal(file), copy(text), openUrl(url)
  *   home?                                   tests point this at a temp folder
  *   managedDir?                             tests pass null to skip company skills
+ *   state?                                  a Memento (globalState) that keeps the picked context window size
  * }
  * cache: a skills.createCache() (tests pass their own); onChange(): called when watched files change.
  */
@@ -290,7 +307,8 @@ function createSkillsSection({ host, cache = skills.createCache(), onChange = ()
       watchFor(opts);
       const result = await cache.get(opts);
       last.set(acc.id, result);
-      const data = viewData(result, { hasWorkspace: opts.workspaceFolders.length > 0, home: opts.home });
+      const contextWindow = (host.state && host.state.get(CONTEXT_KEY)) || '200k';
+      const data = viewData(result, { hasWorkspace: opts.workspaceFolders.length > 0, home: opts.home, contextWindow });
       if (check && check.accountId === acc.id) {
         data.note = changeNote(check, result, opts.home);
         check = null;
@@ -304,6 +322,7 @@ function createSkillsSection({ host, cache = skills.createCache(), onChange = ()
         queue = run.catch(() => {});
         return run;
       }
+      if (m.type === 'skills:context') return isContext(m.value) && host.state ? host.state.update(CONTEXT_KEY, m.value) : undefined;
       const s = find(acc, m.key);
       if (!s) return;
       if (m.type === 'skills:open') return host.openFile(s.path);

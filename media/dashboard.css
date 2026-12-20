@@ -312,13 +312,90 @@ body.vscode-high-contrast .sk-seg-btn.on, body.vscode-high-contrast-light .sk-se
 .sk-empty code { font-family: var(--vscode-editor-font-family, monospace); font-size: 11px; }
 .err-text { color: var(--error); }
 
+/* Checks (media/skills.js, src/skills-checks.js): tabs, the skill list meter, row flags, problems and safety notes.
+   Warm is the "check this" colour (the same --full-warm as a filling usage bar); pale red only for a file that
+   doesn't load or lost its header. */
+.sk-tabs { display: flex; gap: 20px; padding: 0 24px; border-bottom: 1px solid var(--line); }
+.sk-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: -1px;
+  padding: 8px 0 9px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+.sk-tab:hover { color: var(--ink); }
+.sk-tab.on { border-bottom-color: var(--lilac); color: var(--ink); font-weight: 500; }
+.sk-tab:focus-visible, .sk-go:focus-visible { outline: 1px solid var(--vscode-focusBorder, var(--lilac)); outline-offset: 1px; }
+.sk-tab-count { padding: 0 6px; border-radius: 7px; background: var(--soft); color: var(--muted); font-size: 10px; line-height: 14px; }
+.sk-tab.on .sk-tab-count { background: var(--lilac-fill); color: var(--lilac-text); }
+
+.sk-meter { height: 4px; margin-top: 4px; overflow: hidden; border-radius: 2px; background: var(--soft); }
+.sk-meter span { display: block; height: 100%; width: 0; border-radius: 2px; background: var(--lilac); }
+.sk-meter.warm span { background: var(--full-warm); }
+.sk-meter.hot span { background: var(--full-hot); }
+.sk-meter.max span { background: var(--full-max); }
+
+.sk-flags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+.sk-flag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 18px;
+  padding: 0 7px;
+  border: 1px solid color-mix(in srgb, var(--full-warm) 55%, transparent);
+  border-radius: 4px;
+  color: var(--full-warm);
+  font-size: 10px;
+  white-space: nowrap;
+}
+.sk-flag.error { border-color: color-mix(in srgb, var(--error) 55%, transparent); color: var(--error); }
+.sk-row td:first-child .sk-flag { position: relative; z-index: 1; } /* above the row-wide pick button, for its tooltip */
+
+.sk-callout.warn, .sk-callout.safety { border-color: color-mix(in srgb, var(--full-warm) 55%, transparent); }
+.sk-callout.warn .i { color: var(--full-warm); }
+.sk-callout.error { border-color: color-mix(in srgb, var(--error) 55%, transparent); }
+.sk-callout.error .i { color: var(--error); }
+.sk-callout b { color: var(--ink); font-weight: 500; }
+.sk-safety { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--full-warm) 55%, transparent); border-radius: 8px; background: color-mix(in srgb, var(--full-warm) 7%, transparent); }
+.sk-safety p { margin: 0; color: var(--muted); font-size: 11px; line-height: 15px; }
+.sk-safety .sk-safety-h { display: flex; align-items: center; gap: 6px; color: var(--full-warm); font-size: 12px; font-weight: 500; }
+.sk-safety.off { border-color: var(--line-strong); background: none; }
+.sk-safety.off .sk-safety-h { color: var(--muted); }
+
+.sk-checks-wrap { border-top: 1px solid var(--line); }
+.sk-checks { display: grid; gap: 14px; max-width: 880px; padding: 16px 24px 0; }
+.sk-check-card { display: grid; gap: 8px; padding: 14px 16px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--card); font-size: 12px; }
+.sk-check-card h2 { margin: 0; font-size: 13px; font-weight: 600; }
+.sk-check-head { display: flex; align-items: center; gap: 8px; }
+.sk-check-sub { margin: 0; color: var(--muted); font-size: 11px; line-height: 15px; }
+.sk-ctx { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11px; }
+.sk-room { display: flex; align-items: baseline; gap: 8px; margin: 0; }
+.sk-room b { font-size: 20px; font-weight: 600; line-height: 24px; }
+.sk-check-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.sk-check-list li { display: flex; align-items: baseline; gap: 8px; line-height: 17px; overflow-wrap: anywhere; }
+.sk-mono, .sk-go { font-family: var(--vscode-editor-font-family, monospace); font-size: 12px; }
+.sk-issues li { align-items: flex-start; }
+.sk-issues li > .i { flex: none; margin-top: 2px; color: var(--muted); }
+.sk-issues li.warn > .i, .sk-issues li.safety > .i { color: var(--full-warm); }
+.sk-issues li.error > .i { color: var(--error); }
+.sk-issues b { font-weight: 500; }
+.sk-allclear { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--muted); font-size: 12px; }
+.sk-allclear .i { color: var(--toast-fg); }
+
 @media (max-width: 900px) {
   .sk-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .sk-split { grid-template-columns: minmax(0, 1fr); }
   .sk-side { position: static; max-height: none; border-left: 0; border-top: 1px solid var(--line); }
 }
 @media (max-width: 560px) {
-  .sk-summary, .sk-toolbar { padding: 0 16px; }
+  .sk-summary, .sk-toolbar, .sk-tabs { padding: 0 16px; }
+  .sk-checks { padding: 16px 16px 0; }
   .sk-table th:nth-child(4), .sk-table td:nth-child(4) { display: none; }
   .sk-table th:first-child, .sk-table td:first-child { padding-left: 16px; }
 }
