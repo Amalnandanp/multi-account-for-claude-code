@@ -2,6 +2,7 @@
 // Data comes from src/skills-section.js; buttons send { type: 'skills:open' | 'skills:reveal' | 'skills:copy', key },
 // { type: 'skills:docs' } or { type: 'skills:set', keys, state, scope } and never a path. Search, filters, sort, the
 // selected skill, the ticked skills and the scope picked live here, so typing redraws only the table and details.
+// Two tabs: All skills (this file) and Across accounts (media/skills-across.js, window.SkillsAcross).
 (function () {
   'use strict';
   const SOURCE = {
@@ -30,7 +31,7 @@
   const SOURCE_ORDER = ['enterprise', 'personal', 'project', 'claudeai', 'plugin'];
 
   /** What the person has picked; kept while the tab is open. */
-  const ui = { q: '', source: 'all', state: 'all', sort: 'name', selected: '', copied: '', scope: 'account', scopeFor: {}, checked: new Set(), note: null, noteId: 0 };
+  const ui = { tab: '', q: '', source: 'all', state: 'all', sort: 'name', selected: '', copied: '', scope: 'account', scopeFor: {}, checked: new Set(), note: null, noteId: 0 };
   /** The last view the frame gave render(). */
   let view = null;
   let copiedTimer = 0;
@@ -252,6 +253,13 @@
       </aside>`;
   }
 
+  /** All skills | Across accounts. The host only reads the other accounts while Across accounts shows. */
+  function tabs(d, esc) {
+    const tab = (id, label, n) =>
+      `<button type="button" role="tab" class="sk-tab${ui.tab === id ? ' on' : ''}" data-act="skills-tab" data-id="${id}" aria-selected="${ui.tab === id}">${esc(label)}${n === undefined ? '' : `<span class="sk-tab-n">${esc(count(n))}</span>`}</button>`;
+    return `<div class="sk-tabs" role="tablist" aria-label="Skills views">${tab('list', 'All skills', d.skills.length)}${tab('across', 'Across accounts')}</div>`;
+  }
+
   function empty(d, v) {
     const { esc, icon } = v;
     return `
@@ -283,6 +291,11 @@
     if (v.error) return `<div class="dash-empty"><p class="err-text">${esc(v.error)}</p><button type="button" class="btn ghost" data-act="refresh">${icon('refresh', 'xs')}Try again</button></div>`;
     if (!v.data) return `<div class="dash-empty" aria-busy="true"><span class="spin">${icon('spinner')}</span><p>Reading skills…</p></div>`;
     const d = v.data;
+    if (!ui.tab) ui.tab = d.tab === 'across' ? 'across' : 'list';
+    if (ui.tab === 'across') {
+      const across = window.SkillsAcross ? window.SkillsAcross.render(v) : '';
+      return `<div class="sk sk-on-across">${tabs(d, esc)}${across}</div>`;
+    }
     // A note about the last change comes once, with the list read after it.
     if (d.note && d.note.id !== ui.noteId) {
       ui.noteId = d.note.id;
@@ -291,13 +304,14 @@
     // Ticks only stay on skills that are still listed and can still change.
     const can = new Set(d.skills.filter(canSet).map((s) => s.key));
     for (const k of [...ui.checked]) if (!can.has(k)) ui.checked.delete(k);
-    if (!d.skills.length) return empty(d, v);
+    if (!d.skills.length) return `<div class="sk sk-no-skills">${tabs(d, esc)}${empty(d, v)}</div>`;
     const parts = listAndDetails(v);
     const problems = d.errorCount
       ? `<p class="sk-problems" data-tip="${esc(d.errors.join('; '))}" data-tip-wide>${icon('alert', 'xs')}${count(d.errorCount)} file${d.errorCount === 1 ? '' : 's'} could not be read</p>`
       : '';
     return `
       <div class="sk">
+        ${tabs(d, esc)}
         ${summary(d, esc, icon)}
         ${toolbar(d, esc)}
         ${noteBar(esc, icon)}
@@ -311,7 +325,7 @@
 
   /** Redraws the table and details only, so the search box keeps focus while typing. */
   function update(focusKey) {
-    if (!view || !view.data || !view.data.skills.length) return;
+    if (!view || !view.data || !view.data.skills.length || ui.tab !== 'list') return;
     const root = document.querySelector('.dash-body .sk');
     if (!root) return;
     const parts = listAndDetails(view);
@@ -353,6 +367,16 @@
     }
     const act = el.dataset.act;
     const key = el.dataset.id;
+    if (act === 'skills-tab') {
+      if (key === ui.tab || (key !== 'list' && key !== 'across')) return;
+      ui.tab = key;
+      view.post({ type: 'skills:tab', tab: key });
+      const body = document.querySelector('.dash-body');
+      if (body) body.innerHTML = render(view);
+      const b = document.querySelector(`.sk-tab[data-id="${key}"]`);
+      if (b) b.focus();
+      return;
+    }
     if (act === 'skills-pick') {
       ui.selected = key;
       return update(key);

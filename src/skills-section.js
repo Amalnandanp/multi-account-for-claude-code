@@ -1,7 +1,8 @@
 // Skills section of the dashboard: turns the scanner's result (src/skills.js) into what the Skills view shows for the
 // picked account, keeps it current with a file watcher, and runs the view's buttons (Open SKILL.md, Reveal folder,
-// Copy /name, What are skills?). The one write is a skill's state (`skills:set`), through src/skill-overrides.js,
-// into a settings file; no skill file is ever changed or deleted.
+// Copy /name, What are skills?). Writes: a skill's state (`skills:set`), through src/skill-overrides.js, into a
+// settings file; and Copy here on the Across accounts tab (`skills:copy-to`), through src/skills-across.js, which
+// copies a personal skill folder into another account's skills folder. No skill file is ever deleted.
 //
 // The webview never sends a path: buttons name a skill by its `key`, and the file is looked up in the last scan of
 // the account shown. Run: npm test
@@ -10,6 +11,7 @@ const os = require('os');
 const path = require('path');
 const skills = require('./skills');
 const overrides = require('./skill-overrides');
+const across = require('./skills-across');
 
 /** The one page the Skills view opens in the browser (it also passes safeUrl()). */
 const DOCS_URL = 'https://code.claude.com/docs/en/skills';
@@ -120,6 +122,40 @@ function toRow(s, byKey, home) {
   };
 }
 
+/** Why a copy didn't happen, as the note after Copy here says it. */
+const COPY_FAIL = {
+  exists: 'it is already there. Look again and choose Replace to use this copy instead.',
+  changed: "that account's copy changed since the list was read. Look at it again first.",
+  'too-big': `its folder is too big to copy (over ${across.LIMITS.files.toLocaleString('en-US')} files or ${across.LIMITS.bytes / 1024 / 1024} MB).`,
+  'same-folder': 'both accounts use the same skills folder.',
+  'no-source': 'the copy to copy from is gone.',
+  'no-folder': "that account's folder doesn't exist yet. Sign in with it once first.",
+  'bad-name': "its folder name can't be copied.",
+  'not-saved': "its files couldn't be written.",
+};
+
+/**
+ * The note after Copy here or Copy all missing: { tone, text, id }. `done` is [{ name, from, replaced, backup,
+ * skipped }], `failed` [{ name, reason }]; labels maps account ids to names.
+ */
+function copyNote({ done, failed, to, labels, home, id }) {
+  const toName = labels[to] || 'the account';
+  const parts = [];
+  if (done.length === 1) {
+    const d = done[0];
+    parts.push(`/${d.name} ${d.replaced ? 'replaced' : 'copied'} in ${toName} with ${labels[d.from] || 'the other account'}'s copy. Claude Code sessions you start with ${toName} from now on can use it.`);
+    if (d.backup) parts.push(`The old copy was moved to ${tilde(d.backup, home)}, nothing was deleted.`);
+  } else if (done.length > 1) {
+    const names = done.map((d) => `/${d.name}`);
+    parts.push(`${done.length} skills copied to ${toName}: ${names.slice(0, 5).join(', ')}${names.length > 5 ? ` and ${names.length - 5} more` : ''}.`);
+  }
+  const skipped = done.reduce((n, d) => n + (d.skipped || 0), 0);
+  if (skipped) parts.push(`${skipped} file link${skipped === 1 ? '' : 's'} pointing outside the skill folder ${skipped === 1 ? 'was' : 'were'} left out.`);
+  for (const f of failed.slice(0, 3)) parts.push(`/${f.name} was not copied: ${COPY_FAIL[f.reason] || COPY_FAIL['not-saved']}`);
+  if (failed.length > 3) parts.push(`${failed.length - 3} more were not copied.`);
+  return { tone: failed.length ? (done.length ? 'warn' : 'error') : 'ok', text: parts.join(' '), id };
+}
+
 /** Sources in the order the filters show them. */
 const SOURCES = ['personal', 'project', 'plugin', 'enterprise', 'claudeai'];
 
@@ -209,12 +245,14 @@ function changeNote(check, result, home) {
  * host: {
  *   workspaceFolders(): string[]           open folders (file paths)
  *   openFile(file), reveal(file), copy(text), openUrl(url)
+ *   accounts?()                             the account list ({ id, label, configDir, folder, active }), for the
+ *                                           Across accounts tab; without it only the shown account is compared
  *   home?                                   tests point this at a temp folder
  *   managedDir?                             tests pass null to skip company skills
  * }
  * cache: a skills.createCache() (tests pass their own); onChange(): called when watched files change.
  */
-function createSkillsSection({ host, cache = skills.createCache(), onChange = () => {} }) {
+function createSkillsSection({ host, cache = skills.createCache(), onChange = () => {}, acrossView = across.createAcross({ home: host.home }) }) {
   /** Last scan per account id, for looking up a key the webview names. */
   const last = new Map();
   /** The last change, checked against the next scan of that account to say what happened. */
@@ -224,6 +262,15 @@ function createSkillsSection({ host, cache = skills.createCache(), onChange = ()
   let queue = Promise.resolve();
   let watcher = null;
   let watchKey = '';
+  /** The tab shown: 'list' or 'across' (the Across accounts tab reads every account, so only while it shows). */
+  let tab = 'list';
+  /** The last across-accounts view, for checking a copy against what was shown; and the note after a copy. */
+  let lastAcross = null;
+  let acrossNote = null;
+  const accountList = (acc) => {
+    const list = typeof host.accounts === 'function' ? host.accounts() || [] : [];
+    return list.length ? list : [acc];
+  };
 
   const optsFor = (acc) => {
     const o = { account: { id: acc.id, configDir: acc.configDir || '' }, workspaceFolders: host.workspaceFolders() };
@@ -283,6 +330,48 @@ function createSkillsSection({ host, cache = skills.createCache(), onChange = ()
     if (dash && typeof dash.load === 'function') return dash.load('skills', true);
   }
 
+  /**
+   * { type: 'skills:copy-to', to, names: [name], replace?, expect? }: copies each named personal skill into the
+   * account `to`, from the copy the view compares with (row.from). Only skills missing there are copied, unless
+   * `replace` is set for one skill whose copy there differs; then `expect` must still be the hash the view showed.
+   */
+  async function copyTo(m, acc, dash) {
+    const list = accountList(acc);
+    const view = lastAcross;
+    const bad = !view || typeof m.to !== 'string' || !Array.isArray(m.names) || !view.accounts.some((a) => a.id === m.to);
+    if (bad) return dash && typeof dash.load === 'function' ? dash.load('skills', true) : undefined;
+    const replace = m.replace === true && m.names.length === 1;
+    const done = [];
+    const failed = [];
+    for (const name of [...new Set(m.names)].slice(0, 500)) {
+      const row = typeof name === 'string' ? view.rows.find((r) => r.name === name) : null;
+      const cell = row && row.cells[m.to];
+      if (!row || !cell || row.from === m.to) continue;
+      if (cell.state === 'has') continue;
+      if (cell.state === 'differs' && !replace) {
+        failed.push({ name, reason: 'exists' });
+        continue;
+      }
+      // Replacing needs the hash of the copy the person saw, so a copy that changed since is never replaced.
+      if (cell.state === 'differs' && !/^[0-9a-f]{64}$/.test(String(m.expect || ''))) {
+        failed.push({ name, reason: 'changed' });
+        continue;
+      }
+      try {
+        const out = await acrossView.copy(list, { name, from: row.from, to: m.to, replace: cell.state === 'differs', expect: cell.state === 'differs' ? String(m.expect || '') : '' });
+        done.push({ name, from: row.from, ...out });
+      } catch (e) {
+        failed.push({ name, reason: e instanceof across.CopyError ? e.reason : 'not-saved' });
+      }
+    }
+    const labels = Object.fromEntries(view.accounts.map((a) => [a.id, a.label]));
+    // Even with nothing to copy the list is sent again, so the view stops waiting.
+    if (done.length || failed.length) acrossNote = copyNote({ done, failed, to: m.to, labels, home: host.home, id: ++noteSeq });
+    acrossView.invalidate();
+    cache.invalidate();
+    if (dash && typeof dash.load === 'function') return dash.load('skills', true);
+  }
+
   return {
     async load(acc, { force } = {}) {
       const opts = optsFor(acc);
@@ -295,14 +384,32 @@ function createSkillsSection({ host, cache = skills.createCache(), onChange = ()
         data.note = changeNote(check, result, opts.home);
         check = null;
       }
+      data.tab = tab;
+      if (tab === 'across') {
+        try {
+          lastAcross = await acrossView.view(accountList(acc), acc.id, { force });
+          data.across = lastAcross;
+        } catch (e) {
+          data.acrossError = "Couldn't read the other accounts' skills.";
+        }
+        if (acrossNote) data.acrossNote = acrossNote;
+        acrossNote = null;
+      }
       return data;
     },
     async onMessage(m, acc, dash) {
       if (m.type === 'skills:docs') return host.openUrl(DOCS_URL);
-      if (m.type === 'skills:set') {
-        const run = queue.then(() => setState(m, acc, dash));
+      if (m.type === 'skills:set' || m.type === 'skills:copy-to') {
+        const run = queue.then(() => (m.type === 'skills:set' ? setState(m, acc, dash) : copyTo(m, acc, dash)));
         queue = run.catch(() => {});
         return run;
+      }
+      if (m.type === 'skills:tab') {
+        const next = m.tab === 'across' ? 'across' : 'list';
+        if (next === tab) return;
+        tab = next;
+        if (dash && typeof dash.load === 'function') return dash.load('skills');
+        return;
       }
       const s = find(acc, m.key);
       if (!s) return;
@@ -320,4 +427,4 @@ function createSkillsSection({ host, cache = skills.createCache(), onChange = ()
   };
 }
 
-module.exports = { createSkillsSection, viewData, reasonsText, shownFolder, tilde, changeNote, overrideScope, DOCS_URL };
+module.exports = { createSkillsSection, viewData, reasonsText, shownFolder, tilde, changeNote, copyNote, overrideScope, DOCS_URL };
