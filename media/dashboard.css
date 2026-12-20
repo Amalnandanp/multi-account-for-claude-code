@@ -1,0 +1,109 @@
+/* Dashboard tab. Loaded after sidebar.css and uses its tokens (lilac accent, lines, pills, menus); only the
+   editor-tab frame is new: a left menu on the side bar's colour and the main area on the editor's. */
+body.dashboard {
+  --bg: var(--vscode-editor-background);
+  --nav-bg: var(--vscode-sideBar-background, var(--bg));
+  padding: 0;
+  background: var(--bg);
+}
+body.dashboard.vscode-light { --card: #ffffff; }
+
+.dash { display: grid; grid-template-columns: 200px minmax(0, 1fr); min-height: 100vh; }
+
+/* ---------- left menu ---------- */
+.dash-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 16px 10px;
+  border-right: 1px solid var(--line);
+  background: var(--nav-bg);
+}
+.brand { display: flex; align-items: center; gap: 8px; padding: 0 0 14px 8px; }
+.logo { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; background: var(--lilac); color: var(--primary-fg); }
+body.vscode-light .logo { color: #fff; }
+.brand-name { font-size: 13px; font-weight: 600; white-space: nowrap; }
+.dash-nav ul { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.nav-divider { height: 1px; margin: 0; background: var(--line); }
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 15px;
+  text-align: left;
+  cursor: pointer;
+}
+.nav-item:hover:not(.later) { background: var(--soft); color: var(--ink); }
+.nav-item.on { background: var(--lilac-fill); color: var(--ink); font-weight: 500; }
+.nav-item.later { cursor: default; }
+.nav-label { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.nav-later { flex: none; color: var(--faint); font-size: 10px; }
+.nav-item:focus-visible { outline: 1px solid var(--vscode-focusBorder, var(--lilac)); outline-offset: -1px; }
+body.vscode-high-contrast .nav-item.on, body.vscode-high-contrast-light .nav-item.on { outline: 1px solid var(--vscode-contrastActiveBorder, var(--lilac)); outline-offset: -1px; }
+
+/* ---------- header ---------- */
+.dash-main { display: flex; flex-direction: column; min-width: 0; }
+.dash-head { display: flex; align-items: center; gap: 12px; padding: 18px 24px 12px; }
+.dash-head h1 { margin: 0; font-size: 20px; font-weight: 600; line-height: 24px; white-space: nowrap; }
+.dash-spacer { flex: 1; }
+
+.dash-picker { position: relative; min-width: 0; }
+.dash-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 280px;
+  padding: 4px 10px 4px 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--field);
+  color: var(--ink);
+  font-size: 12px;
+  cursor: pointer;
+}
+.dash-pick[aria-disabled="true"] { cursor: default; }
+.dash-pick:not([aria-disabled="true"]):hover { border-color: var(--lilac); }
+.dash-pick:focus-visible { outline: 1px solid var(--vscode-focusBorder, var(--lilac)); outline-offset: 1px; }
+.dash-pick .nm { overflow: hidden; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
+.dash-pick .pill, .dash-menu .pill { flex: none; height: 16px; padding: 0 8px; }
+.dash-pick .chev { display: inline-flex; flex: none; color: var(--muted); transform: rotate(90deg); }
+.dash-picker .av {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--lilac);
+  border-radius: 50%;
+  background: var(--av-alt-bg);
+  color: var(--av-alt-fg);
+  font-size: 9px;
+  line-height: 1;
+}
+.dash-menu { position: absolute; top: calc(100% + 4px); right: 0; left: auto; min-width: 100%; max-width: 320px; }
+.dash-menu button { gap: 8px; padding: 5px 8px; font-size: 12px; }
+.dash-menu .nm { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.dash-menu button[aria-checked="true"] .nm { font-weight: 600; }
+
+/* ---------- section ---------- */
+.dash-body { flex: 1; min-width: 0; }
+.dash-empty { display: grid; justify-items: center; gap: 10px; padding: 72px 24px; color: var(--muted); text-align: center; }
+.dash-empty p { margin: 0; font-size: 12px; }
+.dash-empty-icon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; background: var(--lilac-fill); color: var(--lilac-text); }
+.dash-empty-icon .i { width: 20px; height: 20px; }
+
+/* A narrow editor: the menu becomes a row of icons. */
+@media (max-width: 560px) {
+  .dash { grid-template-columns: 52px minmax(0, 1fr); }
+  .brand-name, .nav-label, .nav-later { display: none; }
+  .brand { padding-left: 5px; }
+  .nav-item { justify-content: center; padding: 7px 0; }
+  .dash-head { flex-wrap: wrap; padding: 14px 16px 10px; }
+}
