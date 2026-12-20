@@ -192,6 +192,8 @@
       state = m;
       redraw();
     } else if (m.type === 'section') {
+      // While a section reloads, keep showing what it had, so a refresh after a change doesn't flash a spinner.
+      if (m.loading && !m.data && section && section.id === m.id && section.accountId === m.accountId && section.data) m = { ...m, data: section.data };
       section = m;
       if (state && m.id === state.section) redraw();
     }
