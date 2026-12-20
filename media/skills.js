@@ -4,7 +4,8 @@
 // state, scope } or { type: 'skills:context', value } and never a path. The Checks tab lists same-name copies, SKILL.md
 // problems, skills that run commands or skip prompts, and how full the skill list is (src/skills-checks.js). Search,
 // filters, sort, the tab, the selected skill, the ticked skills and the scope picked live here, so typing redraws only
-// the table and details.
+// the table and details. Three tabs: All skills, Checks (both in this file) and Across accounts (media/skills-across.js,
+// window.SkillsAcross).
 (function () {
   'use strict';
   const SOURCE = {
@@ -34,7 +35,7 @@
   const SOURCE_ORDER = ['enterprise', 'personal', 'project', 'claudeai', 'plugin'];
 
   /** What the person has picked; kept while the tab is open. */
-  const ui = { q: '', source: 'all', state: 'all', unused: false, sort: 'name', selected: '', copied: '', scope: 'account', scopeFor: {}, checked: new Set(), note: null, noteId: 0, tab: 'all', context: '' };
+  const ui = { q: '', source: 'all', state: 'all', unused: false, sort: 'name', selected: '', copied: '', scope: 'account', scopeFor: {}, checked: new Set(), note: null, noteId: 0, tab: '', context: '' };
   const CONTEXT_LABEL = { '200k': '200k tokens', '1m': '1M tokens' };
   /** The last view the frame gave render(). */
   let view = null;
@@ -193,6 +194,7 @@
   }
 
   function sizeTile(d, esc, icon) {
+    if (!d.checks) return '';
     const r = room(d);
     return `
       <div class="sk-tile">
@@ -206,9 +208,9 @@
   /** The flags under a row's description: the most serious problem and the first safety note. */
   function flags(s, esc, icon) {
     const out = [];
-    const p = s.problems.find((x) => x.level !== 'info');
+    const p = (s.problems || []).find((x) => x.level !== 'info');
     if (p) out.push(`<span class="sk-flag ${esc(p.level)}" data-tip="${esc(p.text)}" data-tip-wide>${icon(LEVEL_ICON[p.level], 'xs')}${esc(p.label)}</span>`);
-    const x = s.safety.find((y) => !y.off);
+    const x = (s.safety || []).find((y) => !y.off);
     if (x) out.push(`<span class="sk-flag safety" data-tip="${esc(x.text)}" data-tip-wide>${icon('alert', 'xs')}${esc(x.label)}</span>`);
     return out.length ? `<div class="sk-flags">${out.join('')}</div>` : '';
   }
@@ -289,10 +291,11 @@
     return `<div class="sk-checks">${roomCard}${clashCard}${problemCard}${safetyCard}${clear}</div>`;
   }
 
+  /** All skills | Checks | Across accounts. The host only reads the other accounts while Across accounts shows. */
   function tabs(d, esc) {
     const tab = (id, label, n) =>
-      `<button type="button" class="sk-tab${ui.tab === id ? ' on' : ''}" role="tab" aria-selected="${ui.tab === id}" data-act="skills-tab" data-id="${esc(id)}">${esc(label)}${n ? `<span class="sk-tab-count">${esc(count(n))}</span>` : ''}</button>`;
-    return `<div class="sk-tabs" role="tablist" aria-label="Skills views">${tab('all', 'All skills', d.skills.length)}${tab('checks', 'Checks', d.checks.count)}</div>`;
+      `<button type="button" class="sk-tab${ui.tab === id ? ' on' : ''}" role="tab" data-act="skills-tab" data-id="${esc(id)}" aria-selected="${ui.tab === id}">${esc(label)}${n ? `<span class="sk-tab-count">${esc(count(n))}</span>` : ''}</button>`;
+    return `<div class="sk-tabs" role="tablist" aria-label="Skills views">${tab('all', 'All skills', d.skills.length)}${tab('checks', 'Checks', d.checks ? d.checks.count : 0)}${tab('across', 'Across accounts')}</div>`;
   }
 
   /** "Not used in N days": a button that shows only those skills. Without session files to read, where they come from. */
@@ -422,8 +425,8 @@
       const by = (SOURCE[s.hiddenBy.kind === 'command' ? 'command' : s.hiddenBy.source] || [s.hiddenBy.source])[0].toLowerCase();
       notes.push(`Claude Code uses the ${esc(by)} copy of /${esc(s.hiddenBy.name)} instead of this one.`);
     }
-    const problems = s.problems.map((p) => `<p class="sk-callout ${esc(p.level)}">${icon(LEVEL_ICON[p.level], 'xs')}<span><b>${esc(p.label)}.</b> ${esc(p.text)}</span></p>`).join('');
-    const safety = s.safety.map((x) => `<div class="sk-safety${x.off ? ' off' : ''}"><p class="sk-safety-h">${icon('alert', 'xs')}${esc(x.label)}</p><p>${esc(x.text)}</p></div>`).join('');
+    const problems = (s.problems || []).map((p) => `<p class="sk-callout ${esc(p.level)}">${icon(LEVEL_ICON[p.level], 'xs')}<span><b>${esc(p.label)}.</b> ${esc(p.text)}</span></p>`).join('');
+    const safety = (s.safety || []).map((x) => `<div class="sk-safety${x.off ? ' off' : ''}"><p class="sk-safety-h">${icon('alert', 'xs')}${esc(x.label)}</p><p>${esc(x.text)}</p></div>`).join('');
     const file = s.kind === 'command' ? 'Open file' : 'Open SKILL.md';
     return `
       <aside class="sk-details" aria-label="Details for /${esc(s.name)}">
@@ -487,6 +490,11 @@
     if (v.error) return `<div class="dash-empty"><p class="err-text">${esc(v.error)}</p><button type="button" class="btn ghost" data-act="refresh">${icon('refresh', 'xs')}Try again</button></div>`;
     if (!v.data) return `<div class="dash-empty" aria-busy="true"><span class="spin">${icon('spinner')}</span><p>Reading skills…</p></div>`;
     const d = v.data;
+    if (!ui.tab) ui.tab = d.tab === 'across' ? 'across' : 'all';
+    if (ui.tab === 'across') {
+      const across = window.SkillsAcross ? window.SkillsAcross.render(v) : '';
+      return `<div class="sk sk-on-across">${tabs(d, esc)}${across}</div>`;
+    }
     // A note about the last change comes once, with the list read after it.
     if (d.note && d.note.id !== ui.noteId) {
       ui.noteId = d.note.id;
@@ -495,7 +503,7 @@
     // Ticks only stay on skills that are still listed and can still change.
     const can = new Set(d.skills.filter(canSet).map((s) => s.key));
     for (const k of [...ui.checked]) if (!can.has(k)) ui.checked.delete(k);
-    if (!d.skills.length) return empty(d, v);
+    if (!d.skills.length) return `<div class="sk sk-no-skills">${tabs(d, esc)}${empty(d, v)}</div>`;
     const parts = listAndDetails(v);
     const problems = d.errorCount
       ? `<p class="sk-problems" data-tip="${esc(d.errors.join('; '))}" data-tip-wide>${icon('alert', 'xs')}${count(d.errorCount)} file${d.errorCount === 1 ? '' : 's'} could not be read</p>`
@@ -593,14 +601,17 @@
       return;
     }
     const act = el.dataset.act;
-    const key = el.dataset.id;
+    let key = el.dataset.id;
     if (act === 'skills-pick') {
       ui.selected = key;
       return update(key);
     }
     if (act === 'skills-tab') {
-      if (ui.tab === key) return;
-      ui.tab = key === 'checks' ? 'checks' : 'all';
+      if (key === 'list') key = 'all'; // the host's name for the list tabs
+      if (ui.tab === key || (key !== 'all' && key !== 'checks' && key !== 'across')) return;
+      // The host reads the other accounts only while Across accounts shows; All skills and Checks share its list data.
+      if (key === 'across' || ui.tab === 'across') view.post({ type: 'skills:tab', tab: key === 'across' ? 'across' : 'list' });
+      ui.tab = key;
       return redrawAll(`[data-act="skills-tab"][data-id="${ui.tab}"]`);
     }
     if (act === 'skills-goto') {

@@ -59,10 +59,10 @@ class Dashboard {
     this.shownKey = '';
   }
 
-  /** The hook for a section's data: returns a disposable that removes it. */
+  /** The hook for a section's data (script: one file in media/ or a list of them): returns a disposable that removes it. */
   registerSection(id, provider, script) {
     this.sections.set(id, provider);
-    if (script && !this.scripts.includes(script)) this.scripts.push(script);
+    for (const sc of [].concat(script || [])) if (!this.scripts.includes(sc)) this.scripts.push(sc);
     if (this.panel) this.load(id);
     return { dispose: () => this.sections.get(id) === provider && this.sections.delete(id) };
   }

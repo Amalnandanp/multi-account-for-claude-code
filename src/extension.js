@@ -2561,12 +2561,14 @@ function activate(context) {
         const full = getAccounts().find((a) => a.id === acc.id);
         return full ? modelSources(full) : [];
       },
+      // Across accounts compares (and copies between) the folders of the accounts in the list only.
+      accounts: () => dashboard.accounts(),
     },
     onChange: () => dashboard.load('skills'),
   });
   context.subscriptions.push(
     skillsSection,
-    dashboard.registerSection('skills', skillsSection, 'skills.js'),
+    dashboard.registerSection('skills', skillsSection, ['skills.js', 'skills-across.js']),
     vscode.workspace.onDidChangeWorkspaceFolders(() => {
       skillsSection.invalidate();
       dashboard.load('skills');
