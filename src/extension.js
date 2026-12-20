@@ -11,6 +11,7 @@ const crypto = require('crypto');
 const { execFile, spawn } = require('child_process');
 const history = require('./history');
 const { Dashboard, serializer: dashboardSerializer, VIEW_TYPE: DASHBOARD_VIEW } = require('./dashboard');
+const { createSkillsSection } = require('./skills-section');
 
 const ENV_KEY = 'CLAUDE_CONFIG_DIR';
 const HOME = os.homedir();
@@ -2545,6 +2546,25 @@ function activate(context) {
       return getAccounts().map((a) => ({ id: a.id, label: a.label, configDir: a.configDir || '', folder: folderOf(a), active: !!active && active.id === a.id }));
     },
   });
+  // Skills section: the scanner's list for the picked account, kept current by a watcher while the tab is open.
+  const skillsSection = createSkillsSection({
+    host: {
+      workspaceFolders: () => (vscode.workspace.workspaceFolders || []).filter((f) => f.uri.scheme === 'file').map((f) => f.uri.fsPath),
+      openFile: (file) => vscode.commands.executeCommand('vscode.open', vscode.Uri.file(file)),
+      reveal: (file) => vscode.commands.executeCommand('revealFileInOS', vscode.Uri.file(file)),
+      copy: (text) => vscode.env.clipboard.writeText(text),
+      openUrl: (url) => safeUrl(url) && vscode.env.openExternal(vscode.Uri.parse(url, true)),
+    },
+    onChange: () => dashboard.load('skills'),
+  });
+  context.subscriptions.push(
+    skillsSection,
+    dashboard.registerSection('skills', skillsSection, 'skills.js'),
+    vscode.workspace.onDidChangeWorkspaceFolders(() => {
+      skillsSection.invalidate();
+      dashboard.load('skills');
+    })
+  );
   // Right side, low priority: it sits near the right edge and doesn't move when other items (line, language) come and go.
   const bar = vscode.window.createStatusBarItem('claudeMultiAccount.status', vscode.StatusBarAlignment.Right, -100);
   bar.name = 'Account Hub for Claude Code';
