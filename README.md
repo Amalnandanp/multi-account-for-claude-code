@@ -29,6 +29,7 @@ Account Hub for Claude Code lets you switch the Claude Code extension in VS Code
 | [Manage your accounts](#manage-your-accounts) | • **Rename:** give an account a new name, right on its card.<br>• **Sign in and out:** sign in and out of any account right from the extension.<br>• **Remove:** sign out and move the account's folder to the Trash.<br>• **Pin to a project:** get a reminder to switch when you open that project with another account. |
 | [Usage and forecast](#usage-and-forecast) | • **Limits:** how much of the 5-hour session and the weekly limit each account has used.<br>• **Day:** usage for each hour of the day.<br>• **Week:** usage for each day, with a forecast for the rest of the week.<br>• **Models:** how much each model is used. |
 | [Status bar](#status-bar) | • **Live usage:** the active account's name and usage, always in view.<br>• **Account details:** hover to see its plan, both limits, when they reset and your weekly pace.<br>• **Quick switch:** click to pick any account and switch to it. |
+| [Dashboard and skills](#dashboard-and-skills) | • **Skills list:** every skill an account can use, where it comes from and how often it ran.<br>• **On or off:** set a skill to On, Name only, You only or Off, for the account or just this project.<br>• **Checks:** skill files with problems, name clashes and how full Claude's skill list is.<br>• **Share skills:** copy a personal skill from one account to another. |
 | [Manage alerts](#manage-alerts) | • **Usage alerts:** a notification when the 5-hour or the weekly limit reaches 50%, 80% or 100%.<br>• **Sign-in expiry alert:** a warning a day before a sign-in expires.<br>• **Smart alerts:** a notification when a used-up limit resets, and an optional warning when usage runs much faster than usual.<br>• **Pinned account reminder:** a reminder to switch when you open a project with an account other than the one pinned to it.<br>*Highly customizable: turn any alert on or off and choose its levels in Settings.* |
 
 ## Getting started
@@ -102,6 +103,18 @@ History starts when you install the extension and is kept for 10 weeks. When the
 - **Account details:** Hover it to see the plan and each limit's % with its bar, reset time and, for the weekly limit, your pace, plus links to switch, refresh and open settings.
 - **Quick switch:** Click it to pick any account and switch to it.
 
+### Dashboard and skills
+
+![The dashboard's Skills section. The list shows each skill with its runs, when it last ran and a state menu, grouped into Project, Design plugin and Personal, beside the details of deploy-check. Next to it, Room in the skill list at 33%, split into Yours and Plugins, and the Share skills table with Work and Personal: Has it, Copy here and Different copy. Handwritten notes: every skill your account can use, see how often each one runs, switch any skill on or off, see what fills Claude's skill list, copy a skill to your other account.](images/readme/feature-dashboard.webp)
+
+Click **Open Dashboard** under your accounts to open Account Hub in an editor tab. It starts with **Skills**; the sections marked **Later** come in later versions. Pick an account at the top to see its skills.
+
+- **All skills:** Every skill the account can use in the open project: personal, project, plugin, company and claude.ai skills, and older slash commands. Search, filter and sort them, and pick one to see its full description, folder, allowed tools and state. **Runs** shows how many times each skill ran in the last 30 days.
+- **Turn skills on or off:** Set a skill to **On**, **Name only**, **You only** or **Off**, for **This account** or **This project**. Tick several to set them all at once. Skills that can't be changed here say why.
+- **New skill:** Choose **Account**, **Project** or **Local** (one copy for all your accounts), then **Open chat**. A Claude chat opens with the request filled in; nothing is sent until you send it.
+- **Checks:** Shows which copy Claude Code uses when two skills share a name, skill files it can't read or load, skills that run commands, and how much of the room for the skill list is used.
+- **Share skills:** Shows your personal skills against every account. **Copy here** copies a skill to an account that doesn't have it. A different copy is replaced only after you confirm, and the old one is kept in a folder beside it.
+
 ### Manage alerts
 
 ![The Settings view with its Switching and Usage alerts options, surrounded by handwritten example alerts, each pointing at the setting that controls it: 80% of the 5-hour limit, a 50% nudge, the weekly limit reached, a pinned-project reminder, the 5-hour limit reached and a sign-in that expires tomorrow.](images/readme/feature-alerts.webp)
@@ -136,6 +149,7 @@ All of these are in the **Settings** view; you can also set them in VS Code's se
 | --- | --- |
 | `Account Hub: Switch Account` | Pick the active account |
 | `Account Hub: Add Account` | Add a new account |
+| `Account Hub: Open Dashboard` | Open the dashboard in an editor tab |
 | `Account Hub: Manage Accounts` | Open the accounts sidebar |
 | `Account Hub: Refresh` | Reload the account list and fetch fresh usage for the active account |
 | `Account Hub: Refresh Usage` | Fetch fresh usage for the account shown in the Usage view |
@@ -156,8 +170,9 @@ Claude Code keeps its login, settings and history in a config folder. By default
 ## Security and privacy
 
 - **No credentials pass through this extension.** Signing in and out is done by Claude Code's own `claude auth` command. Logins stay where Claude Code keeps them (the system keychain or the account folder).
-- **No network calls of its own.** Usage numbers are read from the copy Claude Code saves in each account folder. To refresh that copy the extension runs `claude -p /usage`, so the request is Claude Code's, with hooks, plugins, MCP servers and project settings off, in an empty private folder. The Models view reads token counts from Claude Code's session files; the text of your conversations is never read into the extension's history. Only Anthropic sign-in links (`claude.ai`, `claude.com`, `anthropic.com`) are shown or opened.
+- **No network calls of its own.** Usage numbers are read from the copy Claude Code saves in each account folder. To refresh that copy the extension runs `claude -p /usage`, so the request is Claude Code's, with hooks, plugins, MCP servers and project settings off, in an empty private folder. The Models view reads token counts from Claude Code's session files; the text of your conversations is never read into the extension's history. The dashboard finds skill runs in the same files and keeps only the skill's name, the time, who started it, the app and the project folder. To learn a model's context size it runs `claude -p /context` in the same way, which starts no conversation. Only Anthropic sign-in links (`claude.ai`, `claude.com`, `anthropic.com`) are shown or opened.
 - **Projects can't take control.** A project's settings cannot choose which account is used or which `claude` program runs, and terminals only ever get a folder that belongs to one of your accounts.
+- **Skill files stay yours.** Turning a skill on or off changes only Claude Code's settings file and keeps your other settings. Copying writes only to the skills folders of accounts in your list, and nothing is deleted.
 - **Careful with deleting.** Only a Claude folder used by that account alone can be moved to the Trash. Your home folder, `~/.claude`, open projects and folders that hold other accounts are always kept.
 - **Your account list is protected.** The list is written atomically, and if it ever can't be read, it is saved aside before being rebuilt.
 
