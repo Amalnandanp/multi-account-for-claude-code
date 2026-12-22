@@ -290,6 +290,11 @@ skill(path.join(side.configDir, 'skills', 'only-side'), 'description: Side accou
     html = view.render(v);
     assert(html.includes('Details for /code-review') && html.includes('Read, Grep') && html.includes('Model') && html.includes('1 more file'), 'details: allowed tools, header fields and size');
     assert(html.includes("Set in this account&#39;s settings."), 'details: why it is in its state');
+    {
+      const sized = (n) => view.render({ ...v, data: { ...data, skills: data.skills.map((s) => ({ ...s, lines: n })) } });
+      assert(sized(1).includes('<dt>Size</dt><dd>1 line ·') && sized(2).includes('<dt>Size</dt><dd>2 lines ·'), 'details: 1 line, 2 lines');
+      view.render(v);
+    }
     fire('click', { target: target({ act: 'skills-open', id: cr.key }) });
     fire('click', { target: target({ act: 'skills-reveal', id: cr.key }) });
     {
