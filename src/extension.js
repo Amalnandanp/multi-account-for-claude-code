@@ -10,6 +10,11 @@ const path = require('path');
 const crypto = require('crypto');
 const { execFile, spawn } = require('child_process');
 const history = require('./history');
+const { Dashboard, serializer: dashboardSerializer, VIEW_TYPE: DASHBOARD_VIEW } = require('./dashboard');
+const { createSkillsSection } = require('./skills-section');
+const { createConnectorsSection } = require('./connectors-section');
+const { pluginIcons } = require('./skills');
+const { dataUri } = require('./skill-icons');
 
 const ENV_KEY = 'CLAUDE_CONFIG_DIR';
 const HOME = os.homedir();
@@ -292,6 +297,23 @@ function forgetProfile(id) {
 // ---------- finding the `claude` CLI and the Claude Code extension ----------
 
 const CLAUDE_EXT_ID = 'anthropic.claude-code';
+
+/**
+ * Opens a Claude Code chat with `prompt` in its box; the person reads it and sends it themselves. Claude Code's own
+ * command opens it where they keep their chats. Should that fail, its documented link does the same, after VS Code
+ * asks whether to open it.
+ */
+async function openClaudeChat(prompt) {
+  if (!vscode.extensions.getExtension(CLAUDE_EXT_ID)) {
+    vscode.window.showWarningMessage('Install the Claude Code extension to open a Claude chat.');
+    return;
+  }
+  try {
+    await vscode.commands.executeCommand('claude-vscode.editor.open', undefined, prompt);
+  } catch {
+    await vscode.env.openExternal(vscode.Uri.from({ scheme: vscode.env.uriScheme, authority: CLAUDE_EXT_ID, path: '/open', query: `prompt=${encodeURIComponent(prompt)}` }));
+  }
+}
 const IS_WIN = process.platform === 'win32';
 const EXE_NAMES = IS_WIN ? ['claude.exe', 'claude.cmd'] : ['claude'];
 
@@ -385,13 +407,79 @@ function runClaude(acc, args, bin = findClaude(), { cwd, timeout = 20000 } = {})
         clearTimeout(timer);
         if (error && error.code === 'ENOENT') return resolve(undefined);
         const code = timedOut ? 1 : error ? (typeof error.code === 'number' ? error.code : 1) : 0;
-        resolve({ code, stdout: String(stdout), stderr: String(stderr) });
+        resolve({ code, stdout: String(stdout), stderr: String(stderr), timedOut });
       }
     );
     const timer = setTimeout(() => {
       timedOut = true;
       stopChild(child);
     }, timeout);
+  });
+}
+
+/** A new empty folder only this user can open, for a `claude` run that must not read a project: { dir, remove }. */
+function emptyFolder() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'account-switcher-'));
+  const remove = () => {
+    try {
+      fs.rmSync(dir, { recursive: true, force: true });
+    } catch {}
+  };
+  return { dir, remove };
+}
+
+/**
+ * Runs `claude mcp …` for the dashboard's Connectors and `claude -p /context` for its Skills, in a new empty folder: Claude Code doesn't trust it, so no local
+ * program starts and no project's connectors are read. A connector's name is checked (SAFE_NAME) before it gets here.
+ */
+async function runInEmptyFolder(acc, args, { timeout = 30000 } = {}) {
+  const bin = findClaude();
+  if (!bin) return undefined;
+  const { shell } = launchSpec(bin);
+  const folder = emptyFolder();
+  try {
+    return await runClaude(acc, shell ? args.map((a) => (/\s/.test(a) ? `"${a}"` : a)) : args, bin, { cwd: folder.dir, timeout });
+  } finally {
+    folder.remove();
+  }
+}
+
+/**
+ * Signs in to a connector: `claude mcp login` needs a terminal (it refuses to run without one), so it runs as the
+ * terminal's own program, never through a shell the name could be read by. Resolves { code } when the terminal closes.
+ */
+function connectorLogin(acc, name, title) {
+  const bin = findClaude();
+  if (!bin) return Promise.resolve(undefined);
+  const folder = emptyFolder();
+  const args = ['mcp', 'login', name];
+  const { shell } = launchSpec(bin);
+  return new Promise((resolve, reject) => {
+    let terminal;
+    const sub = vscode.window.onDidCloseTerminal((t) => {
+      if (t !== terminal) return;
+      sub.dispose();
+      folder.remove();
+      resolve({ code: t.exitStatus ? t.exitStatus.code : undefined });
+    });
+    try {
+      terminal = vscode.window.createTerminal({
+        name: `Sign in to ${title}`,
+        shellPath: shell ? path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'cmd.exe') : bin.path,
+        // A Windows .cmd shim starts through cmd.exe, which takes one command line.
+        shellArgs: shell ? `/d /s /c ""${bin.path}" mcp login "${name}""` : args,
+        cwd: folder.dir,
+        // strictEnv: exactly this account's variables. Without it VS Code adds the active account's folder on top.
+        env: { ...claudeEnv(acc), TERM: 'xterm-256color' },
+        strictEnv: true,
+        isTransient: true,
+      });
+      terminal.show();
+    } catch (e) {
+      sub.dispose();
+      folder.remove();
+      reject(e);
+    }
   });
 }
 
@@ -1424,6 +1512,8 @@ async function openHelp(what) {
     await vscode.env.openExternal(vscode.Uri.parse(issueUrl(), true));
   } else if (what === 'rate') {
     await rateExtension();
+  } else if (what === 'dashboard') {
+    await vscode.commands.executeCommand('claudeMultiAccount.openDashboard');
   } else if (what === 'coffee') {
     await vscode.env.openExternal(vscode.Uri.parse(HELP_URLS.coffee, true));
   }
@@ -1902,6 +1992,8 @@ class AccountsViewProvider {
         return checkDeps(true);
       case 'quickAdd':
         return quickAdd();
+      case 'openDashboard':
+        return vscode.commands.executeCommand('claudeMultiAccount.openDashboard');
       case 'add': {
         if (m.signIn && cliMissing()) return;
         const { error, acc: created } = createAccount(m);
@@ -2514,6 +2606,8 @@ function tooltipFor(acc, info, usage, pinned, { canSwitch = true, anySignedIn = 
 // ---------- activation ----------
 
 let refreshAll = () => {};
+/** The dashboard tab (src/dashboard.js), set in activate(). */
+let dashboard;
 
 function activate(context) {
   memento = context.globalState;
@@ -2529,6 +2623,83 @@ function activate(context) {
     vscode.commands.executeCommand('claudeMultiAccount.usage.focus');
   };
   const settingsProvider = new SettingsViewProvider(context.extensionUri);
+  // The dashboard tab (one at a time). Sections such as Skills register their data loaders on it.
+  dashboard = new Dashboard({
+    extensionUri: context.extensionUri,
+    memento: context.globalState,
+    accounts: () => {
+      const active = activeAccount();
+      return getAccounts().map((a) => ({ id: a.id, label: a.label, configDir: a.configDir || '', accountUuid: accountInfo(a).accountUuid || '', folder: folderOf(a), active: !!active && active.id === a.id }));
+    },
+  });
+  // Skills section: the scanner's list for the picked account, kept current by a watcher while the tab is open, with
+  // how often each skill ran (read in the background from the account's session files, kept 5 minutes).
+  const skillsSection = createSkillsSection({
+    host: {
+      workspaceFolders: () => (vscode.workspace.workspaceFolders || []).filter((f) => f.uri.scheme === 'file').map((f) => f.uri.fsPath),
+      openFile: (file) => vscode.commands.executeCommand('vscode.open', vscode.Uri.file(file)),
+      reveal: (file) => vscode.commands.executeCommand('revealFileInOS', vscode.Uri.file(file)),
+      openUrl: (url) => safeUrl(url) && vscode.env.openExternal(vscode.Uri.parse(url, true)),
+      openChat: openClaudeChat,
+      state: context.globalState,
+      // claude.ai skills show the Claude icon Claude Code's own extension ships; without it, the view draws a cloud.
+      claudeIcon: () => {
+        const ext = vscode.extensions.getExtension(CLAUDE_EXT_ID);
+        return ext ? path.join(ext.extensionPath, 'resources', 'claude-logo.svg') : '';
+      },
+      // Usage per skill reads the same session files as the Models view (desktop app sessions go to their own account).
+      usageSources: (acc) => {
+        const full = getAccounts().find((a) => a.id === acc.id);
+        return full ? modelSources(full) : [];
+      },
+      // The account's model and context size, from Claude Code itself (src/context-size.js), in a new empty folder.
+      context: {
+        run: async (acc, args) => {
+          const full = getAccounts().find((a) => a.id === acc.id);
+          return full ? runInEmptyFolder(full, args, { timeout: 20000 }) : undefined;
+        },
+        signedIn: (acc) => {
+          const full = getAccounts().find((a) => a.id === acc.id);
+          return !!full && accountInfo(full).signedIn && !isExpired(full);
+        },
+      },
+      // Share skills compares (and copies between) the folders of the accounts in the list only.
+      accounts: () => dashboard.accounts(),
+    },
+    onChange: () => dashboard.load('skills'),
+  });
+  context.subscriptions.push(
+    skillsSection,
+    dashboard.registerSection('skills', skillsSection, ['skills.js', 'skills-across.js']),
+    vscode.workspace.onDidChangeWorkspaceFolders(() => {
+      skillsSection.invalidate();
+      dashboard.load('skills');
+    })
+  );
+  // Connectors section: `claude mcp list` for the picked account, with sign in, sign out and remove.
+  const fullAccount = (acc) => getAccounts().find((a) => a.id === acc.id);
+  const connectorsSection = createConnectorsSection({
+    host: {
+      run: async (acc, args, opts) => (fullAccount(acc) ? runInEmptyFolder(fullAccount(acc), args, opts) : undefined),
+      login: async (acc, name, title) => (fullAccount(acc) ? connectorLogin(fullAccount(acc), name, title) : undefined),
+      signedIn: (acc) => {
+        const full = fullAccount(acc);
+        return !!full && accountInfo(full).signedIn && !isExpired(full);
+      },
+      // Not while another Claude app has written its own account into the shared default folder: the names are then its.
+      everConnected: (acc) => {
+        const full = fullAccount(acc);
+        return full && !accountInfo(full).overwrittenBy ? (readConfig(full) || {}).claudeAiMcpEverConnected : [];
+      },
+      openUrl: (url) => safeUrl(url) && vscode.env.openExternal(vscode.Uri.parse(url, true)),
+      claudeIcon: () => {
+        const ext = vscode.extensions.getExtension(CLAUDE_EXT_ID);
+        return ext ? dataUri(path.join(ext.extensionPath, 'resources', 'claude-logo.svg')) : '';
+      },
+      pluginIcons: (acc) => pluginIcons(acc.folder, acc.accountUuid),
+    },
+  });
+  context.subscriptions.push(dashboard.registerSection('connectors', connectorsSection, 'connectors.js'));
   // Right side, low priority: it sits near the right edge and doesn't move when other items (line, language) come and go.
   const bar = vscode.window.createStatusBarItem('claudeMultiAccount.status', vscode.StatusBarAlignment.Right, -100);
   bar.name = 'Account Hub for Claude Code';
@@ -2594,6 +2765,7 @@ function activate(context) {
     provider.post();
     usageProvider.post();
     settingsProvider.post();
+    dashboard.refresh();
     checkLimitAlerts();
     checkSmartAlerts();
   };
@@ -2614,6 +2786,8 @@ function activate(context) {
     vscode.window.registerWebviewViewProvider('claudeMultiAccount.accounts', provider),
     vscode.window.registerWebviewViewProvider('claudeMultiAccount.usage', usageProvider),
     vscode.window.registerWebviewViewProvider('claudeMultiAccount.settingsView', settingsProvider),
+    vscode.window.registerWebviewPanelSerializer(DASHBOARD_VIEW, dashboardSerializer(dashboard)),
+    vscode.commands.registerCommand('claudeMultiAccount.openDashboard', (section) => dashboard.open(typeof section === 'string' ? section : undefined)),
     vscode.commands.registerCommand('claudeMultiAccount.switch', async () => {
       const reloads = vscode.workspace.getConfiguration('claudeMultiAccount').get('reloadAfterSwitch') === 'always';
       const base = 'Switch Claude account';

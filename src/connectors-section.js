@@ -1,0 +1,263 @@
+// Connectors section of the dashboard: what the picked account is connected to, from `claude mcp list` (read by
+// src/connectors.js), in three groups: From claude.ai, From plugins and Added by you. Buttons send a connector's `key`,
+// looked up in the last list read for that account; names, addresses and commands never come from the webview, and only
+// readable names and statuses go to it.
+//
+//   Manage on claude.ai  opens MANAGE_URL; disconnecting there removes it everywhere
+//   Sign in              `claude mcp login <name>`, in a terminal: Claude Code refuses to start it without one
+//   Sign out             `claude mcp logout <name>`, which clears the saved sign-in
+//   Remove               `claude mcp remove -s user <name>`, after the view asked
+//
+// Every command runs in a new empty folder (host.run, host.login). Claude Code doesn't trust that folder, so the list
+// starts no local program and a project's own connectors are not part of it. Run: npm test
+'use strict';
+const crypto = require('crypto');
+const { parseList, readable, SAFE_NAME } = require('./connectors');
+
+/** The claude.ai page that lists your connectors (the address Claude Code itself gives for them). */
+const MANAGE_URL = 'https://claude.ai/customize/connectors';
+/** A list is checked again after this long when the section opens; Refresh always checks. */
+const KEEP_MS = 5 * 60000;
+const LIST_TIMEOUT_MS = 90000;
+
+const GROUPS = [
+  ['claudeai', 'From claude.ai', 'Connected in your claude.ai account. Claude uses them on every device you sign in to.'],
+  ['plugin', 'From plugins', 'These come with plugins you installed in Claude Code. Turn a plugin off with /plugin to lose its connectors.'],
+  ['added', 'Added by you', "Saved in this account's Claude Code settings, so it has them in every project."],
+];
+const STATUS = {
+  connected: ['Connected', 'ok', ''],
+  partial: ['Connected', 'warn', "It's connected, but Claude Code couldn't read its tools."],
+  'needs-auth': ['Needs sign-in', 'todo', 'Claude can use it once you sign in.'],
+  'not-configured': ['Not configured', 'off', "Its plugin doesn't give it an address, so there is nothing to connect to yet."],
+  'not-checked': ['Not checked', 'off', "It's a program on this computer. Claude Code starts those only in folders you trust, so it isn't started just for this list. It can still work in your projects."],
+  disabled: ['Turned off', 'off', 'Turned off in Claude Code. Turn it on again with /mcp.'],
+  failed: ['Failed', 'bad', "Claude Code couldn't connect to it."],
+  unknown: ['Unknown', 'off', "Claude Code gave a status this version of Account Hub doesn't know. Use /mcp in Claude Code to see it."],
+};
+const FAIL_TEXT = {
+  ECONNREFUSED: 'Nothing answered at its address.',
+  ENOTFOUND: "Its address wasn't found. Check your internet connection.",
+  ETIMEDOUT: 'It took too long to answer.',
+  ENOENT: "Its program wasn't found on this computer.",
+  CONNECTION_CLOSED: 'It closed the connection before it was ready.',
+  NOT_FOUND: 'There is no connector at its address.',
+};
+
+const keyOf = (name) => crypto.createHash('sha256').update(name).digest('hex').slice(0, 16);
+
+/** The one button of a row: { act, label } or null. noSignIn: connected, and known to have no sign-in to clear. */
+function buttonOf(s, noSignIn) {
+  if (s.group === 'claudeai') return { act: 'manage', label: 'Manage on claude.ai' };
+  if (!SAFE_NAME.test(s.name)) return null;
+  if (s.group === 'added') return { act: 'remove', label: 'Remove' };
+  if (s.transport !== 'web') return null;
+  if (s.status === 'needs-auth') return { act: 'login', label: 'Sign in' };
+  if ((s.status === 'connected' || s.status === 'partial') && !noSignIn) return { act: 'logout', label: 'Sign out' };
+  return null;
+}
+
+/**
+ * Claude Code leaves a claude.ai connector out of its list when a plugin brings the same one. These are the titles (lower
+ * case) it has had connected through claude.ai, from the names it keeps; a name can end in the start of the connector's id.
+ */
+const everTitles = (names) =>
+  new Set([].concat(names || []).filter((n) => typeof n === 'string' && n.startsWith('claude.ai ')).map((n) => n.slice(10).replace(/ [0-9a-f]{8}$/, '').toLowerCase()));
+
+/** What the view shows for one connector. */
+function toRow(s, { icons = {}, claudeIcon = '', busy = '', noSignIn = false } = {}) {
+  const { title, plugin } = readable(s.name);
+  const [label, tone, tip] = STATUS[s.status] || STATUS.unknown;
+  let reason = s.status === 'failed' ? FAIL_TEXT[s.reason] || tip : tip;
+  // Their one button is Remove, so say where signing in is.
+  if (s.group === 'added' && s.status === 'needs-auth') reason = 'Sign in to it in Claude Code with /mcp.';
+  if (s.group === 'claudeai' && s.status === 'needs-auth') reason = 'Sign in to it on claude.ai.';
+  const from = s.group === 'claudeai' ? 'claude.ai' : s.group === 'plugin' ? `From the ${plugin} plugin` : s.transport === 'local' ? 'Program on this computer' : s.transport === 'web' ? 'Web address' : 'Added by you';
+  const img = s.group === 'claudeai' ? claudeIcon : s.group === 'plugin' ? icons[plugin] || '' : '';
+  const symbol = s.group === 'claudeai' ? 'cloud' : s.group === 'added' ? (s.transport === 'local' ? 'terminal' : 'plug') : '';
+  return { key: keyOf(s.name), group: s.group, title, from, img, symbol, status: s.status, label, tone, reason, button: buttonOf(s, noSignIn), busy };
+}
+
+const oldCli = (r) => /unknown command|unknown option|too many arguments/i.test(`${r.stderr}${r.stdout}`);
+
+/**
+ * host: {
+ *   run(acc, args, { timeout })   runs `claude <args>` for the account in a new empty folder: { code, stdout, stderr,
+ *                                 timedOut? }, or undefined without Claude Code
+ *   login(acc, name, title)       runs `claude mcp login <name>` in a terminal, resolves { code } when it ends (code
+ *                                 undefined: closed by hand)
+ *   everConnected?(acc)           names of connectors Claude Code has seen connected through claude.ai
+ *   signedIn(acc), openUrl(url), claudeIcon?() (data: URI), pluginIcons?(acc) ({ <plugin>: data: URI })
+ * }
+ */
+function createConnectorsSection({ host, now = Date.now }) {
+  /** Account id and folder -> { at, servers, unread, icons, claudeIcon }. */
+  const lists = new Map();
+  const reading = new Map();
+  /** `<account>\n<key>` -> 'login' | 'logout' | 'remove' while it runs. */
+  const busy = new Map();
+  /** Connected without a sign-in of their own (found out by Sign out), so the button doesn't come back. */
+  const noSignIn = new Set();
+  /** Account id -> the note after an action, sent once. */
+  const notes = new Map();
+  let noteSeq = 0;
+  const idOf = (acc) => `${acc.id}\n${acc.folder || acc.configDir || ''}`;
+
+  async function read(acc) {
+    const r = await host.run(acc, ['mcp', 'list'], { timeout: LIST_TIMEOUT_MS });
+    if (!r) throw new Error("Claude Code wasn't found. Install it, or set its path in Settings, then try again.");
+    if (r.timedOut) throw new Error('Claude Code took too long to check the connectors. Try again.');
+    const list = parseList(r.stdout);
+    if (r.code !== 0 || !list.ok) {
+      throw new Error(oldCli(r) ? 'This version of Claude Code can’t list connectors. Update Claude Code, then try again.' : "Claude Code couldn't list this account's connectors. Try again, or use /mcp in Claude Code.");
+    }
+    const [icons, claudeIcon] = await Promise.all([
+      host.pluginIcons ? Promise.resolve(host.pluginIcons(acc)).catch(() => ({})) : {},
+      host.claudeIcon ? Promise.resolve(host.claudeIcon()).catch(() => '') : '',
+    ]);
+    return { at: now(), servers: list.servers, unread: list.unread, icons, claudeIcon };
+  }
+
+  /** The account's list: the one kept, or a new one. Calls that come while one is read share it. */
+  function listOf(acc, force) {
+    const id = idOf(acc);
+    const kept = lists.get(id);
+    if (reading.has(id)) return reading.get(id);
+    if (kept && !force && now() - kept.at < KEEP_MS) return Promise.resolve(kept);
+    const p = read(acc).then(
+      (l) => {
+        // A change made meanwhile forgets this read (forget()), so an old answer never replaces a newer one.
+        if (reading.get(id) === p) {
+          reading.delete(id);
+          lists.set(id, l);
+        }
+        return l;
+      },
+      (e) => {
+        if (reading.get(id) === p) reading.delete(id);
+        throw e;
+      }
+    );
+    reading.set(id, p);
+    return p;
+  }
+  function forget(acc) {
+    lists.delete(idOf(acc));
+    reading.delete(idOf(acc));
+  }
+
+  const note = (acc, tone, text) => notes.set(acc.id, { id: ++noteSeq, tone, text });
+  const redraw = (dash, force) => (dash && typeof dash.load === 'function' ? dash.load('connectors', force) : undefined);
+
+  /** Runs one action with its row marked busy, reads the list again, then lets `say` word the result from it. */
+  async function act(kind, s, acc, dash, run, say) {
+    const id = `${idOf(acc)}\n${keyOf(s.name)}`;
+    if (busy.has(id)) return;
+    busy.set(id, kind);
+    redraw(dash);
+    let result;
+    let after = null;
+    try {
+      result = await Promise.resolve()
+        .then(run)
+        .catch(() => undefined);
+      forget(acc);
+      after = await listOf(acc, true).catch(() => null);
+    } finally {
+      busy.delete(id);
+    }
+    say(result, after && (after.servers.find((x) => x.name === s.name) || null), !!after);
+    return redraw(dash);
+  }
+
+  const isOn = (s) => !!s && (s.status === 'connected' || s.status === 'partial');
+
+  function login(s, acc, dash) {
+    const { title } = readable(s.name);
+    return act('login', s, acc, dash, () => host.login(acc, s.name, title), (r, after) => {
+      if (isOn(after)) {
+        noSignIn.delete(`${idOf(acc)}\n${s.name}`);
+        return note(acc, 'ok', `${title} is connected. Claude Code sessions you start from now on can use it.`);
+      }
+      if (!r) return note(acc, 'error', "Claude Code wasn't found, so the sign-in couldn't start.");
+      if (r.code === 0) return note(acc, 'warn', `The sign-in to ${title} finished, but it isn't connected yet. Select Refresh to check again.`);
+      note(acc, 'warn', `The sign-in to ${title} wasn't finished. If the terminal showed an error about the command, update Claude Code.`);
+    });
+  }
+
+  function logout(s, acc, dash) {
+    const { title } = readable(s.name);
+    return act('logout', s, acc, dash, () => host.run(acc, ['mcp', 'logout', s.name], {}), (r, after) => {
+      if (r && r.code === 0 && !isOn(after)) return note(acc, 'ok', `Signed out of ${title}. Sessions already open may keep using it until you start a new one.`);
+      if (r && (r.code === 0 || /doesn't use OAuth/i.test(r.stderr + r.stdout))) {
+        noSignIn.add(`${idOf(acc)}\n${s.name}`);
+        return note(acc, 'info', `${title} is still connected: it works without a sign-in saved in Claude Code, so there was none to clear. To stop using it, turn off its plugin with /plugin in Claude Code.`);
+      }
+      note(acc, 'error', failed(r, `Couldn't sign out of ${title}.`));
+    });
+  }
+
+  function remove(s, acc, dash) {
+    const { title } = readable(s.name);
+    return act('remove', s, acc, dash, () => host.run(acc, ['mcp', 'remove', '-s', 'user', s.name], {}), (r, after, read) => {
+      if (r && r.code === 0 && !(read && after)) return note(acc, 'ok', `Removed ${title} from this account. Sessions already open may keep using it until you start a new one.`);
+      if (r && r.code === 0) return note(acc, 'warn', `Removed ${title} from this account's settings, but Claude Code still gets it from somewhere else, such as your organization.`);
+      if (r && /in user scope/i.test(r.stderr + r.stdout)) return note(acc, 'error', `${title} isn't in this account's own settings, so it can't be removed here. Your organization may have set it up.`);
+      note(acc, 'error', failed(r, `Couldn't remove ${title}.`));
+    });
+  }
+
+  /** Claude Code's own words can hold paths and addresses, so they are not shown. */
+  function failed(r, text) {
+    if (!r) return `${text} Claude Code wasn't found.`;
+    if (oldCli(r)) return `${text} Update Claude Code, then try again.`;
+    return `${text} Try again, or use /mcp in Claude Code.`;
+  }
+
+  return {
+    async load(acc, { force } = {}) {
+      if (force) notes.delete(acc.id); // Refresh: the last action's note has been read
+      const list = await listOf(acc, force);
+      const prefix = idOf(acc);
+      const rows = list.servers.map((s) =>
+        toRow(s, { icons: list.icons, claudeIcon: list.claudeIcon, busy: busy.get(`${prefix}\n${keyOf(s.name)}`) || '', noSignIn: noSignIn.has(`${prefix}\n${s.name}`) })
+      );
+      const listed = new Set(rows.filter((r) => r.group === 'claudeai').map((r) => r.title.toLowerCase()));
+      const ever = everTitles(host.everConnected && host.everConnected(acc));
+      for (const r of rows) r.maybeClaudeai = r.group === 'plugin' && ever.has(r.title.toLowerCase()) && !listed.has(r.title.toLowerCase());
+      const data = {
+        signedIn: !!host.signedIn(acc),
+        checkedAt: list.at,
+        total: rows.length,
+        unread: list.unread,
+        groups: GROUPS.map(([id, title, tip]) => ({ id, title, tip, rows: rows.filter((r) => r.group === id) })).filter((g) => g.rows.length),
+      };
+      const n = notes.get(acc.id);
+      if (n) data.note = n;
+      return data;
+    },
+    async onMessage(m, acc, dash) {
+      if (m.type === 'connectors:manage') return host.openUrl(MANAGE_URL);
+      if (m.type === 'connectors:note-close') {
+        notes.delete(acc.id);
+        return;
+      }
+      const kind = { 'connectors:login': 'login', 'connectors:logout': 'logout', 'connectors:remove': 'remove' }[m.type];
+      const list = lists.get(idOf(acc));
+      if (!kind || !list || typeof m.key !== 'string') return;
+      const s = list.servers.find((x) => keyOf(x.name) === m.key);
+      // Only the action the row offers: a stale page can't remove a plugin's connector or sign in to a claude.ai one.
+      const b = s && buttonOf(s, noSignIn.has(`${idOf(acc)}\n${s.name}`));
+      if (!b || b.act !== kind) return;
+      notes.delete(acc.id);
+      return { login, logout, remove }[kind](s, acc, dash);
+    },
+    /** The dashboard tab closed: check again when it opens. */
+    onClose() {
+      lists.clear();
+      notes.clear();
+    },
+  };
+}
+
+module.exports = { createConnectorsSection, toRow, buttonOf, keyOf, MANAGE_URL };
