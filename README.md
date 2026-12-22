@@ -105,6 +105,8 @@ History starts when you install the extension and is kept for 10 weeks. When the
 
 ### Dashboard and skills
 
+![The dashboard's Skills section. The list shows each skill with its runs, when it last ran and a state menu, grouped into Project, Design plugin and Personal, beside the details of deploy-check. Next to it, Room in the skill list at 33%, split into Yours and Plugins, and the Share skills table with Work and Personal: Has it, Copy here and Different copy. Handwritten notes: every skill your account can use, see how often each one runs, switch any skill on or off, see what fills Claude's skill list, copy a skill to your other account.](images/readme/feature-dashboard.webp)
+
 Click **Open Dashboard** under your accounts to open Account Hub in an editor tab. It starts with **Skills**; the sections marked **Later** come in later versions. Pick an account at the top to see its skills.
 
 - **All skills:** Every skill the account can use in the open project: personal, project, plugin, company and claude.ai skills, and older slash commands. Search, filter and sort them, and pick one to see its full description, folder, allowed tools and state. **Runs** shows how many times each skill ran in the last 30 days.
