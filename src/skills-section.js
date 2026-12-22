@@ -1,0 +1,591 @@
+// Skills section of the dashboard: turns the scanner's result (src/skills.js) into what the Skills view shows for the
+// picked account, keeps it current with a file watcher, adds how often each skill ran (src/skill-usage.js, read in the
+// background), and runs the view's buttons (Open SKILL.md, Reveal folder, Use in chat, What are skills?, New skill, which opens a Claude chat). Writes: a
+// skill's state (`skills:set`), through src/skill-overrides.js, into a settings file; and Copy here on the Across
+// accounts tab (`skills:copy-to`), through src/skills-across.js, which copies a personal skill folder into another
+// account's skills folder. No skill file is ever deleted.
+//
+// The webview never sends a path: buttons name a skill by its `key`, and the file is looked up in the last scan of
+// the account shown. Run: npm test
+'use strict';
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const skills = require('./skills');
+const overrides = require('./skill-overrides');
+const checks = require('./skills-checks');
+const skillUsage = require('./skill-usage');
+const { dataUri } = require('./skill-icons');
+const across = require('./skills-across');
+const { createContextSizes } = require('./context-size');
+
+/** The one page the Skills view opens in the browser (it also passes safeUrl()). */
+const DOCS_URL = 'https://code.claude.com/docs/en/skills';
+/** Header fields shown in the details panel, in this order, with their labels. */
+const DETAIL_FIELDS = [
+  ['argumentHint', 'Arguments'],
+  ['model', 'Model'],
+  ['effort', 'Effort'],
+  ['context', 'Runs in'],
+  ['agent', 'Agent'],
+  ['paths', 'Only for files'],
+  ['disallowedTools', 'Blocked tools'],
+  ['license', 'License'],
+];
+/** Where the context window size the person picked is kept (globalState). Used only when Claude Code doesn't say it. */
+const CONTEXT_KEY = 'skills.contextWindow';
+/** Where New skill's Local option keeps skills, in the home folder: in no project and no account's own folder. */
+const LOCAL_SKILLS = '.claude-shared-skills';
+/** The lines the person fills in under New skill's request, each with what it means. */
+const NEW_LINES = [
+  ['What', 'the task this skill should do'],
+  ['Where', 'when Claude should use it, such as which requests, files or projects'],
+  ['Why', 'the problem it solves for me'],
+  ['Input', 'what I will give it'],
+  ['Output', 'what I want back'],
+];
+/**
+ * The request New skill fills in: what to do and where to save it, then NEW_LINES, each with a blank line to write in.
+ * Claude asks about the ones left empty. Anthropic's skill-creator is asked for in words, not as a /name: not every
+ * account has it, and a /name that isn't there is an error. It can also run test chats, which use up the limits, so
+ * those wait until asked for. `links`: the accounts' skills folders a Local skill is linked into, since Claude Code has
+ * no skills folder that every account reads.
+ */
+const newSkillPrompt = (folder, links = []) =>
+  [
+    `Use the skill-creator skill, if you have it, to create a new Claude Code skill in this folder: ${folder}`,
+    `Save it as ${folder}/<skill-name>/SKILL.md. Don't change or replace a skill that is already there.${links.length ? ` Then link the <skill-name> folder into ${links.join(' and ')}, so every account on this computer can use it.` : ''}`,
+    "If a line below is empty or unclear, ask me before you write the skill. Don't run tests or evals unless I ask.",
+    '',
+    NEW_LINES.map(([k, means]) => `${k} (${means}): `).join('\n\n'),
+  ].join('\n');
+
+const isContext = (v) => typeof v === 'string' && Object.prototype.hasOwnProperty.call(checks.CONTEXTS, v);
+
+/** What each settings file is called in the details panel. */
+const SCOPE_LABEL = {
+  user: "this account's settings",
+  project: "the project's .claude/settings.json",
+  local: "the project's .claude/settings.local.json",
+  managed: "your organization's settings",
+};
+
+/** Why a skill's state can't be changed here, as the view shows it. */
+const LOCK_TEXT = {
+  plugin: "Plugin skills are turned on or off with their plugin, in Claude Code's /plugin, or in your claude.ai settings for a plugin that comes from there.",
+  enterprise: 'Set up by your organization, so it can only be changed there.',
+  managed: "Your organization's settings set its state, so it can only be changed there.",
+  claudeai: 'claude.ai skills are turned on or off in your claude.ai settings.',
+  hidden: 'Another copy with the same name is used. Change the state of that copy.',
+};
+/** What each state is called in notes after a change. */
+const STATE_NAME = { on: 'On', 'name-only': 'Name only', 'user-only': 'You only', off: 'Off', hidden: 'Hidden' };
+/** Which dashboard scope a skill's own override lives in: 'account', 'project' (either project file), 'managed' or ''. */
+function overrideScope(s) {
+  const sc = s.overrideFrom && s.overrideFrom.scope;
+  if (sc === 'user') return 'account';
+  if (sc === 'project' || sc === 'local') return 'project';
+  return sc || '';
+}
+
+/** `~/…` for a path in the home folder, the path itself otherwise. */
+function tilde(p, home = os.homedir()) {
+  if (!p) return '';
+  const rel = path.relative(home, p);
+  if (rel && !rel.startsWith('..') && !path.isAbsolute(rel)) return `~${path.sep}${rel}`;
+  return rel === '' ? '~' : p;
+}
+
+/** Where a skill lives, as the details panel shows it: project skills relative to their project, others with `~`. */
+function shownFolder(s, home) {
+  const at = s.kind === 'command' ? s.path : s.dir;
+  if (s.source === 'project' && s.projectRoot) {
+    const rel = path.relative(s.projectRoot, at);
+    if (rel && !rel.startsWith('..') && !path.isAbsolute(rel)) return rel.split(path.sep).join('/');
+  }
+  return tilde(at, home);
+}
+
+/** Why a skill is in its state, in plain words, most important first. */
+function reasonsText(s) {
+  const out = [];
+  for (const r of s.reasons || []) {
+    if (r === 'override') {
+      const from = s.overrideFrom && SCOPE_LABEL[s.overrideFrom.scope];
+      out.push(from ? `Set in ${from}.` : 'Set in a settings file.');
+    } else if (r === 'deny') out.push('A permission rule stops Claude from starting it.');
+    else if (r === 'disable-model-invocation') out.push('Its SKILL.md says only you start it (disable-model-invocation).');
+    else if (r === 'user-invocable') out.push('Its SKILL.md keeps it out of the / menu (user-invocable: false).');
+    else if (r === 'claudeai-sync-off') out.push('claude.ai skills are turned off in settings (syncClaudeAiSkills).');
+  }
+  return out;
+}
+
+/**
+ * The names a run of this skill may use in the session files: its own, and for a claude.ai skill also the name
+ * without `anthropic-skills:` when no other skill shown has that name. A plugin's server can serve the plugin's skills
+ * too, as `plugin_<plugin>_<server>:<name>`; those names in `ran` (names found in the sessions) count for
+ * `<server>:<name>`.
+ */
+function runNames(s, live, ran = []) {
+  const names = [s.name];
+  const i = s.name.indexOf(':');
+  if (s.source === 'claudeai' && i > 0) {
+    const bare = s.name.slice(i + 1);
+    if (!live.some((o) => o !== s && o.name === bare)) names.push(bare);
+  }
+  if (s.source === 'plugin' && i > 0) names.push(...ran.filter((n) => n.startsWith('plugin_') && n.endsWith(`_${s.name}`)));
+  return names;
+}
+
+/** The fields one row and its details panel need; no file contents beyond the header's own text. */
+function toRow(s, byKey, home, found = { problems: [], safety: [] }) {
+  const f = s.fields || {};
+  const winner = s.hiddenBy ? byKey.get(s.hiddenBy) : null;
+  const details = [];
+  for (const [k, label] of DETAIL_FIELDS) {
+    const v = f[k];
+    if (v === undefined || v === null || v === '') continue;
+    details.push([label, Array.isArray(v) ? v.join(', ') : String(v)]);
+  }
+  return {
+    key: s.key,
+    name: s.name,
+    description: s.description || '',
+    whenToUse: s.whenToUse || '',
+    source: s.source,
+    kind: s.kind,
+    nested: s.nested || '',
+    plugin: s.plugin ? s.plugin.name : '',
+    uploaded: !!(s.plugin && s.plugin.uploaded),
+    pluginLabel: s.plugin ? s.plugin.label || s.plugin.name : '',
+    readOnly: !!s.readOnly,
+    lock: overrides.lockReason(s),
+    lockText: LOCK_TEXT[overrides.lockReason(s)] || '',
+    overrideScope: overrideScope(s),
+    state: s.hiddenBy ? 'hidden' : s.state,
+    invokedBy: s.invokedBy,
+    hiddenBy: winner ? { name: winner.name, source: winner.source, kind: winner.kind } : null,
+    why: reasonsText(s),
+    folder: shownFolder(s, home),
+    symlink: !!s.symlink,
+    allowedTools: f.allowedTools || [],
+    details,
+    lines: (s.body && s.body.lines) || 0,
+    files: s.files || 0,
+    parseError: s.parseError || '',
+    problems: found.problems,
+    safety: found.safety,
+  };
+}
+
+/** Why a copy didn't happen, as the note after Copy here says it. */
+const COPY_FAIL = {
+  exists: 'it is already there. Look again and choose Replace to use this copy instead.',
+  changed: "that account's copy changed since the list was read. Look at it again first.",
+  'too-big': `its folder is too big to copy (over ${across.LIMITS.files.toLocaleString('en-US')} files or ${across.LIMITS.bytes / 1024 / 1024} MB).`,
+  'same-folder': 'both accounts use the same skills folder.',
+  'no-source': 'the copy to copy from is gone.',
+  'no-folder': "that account's folder doesn't exist yet. Sign in with it once first.",
+  uploaded: 'that account has it on claude.ai. Change it there.',
+  'bad-name': "its folder name can't be copied.",
+  'not-saved': "its files couldn't be written.",
+};
+
+/**
+ * The note after Copy here or Copy all missing: { tone, text, id }. `done` is [{ name, from, replaced, backup,
+ * skipped }], `failed` [{ name, reason }]; labels maps account ids to names.
+ */
+function copyNote({ done, failed, to, labels, home, id }) {
+  const toName = labels[to] || 'the account';
+  const parts = [];
+  if (done.length === 1) {
+    const d = done[0];
+    parts.push(`/${d.name} ${d.replaced ? 'replaced' : 'copied'} in ${toName} with ${labels[d.from] || 'the other account'}'s copy. Claude Code sessions you start with ${toName} from now on can use it.`);
+    if (d.backup) parts.push(`The old copy was moved to ${tilde(d.backup, home)}, nothing was deleted.`);
+  } else if (done.length > 1) {
+    const names = done.map((d) => `/${d.name}`);
+    parts.push(`${done.length} skills copied to ${toName}: ${names.slice(0, 5).join(', ')}${names.length > 5 ? ` and ${names.length - 5} more` : ''}.`);
+  }
+  const skipped = done.reduce((n, d) => n + (d.skipped || 0), 0);
+  if (skipped) parts.push(`${skipped} file link${skipped === 1 ? '' : 's'} pointing outside the skill folder ${skipped === 1 ? 'was' : 'were'} left out.`);
+  for (const f of failed.slice(0, 3)) parts.push(`/${f.name} was not copied: ${COPY_FAIL[f.reason] || COPY_FAIL['not-saved']}`);
+  if (failed.length > 3) parts.push(`${failed.length - 3} more were not copied.`);
+  return { tone: failed.length ? (done.length ? 'warn' : 'error') : 'ok', text: parts.join(' '), id };
+}
+
+/** Sources in the order the filters show them. */
+/** The filters' order. A skill the person uploaded to claude.ai comes as a plugin but counts as personal (groupOf). */
+const SOURCES = ['project', 'enterprise', 'claudeai', 'plugin', 'personal'];
+const groupOf = (r) => (r.uploaded ? 'personal' : r.source);
+
+/**
+ * The data the Skills view gets for one scan result: { skills: [row], summary, sources, errors, hasWorkspace, docsUrl }.
+ * `summary.listed` counts the skills Claude can start (it sees their names); `summary.limited` those that are off
+ * or name only. Hidden copies (another copy of the same name wins) are listed but not counted.
+ */
+function viewData(result, { hasWorkspace = false, home = os.homedir(), contextWindow = '200k', contextSize = { state: 'unknown' }, otherModels = null, runs = null, usageAvailable = runs !== null, claudeIcon = '', now = Date.now() } = {}) {
+  const byKey = new Map(result.skills.map((s) => [s.key, s]));
+  const found = checks.checkAll(result);
+  const sum = skills.summarize(result.skills);
+  const live = result.skills.filter((s) => !s.hiddenBy);
+  // Uses per skill once the session files are read. A hidden copy never runs: its runs belong to the copy used.
+  // A project skill counts only sessions that ran in its project.
+  const ran = [...new Set((runs || []).map((r) => r.name))];
+  const rows = result.skills.map((s) => {
+    const row = toRow(s, byKey, home, found.byKey.get(s.key));
+    row.usage = runs && !s.hiddenBy ? skillUsage.usageOf(runs, runNames(s, live, ran), { root: s.source === 'project' ? s.projectRoot || '' : '', personal: s.source === 'personal', now }) : null;
+    return row;
+  });
+  const summary = {
+    total: sum.total,
+    listed: live.filter((s) => s.invokedBy === 'both' || s.invokedBy === 'claude').length,
+    on: sum.on,
+    limited: sum.off + sum.nameOnly,
+    off: sum.off,
+    nameOnly: sum.nameOnly,
+    userOnly: sum.userOnly,
+    hidden: sum.hidden,
+    commands: live.filter((s) => s.kind === 'command').length,
+    bySource: rows.filter((r) => r.state !== 'hidden').reduce((o, r) => ({ ...o, [groupOf(r)]: (o[groupOf(r)] || 0) + 1 }), {}),
+    listingChars: sum.listingChars,
+  };
+  const present = new Set(rows.map(groupOf));
+  return {
+    skills: rows,
+    summary,
+    sources: SOURCES.filter((s) => present.has(s)),
+    // Icons by 'plugin:<name>' and 'claudeai' (data: images).
+    icons: { ...(result.icons || {}), ...(claudeIcon ? { claudeai: claudeIcon } : {}) },
+    hasCommands: rows.some((r) => r.kind === 'command'),
+    errors: (result.errors || []).slice(0, 20).map((e) => `${tilde(e.file, home)}: ${e.error}`),
+    errorCount: (result.errors || []).length,
+    hasWorkspace,
+    checks: {
+      budget: found.budget,
+      clashes: found.clashes,
+      shellOff: found.shellOff,
+      contextWindow: isContext(contextWindow) ? contextWindow : '200k',
+      // The account's own model and its size: { state: 'ready', model, tokens, budget } or { state: 'reading' |
+      // 'unknown' | 'signed-out' }; the picked size counts only when Claude Code doesn't say one.
+      context: contextSize.state === 'ready' ? { state: 'ready', ...sized(contextSize.value, found.budget) } : { state: contextSize.state },
+      // Other models, read once the person opens them: null, { state: 'reading' | 'unknown' } or { state: 'ready', list }.
+      others: !otherModels ? null : otherModels.state === 'ready' ? { state: 'ready', list: otherModels.value.filter((c) => !contextSize.value || c.name !== contextSize.value.name).map((c) => sized(c, found.budget)) } : { state: otherModels.state },
+      // Things to look at: same-name groups, skills with a problem worth fixing, and skills that run commands or skip prompts.
+      count: found.clashes.length + rows.filter((r) => r.problems.some((p) => p.level !== 'info') || r.safety.some((x) => !x.off)).length,
+    },
+    personalFolder: tilde(path.join(result.configDir, 'skills'), home),
+    usage: { available: usageAvailable, ready: !!runs, days: skillUsage.WINDOW_DAYS },
+    docsUrl: DOCS_URL,
+    // Where each scope saves, for the note under the state control.
+    files: {
+      account: tilde(path.join(result.configDir, 'settings.json'), home),
+      project: projectRootOf(result) ? '.claude/settings.local.json' : '',
+    },
+  };
+}
+
+/**
+ * When this account's claude.ai skills were last synced (ms): Claude Code writes the manifest next to them on every
+ * sync (its own `lastUpdated` is when a skill last changed). 0 when there are none.
+ */
+async function syncedAt(result) {
+  const s = result.skills.find((x) => x.source === 'claudeai');
+  if (!s) return 0;
+  return fs.promises.stat(path.join(path.dirname(s.dir), 'manifest.json')).then((st) => st.mtimeMs, () => 0);
+}
+
+/** A model and its context size as the view shows it, with the skill list's room in it. */
+const sized = (c, budget) => ({ model: c.name, tokens: c.tokens, budget: checks.roomFor(c.tokens, budget) });
+
+/** The folder "This project" writes to: the first open folder, as scan() lists them. */
+function projectRootOf(result) {
+  const roots = (result.settings && result.settings.projectRoots) || [];
+  return roots[0] || null;
+}
+
+/** The plain-words note shown after a change: { tone: 'ok' | 'warn' | 'error', text, id }. */
+function changeNote(check, result, home) {
+  const { names, state, scope, skipped, file, error } = check;
+  const id = check.id;
+  if (error) {
+    const where = error.file ? tilde(error.file, home) : '';
+    const text = {
+      'not-json': `Nothing was saved: ${where} isn't valid JSON. Fix the file, then try again.`,
+      'bad-overrides': `Nothing was saved: skillOverrides in ${where} isn't a list of skills. Fix the file, then try again.`,
+      'no-access': `Nothing was saved: ${where} can't be written.`,
+      'no-project': 'Open a folder to save a state for this project.',
+    }[error.reason] || `Nothing was saved to ${where || 'the settings file'}.`;
+    return { tone: 'error', text, id };
+  }
+  const by = new Map();
+  for (const s of result.skills) if (!s.hiddenBy && !by.has(s.name)) by.set(s.name, s);
+  const missed = [];
+  for (const name of names) {
+    const s = by.get(name);
+    if (!s || s.state === state) continue;
+    const later = s.overrideFrom && overrideScope(s) !== scope && s.reasons.includes('override') ? SCOPE_LABEL[s.overrideFrom.scope] : '';
+    const why = later ? `${later} sets it, and that wins.` : reasonsText(s).filter((w) => !w.startsWith('Set in'))[0] || '';
+    missed.push(`/${name} is ${STATE_NAME[s.state] || s.state}${why ? `: ${why.charAt(0).toLowerCase()}${why.slice(1)}` : '.'}`);
+  }
+  const where = scope === 'project' ? ".claude/settings.local.json (this project, on this computer only)" : tilde(file, home);
+  const count = names.length === 1 ? `/${names[0]}` : `${names.length} skills`;
+  const parts = [`${count} set to ${STATE_NAME[state]} in ${where}. Claude Code sessions you start from now on use it.`];
+  if (skipped) parts.push(`${skipped} skipped: their state can't be changed here.`);
+  if (missed.length) parts.push(`Still different: ${missed.slice(0, 3).join(' ')}${missed.length > 3 ? ` And ${missed.length - 3} more.` : ''}`);
+  return { tone: missed.length || skipped ? 'warn' : 'ok', text: parts.join(' '), id };
+}
+
+/**
+ * The section's provider for `dashboard.registerSection('skills', …)`.
+ *
+ * host: {
+ *   workspaceFolders(): string[]           open folders (file paths)
+ *   openFile(file), reveal(file), openUrl(url)
+ *   openChat?(prompt)                       opens a Claude Code chat with the prompt filled in, not sent
+ *   claudeIcon?()                           path of the Claude icon in the installed Claude Code extension, or ''
+ *   usageSources?(account)                  where to read its session files (see skill-usage readRuns); no usage without it
+ *   accounts?()                             the account list ({ id, label, configDir, folder, active }), for the
+ *                                           Share skills tab; without it only the shown account is compared
+ *   home?                                   tests point this at a temp folder
+ *   managedDir?                             tests pass null to skip company skills
+ *   context?                                { run(account, args), signedIn(account) } for reading the account's model and
+ *                                           its context size with `claude` (src/context-size.js); without it the size is picked
+ *   state?                                  a Memento (globalState) that keeps the picked context window size
+ * }
+ * cache: a skills.createCache() (tests pass their own); usageCache: a skill-usage createUsageCache(); onChange(): called
+ * when watched files change or a usage read finishes.
+ */
+function createSkillsSection({ host, cache = skills.createCache(), usageCache = skillUsage.createUsageCache(), onChange = () => {}, acrossView = across.createAcross({ home: host.home }) }) {
+  /** Last scan per account id, for looking up a key the webview names. */
+  const last = new Map();
+  /** The last change, checked against the next scan of that account to say what happened. */
+  let check = null;
+  let noteSeq = 0;
+  /** Changes run one after another, so two quick clicks never read and write the same file at once. */
+  let queue = Promise.resolve();
+  let watcher = null;
+  let watchKey = '';
+  /** The tab shown: 'list' or 'across' (the Share skills tab reads every account, so only while it shows). */
+  let tab = 'list';
+  /** The last across-accounts view, for checking a copy against what was shown; and the note after a copy. */
+  let lastAcross = null;
+  let acrossNote = null;
+  const sizes = host.context ? createContextSizes(host.context) : null;
+  /** Accounts whose Other models list was opened: only those are read. */
+  const othersOpen = new Set();
+  const accountList = (acc) => {
+    const list = typeof host.accounts === 'function' ? host.accounts() || [] : [];
+    return list.length ? list : [acc];
+  };
+
+  const optsFor = (acc) => {
+    const o = { account: { id: acc.id, configDir: acc.configDir || '', accountUuid: acc.accountUuid || '' }, workspaceFolders: host.workspaceFolders() };
+    if (host.home) o.home = host.home;
+    if (host.managedDir !== undefined) o.managedDir = host.managedDir;
+    return o;
+  };
+
+  /** Why Use in chat can't start a skill, or ''. Chats run on the active account, so the shown account must be that one, except for skills every account gets. */
+  function chatBlock(s, acc) {
+    if (s.hiddenBy) return 'Another skill with the same name is used instead.';
+    if (s.invokedBy !== 'both' && s.invokedBy !== 'you') return s.state === 'off' ? 'This skill is off. Turn it on to use it.' : 'Only Claude can start this skill.';
+    const active = accountList(acc).find((a) => a.active);
+    if (!active || active.id === acc.id || s.source === 'project' || s.source === 'enterprise') return '';
+    return `Chats run on ${active.label || 'your active account'}. Switch to ${acc.label || 'this account'} to use its skills.`;
+  }
+
+  /** Where New skill can put a skill: the shown account's own folder, the first open project, or this computer for every account. */
+  function newPlaces(acc) {
+    const home = optsFor(acc).home || os.homedir();
+    const show = (...parts) => tilde(path.join(...parts), home);
+    const r = last.get(acc.id);
+    const root = r && projectRootOf(r);
+    const all = accountList(acc);
+    const own = all.find((a) => a.id === acc.id) || acc;
+    const folderFor = (a) => show(a.folder || skills.folderOf(a, home), 'skills');
+    return {
+      account: { label: own.label || 'This account', folder: folderFor(own) },
+      project: root ? { label: path.basename(root), folder: show(root, '.claude', 'skills') } : null,
+      local: { folder: show(home, LOCAL_SKILLS), links: [...new Set(all.map(folderFor))] },
+    };
+  }
+
+  /** Watches the shown account's folders only; a new account or workspace moves the watch. */
+  function watchFor(opts) {
+    const key = cache.keyOf(opts);
+    if (key === watchKey && watcher) return;
+    stopWatching();
+    watchKey = key;
+    watcher = cache.watch(opts, onChange);
+  }
+  function stopWatching() {
+    if (watcher) watcher.dispose();
+    watcher = null;
+    watchKey = '';
+  }
+
+  const find = (acc, key) => {
+    const r = last.get(acc.id);
+    return r && typeof key === 'string' ? r.skills.find((s) => s.key === key) || null : null;
+  };
+
+  /**
+   * { type: 'skills:set', keys: [key], state, scope }: saves the state for every named skill that can be changed,
+   * then reloads the list, whose first answer carries a note on what happened.
+   */
+  async function setState(m, acc, dash) {
+    const r = last.get(acc.id);
+    if (!r || !Array.isArray(m.keys) || !overrides.STATES.includes(m.state) || !overrides.SCOPES.includes(m.scope)) return;
+    const picked = m.keys.slice(0, 1000).map((k) => find(acc, k)).filter(Boolean);
+    const names = [...new Set(picked.filter((s) => !overrides.lockReason(s)).map((s) => s.name))];
+    const skipped = picked.filter((s) => overrides.lockReason(s)).length;
+    if (!names.length && !skipped) return;
+    const opts = optsFor(acc);
+    check = { id: ++noteSeq, accountId: acc.id, names, state: m.state, scope: m.scope, skipped, file: '' };
+    if (names.length) {
+      try {
+        const out = await overrides.setState({
+          scope: m.scope,
+          state: m.state,
+          names,
+          configDir: r.configDir,
+          projectRoots: (r.settings && r.settings.projectRoots) || [],
+          managed: opts.managedDir === undefined ? skills.managedDir() : opts.managedDir,
+        });
+        check.file = out.file;
+      } catch (e) {
+        check.error = e instanceof overrides.SettingsFileError ? { file: e.file, reason: e.reason } : { file: null, reason: 'not-saved' };
+      }
+    }
+    cache.invalidate(opts);
+    if (dash && typeof dash.load === 'function') return dash.load('skills', true);
+  }
+
+  /**
+   * { type: 'skills:copy-to', to, names: [name], replace?, expect? }: copies each named personal skill into the
+   * account `to`, from the copy the view compares with (row.from). Only skills missing there are copied, unless
+   * `replace` is set for one skill whose copy there differs; then `expect` must still be the hash the view showed.
+   */
+  async function copyTo(m, acc, dash) {
+    const list = accountList(acc);
+    const view = lastAcross;
+    const bad = !view || typeof m.to !== 'string' || !Array.isArray(m.names) || !view.accounts.some((a) => a.id === m.to);
+    if (bad) return dash && typeof dash.load === 'function' ? dash.load('skills', true) : undefined;
+    const replace = m.replace === true && m.names.length === 1;
+    const done = [];
+    const failed = [];
+    for (const name of [...new Set(m.names)].slice(0, 500)) {
+      const row = typeof name === 'string' ? view.rows.find((r) => r.name === name) : null;
+      const cell = row && row.cells[m.to];
+      if (!row || !cell || row.from === m.to) continue;
+      if (cell.state === 'has') continue;
+      // An upload is changed on claude.ai; a folder next to it would only make a second skill.
+      if (cell.uploaded) {
+        failed.push({ name, reason: 'uploaded' });
+        continue;
+      }
+      if (cell.state === 'differs' && !replace) {
+        failed.push({ name, reason: 'exists' });
+        continue;
+      }
+      // Replacing needs the hash of the copy the person saw, so a copy that changed since is never replaced.
+      if (cell.state === 'differs' && !/^[0-9a-f]{64}$/.test(String(m.expect || ''))) {
+        failed.push({ name, reason: 'changed' });
+        continue;
+      }
+      try {
+        const out = await acrossView.copy(list, { name, from: row.from, to: m.to, replace: cell.state === 'differs', expect: cell.state === 'differs' ? String(m.expect || '') : '' });
+        done.push({ name, from: row.from, ...out });
+      } catch (e) {
+        failed.push({ name, reason: e instanceof across.CopyError ? e.reason : 'not-saved' });
+      }
+    }
+    const labels = Object.fromEntries(view.accounts.map((a) => [a.id, a.label]));
+    // Even with nothing to copy the list is sent again, so the view stops waiting.
+    if (done.length || failed.length) acrossNote = copyNote({ done, failed, to: m.to, labels, home: host.home, id: ++noteSeq });
+    acrossView.invalidate();
+    cache.invalidate();
+    if (dash && typeof dash.load === 'function') return dash.load('skills', true);
+  }
+
+  return {
+    async load(acc, { force } = {}) {
+      const opts = optsFor(acc);
+      if (force) cache.invalidate(opts);
+      watchFor(opts);
+      const result = await cache.get(opts);
+      last.set(acc.id, result);
+      const contextWindow = (host.state && host.state.get(CONTEXT_KEY)) || '200k';
+      // Usage is read in the background: the list shows at once, and again with the numbers when they are in.
+      const canRead = typeof host.usageSources === 'function';
+      const hit = canRead ? usageCache.get(acc.id, host.usageSources(acc), () => onChange(), { force }) : null;
+      // So are the model this account starts with and its context size.
+      const contextSize = sizes ? sizes.own(acc, () => onChange(), { force }) : { state: 'unknown' };
+      const otherModels = sizes && othersOpen.has(acc.id) ? sizes.others(acc, () => onChange(), { force }) : null;
+      const data = viewData(result, { hasWorkspace: opts.workspaceFolders.length > 0, home: opts.home, contextWindow, contextSize, otherModels, runs: hit ? hit.runs : null, usageAvailable: canRead, claudeIcon: host.claudeIcon ? await dataUri(host.claudeIcon() || '') : '' });
+      if (check && check.accountId === acc.id) {
+        data.note = changeNote(check, result, opts.home);
+        check = null;
+      }
+      data.skills.forEach((row) => (row.chatBlock = chatBlock(find(acc, row.key), acc)));
+      // Claude Code loads no claude.ai skills for a signed-out account; the files from the last sync are still listed.
+      data.signedOut = host.context && !host.context.signedIn(acc) ? { syncedAt: await syncedAt(result) } : null;
+      data.newPlaces = newPlaces(acc);
+      data.tab = tab;
+      if (tab === 'across') {
+        try {
+          lastAcross = await acrossView.view(accountList(acc), acc.id, { force });
+          data.across = lastAcross;
+        } catch (e) {
+          data.acrossError = "Couldn't read the other accounts' skills.";
+        }
+        if (acrossNote) data.acrossNote = acrossNote;
+        acrossNote = null;
+      }
+      return data;
+    },
+    async onMessage(m, acc, dash) {
+      if (m.type === 'skills:docs') return host.openUrl(DOCS_URL);
+      if (m.type === 'skills:set' || m.type === 'skills:copy-to') {
+        const run = queue.then(() => (m.type === 'skills:set' ? setState(m, acc, dash) : copyTo(m, acc, dash)));
+        queue = run.catch(() => {});
+        return run;
+      }
+      if (m.type === 'skills:new') {
+        // { place: 'account' | 'project' | 'local' }: the place is looked up in newPlaces(), never a path.
+        const to = ['account', 'project', 'local'].includes(m.place) ? newPlaces(acc)[m.place] : null;
+        return to && typeof host.openChat === 'function' ? host.openChat(newSkillPrompt(to.folder, to.links)) : undefined;
+      }
+      if (m.type === 'skills:context') return isContext(m.value) && host.state ? host.state.update(CONTEXT_KEY, m.value) : undefined;
+      if (m.type === 'skills:models') {
+        if (!sizes) return;
+        if (m.open === true) othersOpen.add(acc.id);
+        else othersOpen.delete(acc.id);
+        return m.open === true && dash && typeof dash.load === 'function' ? dash.load('skills') : undefined;
+      }
+      if (m.type === 'skills:tab') {
+        const next = m.tab === 'across' ? 'across' : 'list';
+        if (next === tab) return;
+        tab = next;
+        if (dash && typeof dash.load === 'function') return dash.load('skills');
+        return;
+      }
+      const s = find(acc, m.key);
+      if (!s) return;
+      if (m.type === 'skills:open') return host.openFile(s.path);
+      if (m.type === 'skills:reveal') return host.reveal(s.kind === 'command' ? s.path : s.dir);
+      // The command is filled in with room for more; the person sends it.
+      if (m.type === 'skills:use' && chatBlock(s, acc) === '' && typeof host.openChat === 'function') return host.openChat(`/${s.name} `);
+    },
+    /** The workspace folders changed: the next load scans them. */
+    invalidate() {
+      cache.invalidate();
+    },
+    /** The dashboard tab closed: stop watching until it opens again. */
+    onClose: stopWatching,
+    dispose: stopWatching,
+  };
+}
+
+module.exports = { createSkillsSection, viewData, reasonsText, shownFolder, runNames, tilde, changeNote, copyNote, overrideScope, newSkillPrompt, DOCS_URL };

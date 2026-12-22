@@ -501,6 +501,18 @@
       </section>`;
   }
 
+  /** The New tag on Open Dashboard: true in a release that adds something to the dashboard, false in the others. */
+  const DASHBOARD_NEW = true;
+  /** Under the accounts: opens the dashboard tab, where there is room for more. */
+  function dashboardLink() {
+    return `
+      <div class="dash-link-row">
+        <button type="button" class="dash-link" data-action="openDashboard">
+          ${icon('sparkle', 'sm')}<span class="dash-link-text">Open Dashboard</span>${DASHBOARD_NEW ? '<span class="tag-new">New</span>' : ''}
+        </button>
+      </div>`;
+  }
+
   function addSection() {
     if (!ui.addOpen) {
       return `
@@ -591,7 +603,7 @@
     const anyIn = state.accounts.some((a) => a.signedIn);
     const signingIn = state.accounts.filter((a) => a.pending === 'login');
     const main = anyIn
-      ? `<ul class="list" aria-label="Claude accounts">${ordered().map(accountCard).join('')}</ul>${addSection()}${ratingCard()}${menuHtml()}`
+      ? `<ul class="list" aria-label="Claude accounts">${ordered().map(accountCard).join('')}</ul>${dashboardLink()}${addSection()}${ratingCard()}${menuHtml()}`
       : signingIn.length
         ? `<ul class="list" aria-label="Claude accounts">${signingIn.map(accountCard).join('')}</ul>`
         : emptyState();

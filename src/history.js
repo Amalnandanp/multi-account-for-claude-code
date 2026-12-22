@@ -668,6 +668,7 @@ module.exports = {
   weekBounds,
   dayView,
   modelsView,
+  sessionFiles,
   modelName,
   tokensOf,
   WEEK,
