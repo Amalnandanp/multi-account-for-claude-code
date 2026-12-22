@@ -599,7 +599,8 @@
     if (!s) return '';
     const row = (k, v) => `<dt>${esc(k)}</dt><dd>${v}</dd>`;
     const src = `${badge(s, esc)}${s.nested ? ` <span class="muted">in ${esc(s.nested)}</span>` : ''}`;
-    const size = s.kind === 'command' ? `${count(s.lines)} lines` : `${count(s.lines)} lines${s.files ? ` · ${count(s.files)} more file${s.files === 1 ? '' : 's'}` : ''}`;
+    const lines = `${count(s.lines)} line${s.lines === 1 ? '' : 's'}`;
+    const size = s.kind === 'command' ? lines : `${lines}${s.files ? ` · ${count(s.files)} more file${s.files === 1 ? '' : 's'}` : ''}`;
     const why = s.why.length ? `<ul class="sk-why">${s.why.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : '';
     const notes = [];
     if (s.hiddenBy) {
