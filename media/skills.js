@@ -498,7 +498,7 @@
     const opt = (v, label, cur) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(label)}</option>`;
     return `
       <div class="sk-toolbar">
-        <input type="search" class="sk-search" data-act="skills-search" placeholder="Search skills" aria-label="Search skills by name or description" value="${esc(ui.q)}" spellcheck="false">
+        <span class="sk-search-box">${icon('search', 'xs')}<input type="search" class="sk-search" data-act="skills-search" placeholder="Search skills" aria-label="Search skills by name or description" value="${esc(ui.q)}" spellcheck="false"></span>
         <div class="sk-chips" role="group" aria-label="Source">${chips}</div>
         <div class="sk-filters"><select class="sk-select" data-act="skills-state" aria-label="State">${states.map((v) => opt(v, v === 'all' ? 'All states' : STATE[v][0], ui.state)).join('')}</select>
         <select class="sk-select" data-act="skills-sort" aria-label="Sort by">${Object.entries(SORTS).map(([v, l]) => opt(v, `Sort: ${l}`, ui.sort)).join('')}</select></div>

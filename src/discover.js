@@ -1,14 +1,19 @@
-// Discover skills (a tab of the Skills section): one search over Claude Code's own plugin list (src/plugins.js), always,
-// and skills.sh with GitHub's stars and dates (src/skill-store.js), only while "Also search skills.sh" is ticked. The
-// two run side by side, so one that fails never hides the other. The webview names a result by its `id`, looked up in
+// Discover skills (a tab of the Skills section): one search over the ticked sources, Claude Code's own plugin list
+// (src/plugins.js, ticked by default) and skills.sh with GitHub's stars and dates (src/skill-store.js, off by default). At
+// least one stays ticked. Descriptions of skills.sh results are read when their row is on screen. The two run side by side, so one that fails never hides the other. The webview names a result by its `id`, looked up in
 // the last search, and a place by 'account' | 'project' | 'local'; it never sends a path or an address. Run: npm test
 'use strict';
 const path = require('path');
 const { searchPlugins, createPlugins } = require('./plugins');
-const { createStore, installSkill, reviewCopy } = require('./skill-store');
+const { createStore, installSkill, reviewCopy, NEVER, LIMITS } = require('./skill-store');
 
-/** globalState: is "Also search skills.sh" ticked? Off until the person ticks it. */
+/** globalState: is skills.sh ticked? Off until the person ticks it. */
 const WEB_KEY = 'discover.web';
+/** globalState: are Claude Code plugins ticked? On until the person unticks them. */
+const PLUGINS_KEY = 'discover.plugins';
+/** Descriptions that arrive close together are drawn together. */
+const DRAW_MS = 200;
+const AT_ONCE = 6;
 const MAX_QUERY = 100;
 
 const WEB_FAIL = {
@@ -40,7 +45,7 @@ const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
  * and openChat(prompt). changed(): draw the section again. places(acc): { account: { label, base, dir }, project: { label,
  * base, dir } | null, local: { base, dir, links } }. reviewPrompt(file, kind).
  */
-function createDiscover({ host, changed, places, reviewPrompt, plugins = createPlugins({ run: host.run }), store = createStore() }) {
+function createDiscover({ host, changed, places, reviewPrompt, plugins = createPlugins({ run: host.run, folder: (acc) => places(acc).account.base }), store = createStore() }) {
   let accountId = '';
   let seq = 0;
   let noteSeq = 0;
@@ -49,9 +54,10 @@ function createDiscover({ host, changed, places, reviewPrompt, plugins = createP
   let queue = Promise.resolve();
 
   function blank() {
-    return { q: '', plugins: null, web: null, stars: new Map(), picked: '', detail: null, busy: '', note: null };
+    return { q: '', plugins: null, web: null, stars: new Map(), about: new Map(), asked: new Set(), listed: new Set(), hidden: new Set(), picked: '', detail: null, busy: '', note: null };
   }
   const webOn = () => !!(host.state && host.state.get(WEB_KEY) === true);
+  const pluginsOn = () => !webOn() || host.state.get(PLUGINS_KEY) !== false;
   const allRows = () => [...((s.plugins && s.plugins.rows) || []), ...((s.web && s.web.rows) || [])];
   const find = (id) => (typeof id === 'string' ? allRows().find((r) => r.id === id) || null : null);
 
@@ -70,11 +76,11 @@ function createDiscover({ host, changed, places, reviewPrompt, plugins = createP
     const mine = ++seq;
     s = { ...blank(), note: s.note, q: words };
     if (words.length < 2) return changed();
-    s.plugins = { state: 'loading', rows: [], total: 0 };
+    s.plugins = pluginsOn() ? { state: 'loading', rows: [], total: 0 } : null;
     s.web = webOn() ? { state: 'loading', rows: [], total: 0 } : null;
     changed();
     const live = () => mine === seq;
-    const own = loadPlugins(acc, live, force);
+    const own = s.plugins ? loadPlugins(acc, live, force) : null;
     const web = s.web ? loadWeb(live) : null;
     return Promise.all([own, web]).then(() => (live() && webOn() ? loadStars(live) : undefined));
   }
@@ -104,6 +110,52 @@ function createDiscover({ host, changed, places, reviewPrompt, plugins = createP
     if (!live()) return;
     s.web = next;
     changed();
+  }
+
+  /** Reads the descriptions of the skills.sh results that are on screen, a few at a time. */
+  async function see(ids) {
+    const mine = seq;
+    const at = s;
+    const live = () => mine === seq && at === s;
+    const todo = ids.map(find).filter((r) => r && r.kind === 'skill' && r.repo && !at.asked.has(r.id));
+    for (const r of todo) at.asked.add(r.id);
+    let timer = null;
+    const draw = () => {
+      timer = null;
+      if (live()) changed();
+    };
+    const read = async (rows, last) => {
+      const queue = [...rows];
+      const unknown = [];
+      const work = async () => {
+        for (let r = queue.shift(); r && live(); r = queue.shift()) {
+          let got = { description: '', tag: '' }; // Not reached: it can still be opened, which says why.
+          try {
+            got = await store.about({ id: r.id, repo: r.repo, name: r.name }, (repo) => at.listed.has(repo));
+          } catch {}
+          if (!got && !last) {
+            unknown.push(r);
+            continue;
+          }
+          at.about.set(r.id, got || { description: '', tag: '' });
+          if (got && got.reason) at.hidden.add(r.id);
+          if (!timer) timer = setTimeout(draw, DRAW_MS);
+        }
+      };
+      await Promise.all(Array.from({ length: AT_ONCE }, work));
+      return unknown;
+    };
+    // In none of the usual folders: read the file lists of the repositories that hold the most of these. GitHub answers 60
+    // of those an hour, so a search uses only a few.
+    const left = await read(todo, false);
+    const holds = new Map();
+    for (const r of left) if (!at.listed.has(r.repo)) holds.set(r.repo, (holds.get(r.repo) || 0) + 1);
+    for (const [repo] of [...holds].sort((a, b) => b[1] - a[1]).slice(0, Math.max(0, LIMITS.trees - at.listed.size))) at.listed.add(repo);
+    await read(left, true);
+    if (timer) {
+      clearTimeout(timer);
+      draw();
+    }
   }
 
   const repoOf = (r) => (r.kind === 'plugin' ? (r.place && r.place.repo) || '' : r.repo);
@@ -136,6 +188,7 @@ function createDiscover({ host, changed, places, reviewPrompt, plugins = createP
       detail = { id: row.id, state: 'ok', ...(row.kind === 'plugin' ? { holds: await store.plugin(row) } : { skill: await store.skill(row) }) };
     } catch (e) {
       const reason = (e && e.reason) || 'offline';
+      if (at === seq && row.kind === 'skill' && NEVER.has(reason)) s.hidden.add(row.id);
       detail = row.kind === 'plugin' ? { id: row.id, state: 'ok' } : { id: row.id, state: 'error', text: WEB_FAIL[reason] || WEB_FAIL.offline, gone: reason === 'gone', again: reason !== 'gone' && reason !== 'bad-files' && reason !== 'too-big' };
     }
     if (at !== seq || s.picked !== row.id) return;
@@ -223,27 +276,35 @@ function createDiscover({ host, changed, places, reviewPrompt, plugins = createP
   function view(acc, { have, keyAt }) {
     show(acc);
     const web = webOn();
-    const row = (r) => ({
+    const row = (r) => {
+      const about = r.kind === 'skill' ? s.about.get(r.id) : null;
+      return {
       id: r.id,
       kind: r.kind,
       name: r.name,
       by: r.kind === 'plugin' ? (r.place ? r.place.repo.split('/')[0] : r.marketplace) : r.by,
-      description: r.description || '',
+      owner: web ? store.ownerOf(repoOf(r)) : 0,
+      description: (about ? about.description : r.description) || '',
+      pending: r.kind === 'skill' && !!r.repo && !about,
+      tag: (about ? about.tag : r.tag) || '',
       installs: r.installs,
       stars: web ? (s.stars.has(repoOf(r).toLowerCase()) ? s.stars.get(repoOf(r).toLowerCase()) : null) : undefined,
       state: r.kind === 'plugin' ? (r.installed ? (r.enabled ? 'installed' : 'off') : '') : have(r.name) ? 'installed' : r.repo ? '' : 'gone',
       github: !!repoOf(r),
-    });
+      };
+    };
     const group = (g) => g && { state: g.state, total: g.total, rows: g.rows.map(row) };
+    // Skills that can't be installed are not listed.
+    const can = s.web && s.web.rows.filter((r) => r.repo && !s.hidden.has(r.id));
     const picked = find(s.picked);
     const d = s.detail && s.detail.id === s.picked ? s.detail : null;
     const k = d && d.skill;
     const to = places(acc);
     return {
       q: s.q,
-      web,
+      sources: { plugins: pluginsOn(), web },
       plugins: group(s.plugins),
-      skills: group(s.web),
+      skills: s.web && group({ ...s.web, total: can.length, rows: can }),
       picked: picked && {
         ...row(picked),
         marketplace: picked.marketplace || '',
@@ -267,10 +328,14 @@ function createDiscover({ host, changed, places, reviewPrompt, plugins = createP
     switch (m.type) {
       case 'discover:search':
         return typeof m.q === 'string' ? search(acc, m.q) : undefined;
-      case 'discover:web':
-        if (!host.state || typeof m.on !== 'boolean') return;
-        await host.state.update(WEB_KEY, m.on);
+      case 'discover:source':
+        if (!host.state || typeof m.on !== 'boolean' || !['plugins', 'web'].includes(m.source)) return;
+        // One of the two always stays ticked.
+        if (!m.on && !(m.source === 'web' ? pluginsOn() : webOn())) return changed();
+        await host.state.update(m.source === 'web' ? WEB_KEY : PLUGINS_KEY, m.on);
         return s.q ? search(acc, s.q) : changed();
+      case 'discover:see':
+        return Array.isArray(m.ids) ? see(m.ids.slice(0, LIMITS.results)) : undefined;
       case 'discover:pick':
         return open(m.id);
       case 'discover:again':
@@ -313,4 +378,4 @@ function createDiscover({ host, changed, places, reviewPrompt, plugins = createP
   return { view, onMessage, change, search };
 }
 
-module.exports = { WEB_KEY, createDiscover };
+module.exports = { WEB_KEY, PLUGINS_KEY, createDiscover };

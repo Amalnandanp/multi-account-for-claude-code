@@ -1,6 +1,6 @@
 // skills.sh and GitHub for the Discover skills tab. The only file in the extension that uses the network, and only
-// after the person ticks "Also search skills.sh": it sends the search words to skills.sh, and asks GitHub for stars,
-// dates and the files of a skill they open. Four fixed hosts, https, no cookies or sign-in, answers with a size limit.
+// after the person ticks skills.sh as a source: it sends the search words to skills.sh, and asks GitHub for stars, dates,
+// the SKILL.md of the results on screen and the files of a skill they open. Four fixed hosts, https, no cookies or sign-in, answers with a size limit.
 //
 // A skill is read at one commit, and every file is checked against the hash GitHub's file list gives for it, so what is
 // installed is what was shown. installSkill() writes a skill's files into a skills folder: never over one that is
@@ -17,7 +17,7 @@ const checks = require('./skills-checks');
 const { WORK_DIR, CopyError, safeName } = require('./skills-across');
 
 const HOSTS = new Set(['skills.sh', 'www.skills.sh', 'api.github.com', 'raw.githubusercontent.com']);
-const LIMITS = { files: 200, bytes: 5 * 1024 * 1024, answer: 20 * 1024 * 1024, text: 40000, results: 30, headers: 20 };
+const LIMITS = { files: 200, bytes: 5 * 1024 * 1024, answer: 20 * 1024 * 1024, text: 40000, results: 30, headers: 60, trees: 3, spare: 30, kept: 500 };
 const REPO = /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/;
 const SKILL_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
 /** Names Windows keeps for devices. */
@@ -25,11 +25,20 @@ const DEVICE = /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i;
 /** Files that hold text for Claude to read; anything else in a skill can be run or isn't readable here. */
 const PLAIN = /\.(md|mdx|txt|json|ya?ml|csv|tsv|xml|html?|css|svg|png|jpe?g|gif|webp|pdf|toml|lock|ttf|otf|woff2?)$/i;
 
+/** Reasons that mean a skill can't be installed at all; the others can pass. */
+const NEVER = new Set(['gone', 'too-big', 'bad-files']);
+
 class StoreError extends Error {
   constructor(reason) {
     super(reason);
     this.reason = reason;
   }
+}
+
+/** A category its maker wrote, as a short tag: "ui-design" is "Ui design". '' when there is none or it isn't a plain word. */
+function tagOf(v) {
+  const t = typeof v === 'string' ? v.trim().replace(/[-_\s]+/g, ' ') : '';
+  return /^[A-Za-z][A-Za-z0-9 &+]{1,23}$/.test(t) ? t[0].toUpperCase() + t.slice(1) : '';
 }
 
 /** GET one https address on a known host. Gives { status, headers, body: Buffer }; follows redirects between known hosts. */
@@ -44,7 +53,8 @@ function get(url, { timeout = 12000, max = LIMITS.answer, hops = 3, request = ht
       clearTimeout(timer);
       f(v);
     };
-    const req = request(u, { method: 'GET', headers: { 'User-Agent': 'account-hub', Accept: 'application/json, text/plain, */*' } }, (res) => {
+    // autoSelectFamily: when one of a host's addresses doesn't answer, the next one is tried.
+    const req = request(u, { method: 'GET', autoSelectFamily: true, headers: { 'User-Agent': 'account-hub', Accept: 'application/json, text/plain, */*' } }, (res) => {
       const to = res.headers.location;
       if (res.statusCode >= 300 && res.statusCode < 400 && to) {
         res.resume();
@@ -93,9 +103,16 @@ function safeRel(rel) {
 function createStore({ fetch = get, now = Date.now } = {}) {
   const stars = new Map();
   const read = new Map();
+  const told = new Map();
+  const trees = new Map();
+  const names = new Map();
+  /** GitHub requests left this hour, as its last answer said. */
+  let remaining = Infinity;
 
   async function json(url) {
     const r = await fetch(url);
+    const left = (r.headers || {})['x-ratelimit-remaining'];
+    if (left !== undefined && url.startsWith('https://api.github.com/repos/')) remaining = Number(left);
     if (r.status === 404 || r.status === 409 || r.status === 451) throw new StoreError('gone');
     if (r.status === 403 || r.status === 429) throw new StoreError('limit');
     if (r.status !== 200) throw new StoreError('offline');
@@ -131,7 +148,7 @@ function createStore({ fetch = get, now = Date.now } = {}) {
       try {
         const v = await json(`https://api.github.com/search/repositories?per_page=50&q=${encodeURIComponent(part.map((r) => `repo:${r}`).join(' '))}`);
         for (const r of part) stars.set(r, { at: now(), n: null });
-        for (const it of v.items || []) if (it && typeof it.full_name === 'string') stars.set(it.full_name.toLowerCase(), { at: now(), n: it.stargazers_count });
+        for (const it of v.items || []) if (it && typeof it.full_name === 'string') stars.set(it.full_name.toLowerCase(), { at: now(), n: it.stargazers_count, owner: it.owner && Number.isSafeInteger(it.owner.id) ? it.owner.id : 0 });
       } catch {
         break; // Stars are extra: the list is still useful without them.
       }
@@ -140,6 +157,9 @@ function createStore({ fetch = get, now = Date.now } = {}) {
     for (const r of want) if (stars.has(r) && Number.isFinite(stars.get(r).n)) out.set(r, stars.get(r).n);
     return out;
   }
+
+  /** The GitHub number of a repository's owner, for their picture; 0 until starsFor() has asked. */
+  const ownerOf = (repo) => (stars.get(repo.toLowerCase()) || {}).owner || 0;
 
   /** Every file of a repository at `ref`: [{ path, sha, size, mode }]. */
   async function tree(repo, ref = 'HEAD') {
@@ -172,11 +192,95 @@ function createStore({ fetch = get, now = Date.now } = {}) {
     const byFolder = dirs.find((d) => d.split('/').pop().toLowerCase() === skillId.toLowerCase());
     if (byFolder !== undefined) return byFolder;
     // The folder has another name: look for the skill's name in the headers.
-    for (const d of dirs.slice(0, LIMITS.headers)) {
-      const text = (await file(repo, 'HEAD', d ? `${d}/SKILL.md` : 'SKILL.md', LIMITS.bytes)).toString('utf8');
-      if (slug((skills.parseFrontmatter(text).fields || {}).name) === slug(skillId)) return d;
+    const some = dirs.slice(0, LIMITS.headers);
+    for (let i = 0; i < some.length; i += 8) {
+      const part = some.slice(i, i + 8);
+      const names = await Promise.all(part.map((d) => headerName(repo, files, d ? `${d}/SKILL.md` : 'SKILL.md')));
+      const at = names.indexOf(slug(skillId));
+      if (at >= 0) return part[at];
     }
     return null;
+  }
+
+  /** The name in a SKILL.md's header; each version of a file is read once, also when several skills are looked for. */
+  function headerName(repo, files, p) {
+    const key = `${repo} ${p} ${(files.find((f) => f.path === p) || {}).sha}`;
+    if (!names.has(key)) {
+      const got = file(repo, 'HEAD', p, LIMITS.bytes).then((b) => slug((skills.parseFrontmatter(b.toString('utf8')).fields || {}).name));
+      names.set(key, got);
+      got.catch(() => names.delete(key));
+      if (names.size > LIMITS.kept) names.delete(names.keys().next().value);
+    }
+    return names.get(key);
+  }
+
+  /** The files of the skill folder `dir` in a repository's file list; throws when they can't be installed. */
+  function filesUnder(all, dir) {
+    const under = all.filter((f) => !dir || f.path.startsWith(`${dir}/`)).map((f) => ({ ...f, rel: dir ? f.path.slice(dir.length + 1) : f.path }));
+    // Links and repositories inside the repository are left out: they can point anywhere.
+    const plain = under.filter((f) => f.type === 'blob' && f.mode !== '120000');
+    if (plain.length > LIMITS.files || plain.reduce((n, f) => n + (f.size || 0), 0) > LIMITS.bytes) throw new StoreError('too-big');
+    const lower = new Set();
+    for (const f of plain) {
+      // Two names that differ only in upper and lower case would be one file on most computers.
+      if (!safeRel(f.rel) || lower.has(f.rel.toLowerCase())) throw new StoreError('bad-files');
+      lower.add(f.rel.toLowerCase());
+    }
+    return { plain, skipped: under.length - plain.length };
+  }
+
+  /** What a SKILL.md says about itself: { description, tag }. */
+  function aboutOf(text) {
+    const { fields = {}, raw = {} } = skills.parseFrontmatter(text);
+    return { description: typeof fields.description === 'string' ? fields.description : '', tag: tagOf((raw && raw.category) || (fields.metadata && fields.metadata.category)) };
+  }
+
+  /**
+   * Description and tag of a search result, from its SKILL.md: { description, tag }, or { reason } when it can't be
+   * installed. The usual folders are tried first, which costs nothing from GitHub's 60 file lists an hour. When it is in
+   * none of them, `mayList(repo)` says whether the repository's file list may be read; null means it isn't known.
+   */
+  async function about({ id, repo, name }, mayList = () => false) {
+    if (told.has(id)) return told.get(id);
+    if (!REPO.test(repo) || !SKILL_ID.test(name)) return { reason: 'gone' };
+    const keep = (v) => {
+      told.set(id, v);
+      if (told.size > LIMITS.kept) told.delete(told.keys().next().value);
+      return v;
+    };
+    const at = async (p) => (await file(repo, 'HEAD', p, LIMITS.bytes)).toString('utf8');
+    for (const dir of [`skills/${name}/`, `${name}/`, `.claude/skills/${name}/`, '']) {
+      let text;
+      try {
+        text = await at(`${dir}SKILL.md`);
+      } catch (e) {
+        if (e.reason === 'changed') continue; // Not in this folder.
+        throw e;
+      }
+      // The top folder's SKILL.md can be another skill.
+      if (!dir && slug((skills.parseFrontmatter(text).fields || {}).name) !== slug(name)) continue;
+      return keep(aboutOf(text));
+    }
+    if (!trees.has(repo)) {
+      // Reading and installing a skill need the same requests, so half of them are left for that.
+      if (remaining < LIMITS.spare || !mayList(repo)) return null;
+      const p = tree(repo);
+      trees.set(repo, p);
+      p.catch((e) => {
+        if (e.reason !== 'gone' && e.reason !== 'too-big') trees.delete(repo);
+      });
+      if (trees.size > 20) trees.delete(trees.keys().next().value);
+    }
+    try {
+      const all = await trees.get(repo);
+      const dir = await folderOfSkill(repo, all, name);
+      if (dir === null) return keep({ reason: 'gone' });
+      filesUnder(all, dir);
+      return keep(aboutOf(await at(dir ? `${dir}/SKILL.md` : 'SKILL.md')));
+    } catch (e) {
+      if (NEVER.has(e.reason)) return keep({ reason: e.reason });
+      throw e;
+    }
   }
 
   /**
@@ -200,16 +304,7 @@ function createStore({ fetch = get, now = Date.now } = {}) {
     const dir = await folderOfSkill(repo, all, name);
     if (dir === null) throw new StoreError('gone');
     const { sha, at } = await lastChange(repo, dir);
-    const under = all.filter((f) => !dir || f.path.startsWith(`${dir}/`)).map((f) => ({ ...f, rel: dir ? f.path.slice(dir.length + 1) : f.path }));
-    // Links and repositories inside the repository are left out: they can point anywhere.
-    const plain = under.filter((f) => f.type === 'blob' && f.mode !== '120000');
-    if (plain.length > LIMITS.files || plain.reduce((n, f) => n + (f.size || 0), 0) > LIMITS.bytes) throw new StoreError('too-big');
-    const lower = new Set();
-    for (const f of plain) {
-      // Two names that differ only in upper and lower case would be one file on most computers.
-      if (!safeRel(f.rel) || lower.has(f.rel.toLowerCase())) throw new StoreError('bad-files');
-      lower.add(f.rel.toLowerCase());
-    }
+    const { plain, skipped } = filesUnder(all, dir);
     const files = [];
     for (let i = 0; i < plain.length; i += 8) {
       files.push(
@@ -240,7 +335,7 @@ function createStore({ fetch = get, now = Date.now } = {}) {
       files,
       scripts,
       safety: checks.safetyOf({ source: 'personal', kind: 'skill', fields, body }).map((x) => ({ label: x.label, text: x.text })),
-      skipped: under.length - plain.length,
+      skipped,
     };
   }
 
@@ -260,7 +355,7 @@ function createStore({ fetch = get, now = Date.now } = {}) {
     return p;
   }
 
-  return { search, starsFor, skill, plugin };
+  return { search, starsFor, ownerOf, about, skill, plugin };
 }
 
 const lstat = (p) => fsp.lstat(p).catch(() => null);
@@ -335,4 +430,4 @@ async function reviewCopy({ name, files }) {
   return path.join(await writeFiles(await fsp.mkdtemp(path.join(os.tmpdir(), 'account-hub-review-')), name, files), 'SKILL.md');
 }
 
-module.exports = { LIMITS, HOSTS, StoreError, get, blobSha, safeRel, createStore, installSkill, reviewCopy };
+module.exports = { LIMITS, HOSTS, NEVER, tagOf, StoreError, get, blobSha, safeRel, createStore, installSkill, reviewCopy };

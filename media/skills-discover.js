@@ -1,13 +1,16 @@
-// Skills › Discover skills: one search over Claude Code's own plugins and, when ticked, skills.sh; a details panel to
+// Skills › Discover skills: one search over the ticked sources, Claude Code's plugins and skills.sh; a details panel to
 // read a result first; and the install pop-up. Data is `data.discover` from src/discover.js. Messages name a result by
 // its id and a place by 'account' | 'project' | 'local', never a path or an address: discover:search { q },
-// discover:web { on }, discover:pick | review | github | enable { id }, discover:install { id, place }, discover:again.
+// discover:source { source, on }, discover:see { ids } (rows on screen without a description), discover:pick | review | github | enable { id }, discover:install { id, place }, discover:again.
 (function () {
   'use strict';
   const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   /** What the person has typed and opened; kept while the tab is open. */
   const ui = { q: null, install: '', place: 'account', closed: 0 };
   let view = null;
+  /** GitHub pictures by the owner's number: true once loaded, false when there is none. */
+  const pictures = new Map();
+  let watcher = null;
 
   const count = (n) => Number(n || 0).toLocaleString('en-US');
   const plural = (n, one) => `${count(n)} ${one}${n === 1 ? '' : 's'}`;
@@ -23,10 +26,16 @@
   }
   const nameOf = (r) => (r.kind === 'skill' ? `/${r.name}` : r.name);
 
+  const info = (text, { esc, icon }) => `<span class="info" tabindex="0" aria-label="${esc(text)}">${icon('info', 'xs')}<span class="tipbox" role="tooltip">${esc(text)}</span></span>`;
+  /** The maker's first letter; their GitHub picture takes its place when the row comes on screen and it has loaded. */
+  function avatar(r, { esc }) {
+    const pic = r.owner && pictures.get(r.owner) !== false;
+    return `<span class="dc-av" aria-hidden="true">${esc((/[A-Za-z0-9]/.exec(r.by) || ['?'])[0].toUpperCase())}${pic ? `<img class="${pictures.get(r.owner) ? 'on' : ''}" src="https://avatars.githubusercontent.com/u/${Number(r.owner)}?s=40" alt="" width="20" height="20" loading="lazy" decoding="async" referrerpolicy="no-referrer" data-owner="${Number(r.owner)}">` : ''}</span>`;
+  }
+
   function action(r, d, { esc, icon }) {
     if (d.busy === r.id) return `<span class="dc-state">${icon('spinner', 'xs')}Working…</span>`;
     if (r.state === 'installed') return `<span class="dc-state ok"${r.kind === 'skill' ? ` data-tip="${esc(`This account already has a skill named /${r.name}.`)}" data-tip-wide` : ''}>${icon('check', 'xs')}Installed</span>`;
-    if (r.state === 'gone') return '<span class="dc-state">Not on GitHub</span>';
     const off = d.busy ? ' disabled' : '';
     if (r.state === 'off') return `<button type="button" class="sx-btn" data-act="discover-enable" data-id="${esc(r.id)}"${off}>Turn on</button>`;
     return `<button type="button" class="sx-btn" data-act="discover-install" data-id="${esc(r.id)}" aria-label="Install ${esc(nameOf(r))}"${off}>${icon('add', 'xs')}Install</button>`;
@@ -34,7 +43,7 @@
 
   function group(title, hint, g, d, v, fail) {
     const { esc, icon } = v;
-    const cols = d.web ? 5 : 4;
+    const cols = d.sources.web ? 5 : 4;
     const n = g.state === 'ok' ? ` <span class="sk-chip-n">${g.total > g.rows.length ? `${count(g.rows.length)} of ${count(g.total)}` : count(g.total)}</span>` : '';
     const line = (html) => `<tr><td class="dc-line" colspan="${cols}">${html}</td></tr>`;
     const body =
@@ -47,11 +56,11 @@
                 .map((r) => {
                   const on = !!d.picked && d.picked.id === r.id;
                   return `
-          <tr class="dc-row${on ? ' on' : ''}" data-id="${esc(r.id)}">
-            <td class="dc-name"><button type="button" class="sk-name" data-act="discover-pick" data-id="${esc(r.id)}" aria-current="${on}">${esc(nameOf(r))}</button>${r.description ? `<div class="sk-desc">${esc(r.description)}</div>` : ''}</td>
-            <td class="dc-by"><span data-tip-trunc>${esc(r.by)}</span></td>
-            <td class="dc-n">${r.installs == null ? '<span class="faint">–</span>' : count(r.installs)}</td>
-            ${d.web ? `<td class="dc-n">${r.stars == null ? '<span class="faint">–</span>' : `<span class="dc-stars">${icon('star-outline', 'xs')}${esc(short(r.stars))}</span>`}</td>` : ''}
+          <tr class="dc-row${on ? ' on' : ''}" data-id="${esc(r.id)}"${r.pending ? ' data-pending' : ''}>
+            <td class="dc-name"><button type="button" class="sk-name" data-act="discover-pick" data-id="${esc(r.id)}" aria-current="${on}">${esc(nameOf(r))}</button>${r.tag ? `<span class="dc-tag">${esc(r.tag)}</span>` : ''}${r.pending ? '<div class="dc-desc dc-ghost" aria-hidden="true"><i></i><i></i></div>' : `<div class="dc-desc${r.description ? '' : ' faint'}">${esc(r.description || 'No description')}</div>`}</td>
+            <td class="dc-by"><span class="dc-maker" data-tip="${esc(r.by)}">${avatar(r, v)}<span class="dc-maker-name">${esc(r.by)}</span></span></td>
+            <td class="dc-n dc-installs">${r.installs == null ? '<span class="faint">–</span>' : count(r.installs)}</td>
+            ${d.sources.web ? `<td class="dc-n dc-star">${r.stars == null ? '<span class="faint">–</span>' : `<span class="dc-stars">${icon('star-outline', 'xs')}${esc(short(r.stars))}</span>`}</td>` : ''}
             <td class="dc-act">${action(r, d, v)}</td>
           </tr>`;
                 })
@@ -64,17 +73,17 @@
     const { esc } = v;
     if (!d.q) return '';
     if (d.q.length < 2) return '<div class="sk-none"><p>Type at least two letters.</p></div>';
-    const gs = [d.plugins, d.skills].filter(Boolean);
+    const gs = [d.skills, d.plugins].filter(Boolean);
     if (gs.every((g) => g.state === 'ok' && !g.rows.length)) {
-      return `<div class="sk-none"><p><b>No skills found for “${esc(d.q)}”.</b></p><p>Check the spelling or try fewer words.${d.web ? '' : ' Tick Also search skills.sh to look at more skills.'}</p></div>`;
+      return `<div class="sk-none"><p><b>No skills found for “${esc(d.q)}”.</b></p><p>Check the spelling or try fewer words.${d.sources.web ? '' : ' Tick skills.sh to look at more skills.'}</p></div>`;
     }
-    const webFail = "Couldn't reach skills.sh. The results above are from Claude Code's own list.";
+    const webFail = "Couldn't reach skills.sh. The results below are from Claude Code's own list.";
     const total = gs.reduce((n, g) => n + (g.total || 0), 0);
     const line = gs.some((g) => g.state === 'loading') ? 'Searching…' : `${plural(total, 'result')} for “${d.q}”`;
-    return `<div class="sk-count" role="status">${esc(line)}</div><div class="dc-wrap" data-scroll="discover-list"><table class="dc-table">
-      <thead><tr><th scope="col">Name</th><th scope="col">Made by</th><th scope="col" class="dc-n">Installs</th>${d.web ? '<th scope="col" class="dc-n">Stars</th>' : ''}<th scope="col"><span class="sr-only">Install</span></th></tr></thead>
-      ${d.plugins ? group('Claude Code plugins', 'A plugin can hold several skills', d.plugins, d, v, "Claude Code's plugin list couldn't be read.") : ''}
+    return `<div class="sk-count" role="status">${esc(line)}</div><div class="dc-wrap" data-scroll="discover-list"><table class="dc-table${d.sources.web ? '' : ' no-stars'}">
+      <thead><tr><th scope="col" class="dc-name">Name</th><th scope="col" class="dc-by"><span class="dc-maker-name">Made by</span></th><th scope="col" class="dc-n dc-installs">Installs</th>${d.sources.web ? '<th scope="col" class="dc-n dc-star">Stars</th>' : ''}<th scope="col" class="dc-act"><span class="sr-only">Install</span></th></tr></thead>
       ${d.skills ? group('skills.sh', 'Single skills', d.skills, d, v, d.plugins && d.plugins.state === 'ok' ? webFail : "Couldn't reach skills.sh.") : ''}
+      ${d.plugins ? group('Claude Code plugins', 'A plugin can hold several skills', d.plugins, d, v, "Claude Code's plugin list couldn't be read.") : ''}
     </table></div>`;
   }
 
@@ -117,7 +126,8 @@
         <h2>${esc(nameOf(p))}</h2>
         ${desc ? `<p class="sk-full">${esc(desc)}</p>` : p.loading ? '' : '<p class="sk-full faint">No description.</p>'}
         <dl class="sk-dl">
-          ${row('Made by', esc(p.by))}
+          ${row('Made by', `<span class="dc-maker">${avatar(p, v)}<span>${esc(p.by)}</span></span>`)}
+          ${row('Tag', p.tag ? esc(p.tag) : '')}
           ${row('From', p.kind === 'plugin' ? esc(p.marketplace) : 'skills.sh')}
           ${row('Installs', p.installs == null ? '' : count(p.installs))}
           ${row('GitHub stars', p.stars == null ? '' : count(p.stars))}
@@ -185,6 +195,19 @@
       </div>`;
   }
 
+  /** The two sources. The only ticked one can't be unticked. */
+  function sources(d, v) {
+    const { esc } = v;
+    const box = (id, label, tip) => {
+      const on = d.sources[id];
+      const only = on && !d.sources[id === 'web' ? 'plugins' : 'web'];
+      return `<span class="dc-src"><label${only ? ' data-tip="Keep at least one ticked"' : ''}><input type="checkbox" data-act="discover-source" data-id="${id}"${on ? ' checked' : ''}${only ? ' disabled' : ''}><span>${esc(label)}</span></label>${info(tip, v)}</span>`;
+    };
+    return `<div class="dc-srcs" role="group" aria-label="Show results from"><span class="muted">Show results from</span>
+      ${box('plugins', 'Claude Code plugins', "Claude Code's own plugin list. A plugin can hold several skills.")}
+      ${box('web', 'skills.sh', 'Sends your search words to skills.sh and gets stars, descriptions, pictures and files from GitHub. Off until you tick it.')}</div>`;
+  }
+
   function render(v) {
     view = v;
     const { esc, icon } = v;
@@ -194,12 +217,12 @@
     const side = details(d, v);
     return `
       <div class="dc">
+        ${d.sources.web ? `<div class="sk-note-bar"><p class="sk-change sk-change-info">${icon('info', 'xs')}<span>Anyone can publish on skills.sh, so read a skill before you install it.</span></p></div>` : ''}
         <form class="dc-search" role="search">
-          <input type="search" class="sk-search" data-act="discover-q" placeholder="What should the skill do? For example: changelog" aria-label="Search for skills to install" value="${esc(ui.q)}" maxlength="100" spellcheck="false">
+          <span class="sk-search-box">${icon('search', 'xs')}<input type="search" class="sk-search" data-act="discover-q" placeholder="What should the skill do? For example: changelog" aria-label="Search for skills to install" value="${esc(ui.q)}" maxlength="100" spellcheck="false"></span>
           <button type="button" class="btn" data-act="discover-search">Search</button>
         </form>
-        <label class="dc-web"><input type="checkbox" data-act="discover-web"${d.web ? ' checked' : ''}><span>Also search skills.sh</span>
-          <span class="muted">Sends your search words to skills.sh and gets stars and files from GitHub. ${d.web ? 'Anyone can publish there, so read a skill before you install it.' : 'Off until you tick it.'}</span></label>
+        ${sources(d, v)}
         ${noteBar(d, v)}
         <div class="sk-split dc-split${side ? '' : ' no-details'}">
           <div class="sk-list">${results(d, v)}</div>
@@ -224,8 +247,23 @@
     redraw(`[data-act="discover-pick"][data-id="${CSS.escape(id)}"]`);
   }
 
+  /** Asks for the descriptions of the rows that come on screen. */
+  function watch(root) {
+    if (watcher) watcher.disconnect();
+    watcher = null;
+    const rows = root && root.querySelectorAll ? [...root.querySelectorAll('.dc-row[data-pending]')] : [];
+    if (!rows.length || typeof IntersectionObserver !== 'function') return;
+    watcher = new IntersectionObserver((seen, me) => {
+      const now = seen.filter((x) => x.isIntersecting).map((x) => x.target);
+      now.forEach((el) => me.unobserve(el));
+      if (now.length) view.post({ type: 'discover:see', ids: now.map((el) => el.dataset.id) });
+    }, { rootMargin: '150px 0px' });
+    rows.forEach((el) => watcher.observe(el));
+  }
+
   /** Opens the install pop-up as a modal, after every draw. */
   function mounted(root) {
+    watch(root);
     const el = root && root.querySelector && root.querySelector('.sk-dialog[data-own="discover"]');
     if (!el || el.open) return;
     el.showModal();
@@ -290,12 +328,24 @@
   document.addEventListener('change', (e) => {
     const el = e.target;
     if (!live() || !el || !el.dataset) return;
-    if (el.dataset.act === 'discover-web') return view.post({ type: 'discover:web', on: !!el.checked });
+    if (el.dataset.act === 'discover-source') return view.post({ type: 'discover:source', source: el.dataset.id, on: !!el.checked });
     if (el.dataset.act === 'discover-place') {
       ui.place = el.value;
       return redraw('[data-act="discover-place"]:checked');
     }
   });
+
+  // `load` and `error` don't bubble, so they are caught on the way down. A picture that fails leaves the letter.
+  for (const type of ['load', 'error']) {
+    document.addEventListener(type, (e) => {
+      const el = e.target;
+      const owner = el && el.dataset && el.tagName === 'IMG' && Number(el.dataset.owner);
+      if (!owner) return;
+      pictures.set(owner, type === 'load');
+      if (type === 'load') el.classList.add('on');
+      else el.remove();
+    }, true);
+  }
 
   document.addEventListener('keydown', (e) => {
     if (!live() || !e.target || !e.target.dataset || e.target.dataset.act !== 'discover-q' || e.key !== 'Enter' || e.isComposing) return;

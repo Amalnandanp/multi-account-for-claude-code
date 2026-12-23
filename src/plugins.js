@@ -2,6 +2,9 @@
 // turning on and uninstalling one (`claude plugin …`), always for one account's folder. Nothing here writes a file or
 // uses the network itself: Claude Code does both. Run: npm test
 'use strict';
+const fs = require('fs');
+const path = require('path');
+const { tagOf } = require('./skill-store');
 
 /** `name@marketplace`. Checked before every command: the ids come from Claude Code's list and go on a command line. */
 const PLUGIN_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,150}@[A-Za-z0-9][A-Za-z0-9._-]{0,100}$/;
@@ -11,6 +14,7 @@ const GITHUB_REPO = /^https:\/\/github\.com\/([A-Za-z0-9-]{1,39})\/([A-Za-z0-9._
 /** Marketplaces whose plugins can sit in the marketplace's own repository (`source` is then a path in it). */
 const HOME_REPO = { 'claude-plugins-official': 'anthropics/claude-plugins-official' };
 const LIST_AGE = 10 * 60 * 1000;
+const MAX_MARKETPLACE = 20 * 1024 * 1024;
 
 /** Where a plugin's files are on GitHub: { repo: 'owner/name', dir, sha }, or null when it isn't there. */
 function placeOf(p) {
@@ -56,12 +60,13 @@ function searchPlugins(list, q, limit = 30) {
 
 /**
  * host.run(account, args, { timeout, maxBuffer, cwd? }) runs `claude` for one account and gives { code, stdout, stderr },
- * or undefined when Claude Code isn't installed.
+ * or undefined when Claude Code isn't installed. folder(account) is the account's folder: a marketplace saved there can
+ * give its plugins a category.
  */
-function createPlugins({ run, now = Date.now }) {
+function createPlugins({ run, folder = () => '', now = Date.now }) {
   const lists = new Map();
 
-  /** { plugins: [{ id, name, description, marketplace, installs, place, installed, enabled, scope }] }, kept 10 minutes. */
+  /** { plugins: [{ id, name, description, marketplace, installs, place, tag, installed, enabled, scope }] }, kept 10 minutes. */
   async function list(acc, { force = false } = {}) {
     const had = lists.get(acc.id);
     if (!force && had && now() - had.at < LIST_AGE) return had.promise;
@@ -73,6 +78,22 @@ function createPlugins({ run, now = Date.now }) {
       if (lists.get(acc.id) && lists.get(acc.id).promise === promise) lists.delete(acc.id);
       throw e;
     }
+  }
+
+  /** Categories a marketplace gives its plugins, from the copy Claude Code keeps: Map(plugin name -> tag). */
+  async function categories(acc, marketplace) {
+    const out = new Map();
+    const base = folder(acc);
+    if (!base) return out;
+    try {
+      const file = path.join(base, 'plugins', 'marketplaces', marketplace, '.claude-plugin', 'marketplace.json');
+      if ((await fs.promises.stat(file)).size > MAX_MARKETPLACE) return out;
+      for (const p of JSON.parse(await fs.promises.readFile(file, 'utf8')).plugins) {
+        const tag = p && typeof p.name === 'string' && tagOf(p.category);
+        if (tag) out.set(p.name, tag);
+      }
+    } catch {} // No saved copy: its plugins have no tag.
+    return out;
   }
 
   async function read(acc) {
@@ -108,6 +129,9 @@ function createPlugins({ run, now = Date.now }) {
       if (seen.has(id)) continue;
       rows.push({ id, name: id.split('@')[0], description: String(p.description || p.summary || ''), marketplace: id.split('@')[1], installs: null, place: null, installed: true, enabled: p.enabled === true, scope: p.scope || 'user' });
     }
+    const tags = new Map();
+    for (const m of [...new Set(rows.map((r) => r.marketplace))].slice(0, 30)) tags.set(m, await categories(acc, m));
+    for (const r of rows) r.tag = (tags.get(r.marketplace) && tags.get(r.marketplace).get(r.id.split('@')[0])) || '';
     return { plugins: rows };
   }
 

@@ -5,7 +5,7 @@ All notable changes to Account Hub for Claude Code (formerly Account Hub for Cla
 ## 2.16.0 — 2026-12-23
 
 ### New features
-- **Discover skills.** A new tab in Skills to find and install skills. Type what the skill should do and click **Search**: it looks through Claude Code's own plugins, and through skills.sh when you tick **Also search skills.sh**. The list shows who made each one, its installs and its GitHub stars. If one of the two can't be reached, you still get the other's results.
+- **Discover skills.** A new tab in Skills to find and install skills. Type what the skill should do and click **Search**. **Show results from** picks where to look: **Claude Code plugins**, **skills.sh** or both. The list shows what each one does, who made it, its installs and its GitHub stars, and a tag when its maker or the plugin list gives one. Skills that can't be installed are left out. If one of the two can't be reached, you still get the other's results.
 - **Read it before you install it.** Pick a skill to see its description, stars, when it was last updated, its size and the whole SKILL.md. **Look at this first** names files Claude can run and other things worth checking. **Review** has Claude read it in a chat, and **Open on GitHub** shows the source.
 - **Install** puts a skill in this **Account**, this **Project** or **Local** (one copy for all your accounts). Plugins go to the account or the project, and Claude Code installs them, the same as /plugin. A skill that is already there is never replaced.
 - **Delete a personal skill.** **Delete** in a skill's details asks first, then moves its folder to the Trash, so you can put it back. When several accounts use one copy, choose this account only or all of them. For a skill you uploaded to claude.ai, **Delete** in the claude.ai row opens your skills there in the browser.
@@ -16,12 +16,13 @@ All notable changes to Account Hub for Claude Code (formerly Account Hub for Cla
 ### Design and usability
 - A skill's details have fewer buttons: **Use in chat**, **Review** and **Open SKILL.md** are at the top. **Where it is** shows the skill's folder on this computer and whether it is on claude.ai, each with its own buttons.
 - **Use in chat** works for skills of an account that isn't active. When the active account has the same skill, the chat opens at once. Otherwise it asks whether to copy the skill there or switch accounts.
+- The search boxes in Skills have a search icon.
 - Questions in a skill's details stand out in a highlighted box with an icon.
 - **Refresh** in the dashboard now spins while it reads and then says **Updated just now**.
 - A skill you uploaded to claude.ai says so in its details, instead of calling it a plugin skill.
 
 ### Security and privacy
-- Account Hub now uses the internet itself, only in **Discover skills** and only after you tick **Also search skills.sh** (off by default). It sends your search words to skills.sh, and asks GitHub for stars, dates and the files of a skill you open. No account details are sent.
+- Account Hub now uses the internet itself, only in **Discover skills** and only after you tick **skills.sh** (off by default). It sends your search words to skills.sh, and asks GitHub for stars, dates, descriptions, the makers' profile pictures and the files of a skill you open. No account details are sent.
 - Each file is checked against GitHub's own list before it is saved, so what you install is what you were shown.
 
 ## 2.15.0 — 2026-12-23

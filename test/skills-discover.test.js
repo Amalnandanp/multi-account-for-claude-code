@@ -7,7 +7,7 @@ const { EventEmitter } = require('events');
 const ROOT = path.join(__dirname, '..');
 const store = require(path.join(ROOT, 'src', 'skill-store.js'));
 const plugins = require(path.join(ROOT, 'src', 'plugins.js'));
-const { WEB_KEY } = require(path.join(ROOT, 'src', 'discover.js'));
+const { WEB_KEY, PLUGINS_KEY } = require(path.join(ROOT, 'src', 'discover.js'));
 const { createSkillsSection } = require(path.join(ROOT, 'src', 'skills-section.js'));
 
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'discover-')));
@@ -30,12 +30,12 @@ function fakeWeb(repos, found) {
     if (u.hostname === 'skills.sh') return answer(200, { skills: found });
     if (u.pathname === '/search/repositories') {
       const want = u.searchParams.get('q').split(' ').map((x) => x.replace('repo:', ''));
-      return answer(200, { items: Object.entries(repos).filter(([k]) => want.includes(k.toLowerCase())).map(([k, r]) => ({ full_name: k, stargazers_count: r.stars })) });
+      return answer(200, { items: Object.entries(repos).filter(([k]) => want.includes(k.toLowerCase())).map(([k, r]) => ({ full_name: k, stargazers_count: r.stars, owner: { id: 77 } })) });
     }
     if (u.hostname === 'raw.githubusercontent.com') {
       const [, owner, name, , ...rest] = u.pathname.split('/');
       const p = decodeURIComponent(rest.join('/'));
-      const f = repos[`${owner}/${name}`].files[p];
+      const f = (repos[`${owner}/${name}`] || { files: {} }).files[p];
       return f === undefined ? answer(404, '') : answer(200, Buffer.from((f.text || f) + (web.tamper === p ? 'x' : '')));
     }
     const m = /^\/repos\/([^/]+\/[^/]+)\/(git\/trees|commits)/.exec(u.pathname);
@@ -47,7 +47,7 @@ function fakeWeb(repos, found) {
   return web;
 }
 
-const MD = '---\nname: changelog-writer\ndescription: Writes a changelog\n---\n# Steps\n<script>alert(1)</script>\n';
+const MD = '---\nname: changelog-writer\ndescription: Writes a changelog\nmetadata:\n  category: writing\n---\n# Steps\n<script>alert(1)</script>\n';
 const repos = {
   'acme/skills': {
     stars: 1820,
@@ -126,6 +126,7 @@ const available = [
   const project = path.join(tmp, 'shop-app');
   fs.mkdirSync(path.join(project, '.git'), { recursive: true });
   for (const a of [work, side]) write(path.join(a.configDir, 'settings.json'), '{}');
+  write(path.join(work.configDir, 'plugins', 'marketplaces', 'official', '.claude-plugin', 'marketplace.json'), JSON.stringify({ plugins: [{ name: 'release-tools', category: 'development' }, { name: 'git-helper', category: '<b>' }] }));
   // An installed plugin that is on, one that is off, and one the company added.
   const plug = (id, more = {}) => {
     const dir = path.join(work.configDir, 'plugins', 'cache', id);
@@ -175,18 +176,22 @@ const available = [
   await dash.load();
   assert(!last.discover && last.canPlugins, 'nothing is read before the tab opens');
   let d = await send({ type: 'skills:tab', tab: 'discover' });
-  assert.deepStrictEqual([d.q, d.web, d.plugins, d.skills], ['', false, null, null]);
+  assert.deepStrictEqual([d.q, d.sources, d.plugins, d.skills], ['', { plugins: true, web: false }, null, null]);
   assert.strictEqual(runs.length, 0, 'opening the tab searches nothing');
 
   d = await send({ type: 'discover:search', q: '  changelog ' });
-  assert.deepStrictEqual(d.plugins.rows.map((r) => [r.name, r.by, r.state]), [['release-tools', 'acme', ''], ['git-helper', 'official', 'off']]);
+  assert.deepStrictEqual(d.plugins.rows.map((r) => [r.name, r.by, r.state, r.tag, r.owner]), [['release-tools', 'acme', '', 'Development', 0], ['git-helper', 'official', 'off', '', 0]], 'the tag is the one the marketplace gives; no picture without the tick');
   assert.strictEqual(d.skills, null);
   await send({ type: 'discover:pick', id: 'plugin:release-tools@official' });
   assert.strictEqual(web.calls.length, 0, 'nothing goes to the internet while the box is not ticked');
 
-  d = await send({ type: 'discover:web', on: true });
+  d = await send({ type: 'discover:source', source: 'plugins', on: false });
+  assert(d.sources.plugins && !state.has(PLUGINS_KEY), 'the only ticked source stays ticked');
+  d = await send({ type: 'discover:source', source: 'web', on: true });
   assert.strictEqual(state.get(WEB_KEY), true, 'the tick is remembered');
-  assert.deepStrictEqual(d.skills.rows.map((r) => [r.name, r.stars, r.state]), [['changelog-writer', 1820, ''], ['renamed-skill', 1820, ''], ['evil', 1820, ''], ['gone-changelog', null, ''], ['site-skill', null, 'gone']], 'a name that is not a plain folder name is dropped');
+  assert.deepStrictEqual(d.skills.rows.map((r) => [r.name, r.stars, r.state]), [['changelog-writer', 1820, ''], ['renamed-skill', 1820, ''], ['evil', 1820, ''], ['gone-changelog', null, '']], 'a name that is not a plain folder name, or a skill that is not on GitHub, is dropped');
+  assert(d.skills.rows.every((r) => r.pending) && d.skills.total === 4 && d.plugins.rows[0].owner === 77);
+  assert(!web.calls.some((u) => u.includes('raw.githubusercontent.com')), 'descriptions wait until a row is on screen');
   assert(web.calls.every((u) => !/Work|Side|shop-app|home/.test(u)), 'only the search words and repository names are sent');
   d = await send({ type: 'discover:pick', id: 'plugin:release-tools@official' });
   assert.deepStrictEqual({ ...d.picked.holds, updated: 0 }, { updated: 0, skills: 1, agents: 1, hooks: true, connectors: false });
@@ -198,17 +203,55 @@ const available = [
   web.down.clear();
   failList = true;
   d = await send({ type: 'discover:again' });
-  assert.deepStrictEqual([d.plugins.state, d.skills.state, d.skills.rows.length], ['error', 'ok', 5]);
+  assert.deepStrictEqual([d.plugins.state, d.skills.state, d.skills.rows.length], ['error', 'ok', 4]);
   failList = false;
   d = await send({ type: 'discover:again' });
   console.log('PASS search: nothing sent before Search or without the tick, both lists, one failing keeps the other');
+
+  // Descriptions of the rows on screen, and skills that can't be installed.
+  web.calls.length = 0;
+  d = await send({ type: 'discover:see', ids: [skillId, 'nope', 5] });
+  assert.deepStrictEqual(d.skills.rows.map((r) => [r.name, r.description, r.tag, r.pending]).slice(0, 2), [['changelog-writer', 'Writes a changelog', 'Writing', false], ['renamed-skill', '', '', true]]);
+  assert.strictEqual(web.calls.length, 1, 'only the row on screen, from its usual folder');
+  d = await send({ type: 'discover:see', ids: d.skills.rows.map((r) => r.id) });
+  assert.deepStrictEqual(d.skills.rows.map((r) => [r.name, r.description]), [['changelog-writer', 'Writes a changelog'], ['renamed-skill', 'd']], "skills that are gone or can't be saved safely leave the list");
+  assert.strictEqual(d.skills.total, 2);
+  assert(web.calls.filter((u) => u.includes('/git/trees/')).length <= 2, 'one file list for each repository');
+  web.calls.length = 0;
+  await send({ type: 'discover:see', ids: [skillId] });
+  assert.strictEqual(web.calls.length, 0, 'read once');
+  {
+    // Not found in the usual folders and no file list left: unknown, so it stays. A lost connection hides nothing.
+    const w3 = fakeWeb(repos, found);
+    const st = store.createStore({ fetch: w3.fetch });
+    assert.strictEqual(await st.about({ id: 'a', repo: 'gone/repo', name: 'x' }), null);
+    {
+      // GitHub's last requests of the hour are kept for reading and installing.
+      const low = fakeWeb(repos, found);
+      const few = store.createStore({ fetch: async (u) => ({ ...(await low.fetch(u)), headers: { 'x-ratelimit-remaining': '10' } }) });
+      await few.skill({ id: 'k', repo: 'acme/skills', name: 'changelog-writer' });
+      assert.strictEqual(await few.about({ id: 'r', repo: 'acme/skills', name: 'renamed-skill' }, () => true), null);
+    }
+    w3.down.add('raw.githubusercontent.com');
+    await assert.rejects(st.about({ id: 'b', repo: 'acme/skills', name: 'changelog-writer' }), { reason: 'offline' });
+    w3.down.clear();
+    assert.strictEqual((await st.about({ id: 'b', repo: 'acme/skills', name: 'changelog-writer' })).tag, 'Writing');
+  }
+  assert.deepStrictEqual(['ui-design', ' testing ', '<b>', '', 5, ['a'], 'x'.repeat(40)].map(store.tagOf), ['Ui design', 'Testing', '', '', '', '', '']);
+  d = await send({ type: 'discover:source', source: 'plugins', on: false });
+  assert.deepStrictEqual([d.sources, d.plugins, d.skills.state], [{ plugins: false, web: true }, null, 'ok']);
+  d = await send({ type: 'discover:source', source: 'web', on: false });
+  assert(d.sources.web, 'the only ticked source stays ticked');
+  d = await send({ type: 'discover:source', source: 'plugins', on: true });
+  d = await send({ type: 'discover:see', ids: d.skills.rows.map((r) => r.id).filter((id) => !/evil|gone/.test(id)) });
+  console.log('PASS list: descriptions and tags of rows on screen, uninstallable skills left out, one source always ticked');
 
   // Reading one.
   d = await send({ type: 'discover:pick', id: skillId });
   assert.deepStrictEqual([d.picked.skill.files, d.picked.skill.scripts, d.picked.skill.skipped, d.picked.skill.updated], [2, ['scripts/collect.sh'], 1, Date.parse('2026-11-14T10:00:00Z')]);
   assert(!JSON.stringify(d).includes(tmp), 'no paths reach the view');
   d = await send({ type: 'discover:pick', id: 'skill:gone/repo/gone-changelog' });
-  assert(d.picked.error.gone && !d.picked.error.again);
+  assert(d.picked.error.gone && !d.picked.error.again && !d.skills.rows.some((r) => r.name === 'gone-changelog'), 'the details say why, and it leaves the list');
   d = await send({ type: 'discover:pick', id: 'skill:acme/skills/evil' });
   assert(/can't be saved safely/.test(d.picked.error.text));
   d = await send({ type: 'discover:pick', id: 'skill:acme/skills/renamed-skill' });
@@ -325,12 +368,17 @@ const available = [
     d = await send({ type: 'discover:pick', id: skillId });
     html = view.render(v(last));
     assert(!html.includes('<script>') && html.includes('&lt;script&gt;'), 'text from the web is escaped');
-    for (const t of ['results for “changelog”', 'Claude Code plugins', 'skills.sh', '41,315', '1.8K', '1,820', '14 Nov 2026', 'Has a file Claude can run: scripts/collect.sh', 'Not on GitHub', 'Open on GitHub', 'Turn on']) assert(html.includes(t), t);
-    const none = { ...last, discover: { ...d, q: 'zzz', plugins: { state: 'ok', total: 0, rows: [] }, skills: null, picked: null, web: false } };
+    for (const t of ['results for “changelog”', 'Claude Code plugins', 'skills.sh', '41,315', '1.8K', '1,820', '14 Nov 2026', 'Has a file Claude can run: scripts/collect.sh', 'Open on GitHub', 'Turn on', 'Writes a changelog', '>Writing<', '>Development<', 'Anyone can publish on skills.sh', 'data-icon="search"', 'src="https://avatars.githubusercontent.com/u/77?s=40"']) assert(html.includes(t), t);
+    assert(html.indexOf('Single skills') < html.indexOf('A plugin can hold several skills</span></th>'), 'skills.sh comes first');
+    // A picture that can't load leaves the letter.
+    const img = { tagName: 'IMG', dataset: { owner: '77' }, remove() { this.gone = true; }, classList: { add() {} } };
+    handlers.error.forEach((f) => f({ target: img }));
+    assert(img.gone && !view.render(v(last)).includes('avatars.githubusercontent.com/u/77'));
+    const none = { ...last, discover: { ...d, q: 'zzz', plugins: { state: 'ok', total: 0, rows: [] }, skills: null, picked: null, sources: { plugins: true, web: false } } };
     html = view.render(v(none));
-    assert(html.includes('No skills found for “zzz”.') && html.includes('Off until you tick it.'));
+    assert(html.includes('No skills found for “zzz”.') && html.includes('Tick skills.sh to look at more skills.') && html.includes('Keep at least one ticked') && !html.includes('Anyone can publish') && !html.includes('avatars.'));
     html = view.render(v({ ...last, discover: { ...d, skills: { state: 'error', total: 0, rows: [] } } }));
-    assert(html.includes("Couldn&#39;t reach skills.sh. The results above are from Claude Code&#39;s own list.") && html.includes('Try again') && html.includes('release-tools'));
+    assert(html.includes("Couldn&#39;t reach skills.sh. The results below are from Claude Code&#39;s own list.") && html.includes('Try again') && html.includes('release-tools'));
     // The install pop-up.
     view.render(v({ ...last, discover: { ...d, picked: { ...d.picked, id: 'skill:x', name: 'x', state: '' } } }));
     click({ act: 'discover-install', id: 'skill:x' });
@@ -346,7 +394,8 @@ const available = [
   assert.strictEqual((await plain.load(work)).canPlugins, false);
   const src = fs.readFileSync(path.join(ROOT, 'src', 'extension.js'), 'utf8');
   assert(/openGitHub: \(url\) => gitHubUrl\(url\) &&/.test(src) && /x\.host === 'github\.com'/.test(src), 'Open on GitHub opens github.com only');
-  // Only one file talks to the internet.
+  // Only one file talks to the internet; the page itself may only show GitHub's profile pictures.
+  assert(/img-src \$\{webview\.cspSource\} data: https:\/\/avatars\.githubusercontent\.com;/.test(fs.readFileSync(path.join(ROOT, 'src', 'dashboard.js'), 'utf8')));
   for (const f of fs.readdirSync(path.join(ROOT, 'src'))) if (f !== 'skill-store.js') assert(!/require\('(node:)?https?'\)|\bfetch\(['"`]http/.test(fs.readFileSync(path.join(ROOT, 'src', f), 'utf8')), f);
   section.dispose();
   plain.dispose();

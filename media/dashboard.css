@@ -166,6 +166,9 @@ body.vscode-high-contrast .nav-item.on, body.vscode-high-contrast-light .nav-ite
   font: inherit;
   font-size: 12px;
 }
+.sk-search-box { position: relative; display: inline-flex; width: 260px; max-width: 100%; }
+.sk-search-box > .i { position: absolute; top: 50%; left: 9px; color: var(--muted); transform: translateY(-50%); pointer-events: none; }
+.sk-search-box .sk-search { width: 100%; padding-left: 28px; }
 .sk-search::placeholder { color: var(--faint); }
 .sk-search:focus { border-color: var(--lilac); outline: none; }
 .sk-chips { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -333,6 +336,8 @@ body.vscode-high-contrast .sk-set-on, body.vscode-high-contrast-light .sk-set-on
 .sk-change .i { margin-top: 2px; }
 .sk-change .icon-btn { width: 18px; height: 18px; }
 .sk-change-ok { border-color: var(--toast-line); background: var(--toast-bg); color: var(--toast-fg); }
+.sk-change-info { --blue: var(--vscode-editorInfo-foreground, #3794ff); border-color: color-mix(in srgb, var(--blue) 55%, transparent); background: color-mix(in srgb, var(--blue) 12%, var(--bg)); color: var(--ink); }
+.sk-change-info > .i { color: var(--blue); }
 .sk-change-warn { border-color: var(--lilac); color: var(--lilac-text); }
 .sk-change-error { border-color: var(--error); color: var(--error); }
 
@@ -562,12 +567,16 @@ body.vscode-high-contrast .sk-tab.on, body.vscode-high-contrast-light .sk-tab.on
 /* ---------- Skills › Discover skills (media/skills-discover.js) ---------- */
 .dc { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .dc-search { display: flex; gap: 8px; align-items: center; margin: 0; padding: 0 24px; }
-.dc-search .sk-search { flex: 1; min-width: 0; width: auto; max-width: none; }
-.dc-web { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; padding: 0 24px; font-size: 12px; line-height: 16px; cursor: pointer; }
-.dc-web input { width: 13px; height: 13px; margin: 0; accent-color: var(--lilac); }
-.dc-web .muted { font-size: 11px; }
+.dc-search .sk-search-box { flex: 1; width: auto; min-width: 0; }
+.dc-search .sk-search { max-width: none; }
+.dc-srcs { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; padding: 0 24px; font-size: 12px; line-height: 16px; }
+.dc-src, .dc-src label { display: inline-flex; align-items: center; gap: 6px; }
+.dc-src label { cursor: pointer; }
+.dc-src input { width: 13px; height: 13px; margin: 0; accent-color: var(--lilac); }
+.dc .sk-list { container: dc-list / inline-size; }
 .dc-wrap { overflow-x: auto; }
-.dc-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+/* Installs, Stars and Install keep their width and stay at the right edge; the name gives way first. */
+.dc-table { width: 100%; min-width: 430px; border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: 12px; }
 .dc-table th, .dc-table td { padding: 8px 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
 .dc-table th:first-child, .dc-table td:first-child { padding-left: 24px; }
 .dc-table tr > :last-child { padding-right: 16px; }
@@ -575,12 +584,33 @@ body.vscode-high-contrast .sk-tab.on, body.vscode-high-contrast-light .sk-tab.on
 .dc-table th.dc-group { background: color-mix(in srgb, var(--soft) 45%, transparent); font-weight: 600; }
 .dc-group .muted { margin-left: 8px; font-size: 11px; font-weight: 400; }
 .dc-row { cursor: pointer; }
-.dc-row:hover { background: var(--soft); }
-.dc-row.on { background: var(--active-card); }
-.dc-name { position: relative; min-width: 150px; }
-.dc-by { max-width: 150px; color: var(--muted); }
-.dc-by span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.dc-table .dc-n, .dc-table .dc-act { text-align: right; white-space: nowrap; }
+.dc-row > td { background: var(--bg); }
+.dc-row:hover > td { background: color-mix(in srgb, var(--vscode-foreground) 6%, var(--bg)); }
+.dc-row.on > td { background: var(--active-card); }
+.dc-name { width: 56%; }
+.dc-name .sk-name { display: inline-block; vertical-align: middle; }
+.dc-tag { display: inline-block; margin-left: 8px; padding: 0 6px; border: 1px solid var(--line-strong); border-radius: 8px; color: var(--muted); font-size: 10px; line-height: 14px; vertical-align: middle; white-space: nowrap; }
+.dc-desc { display: -webkit-box; margin-top: 2px; overflow: hidden; color: var(--muted); font-size: 11px; line-height: 15px; overflow-wrap: anywhere; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.dc-ghost { display: grid; gap: 7px; height: 30px; align-content: center; }
+.dc-ghost i { height: 6px; border-radius: 3px; background: var(--soft); }
+.dc-ghost i:last-child { width: 60%; }
+.dc-by { color: var(--muted); }
+.dc-maker { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.dc-maker-name { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.dc-av { position: relative; display: inline-grid; place-items: center; flex: none; width: 20px; height: 20px; overflow: hidden; border-radius: 50%; background: var(--lilac-fill); color: var(--ink); font-size: 10px; font-weight: 600; line-height: 1; }
+.dc-av img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #fff; opacity: 0; }
+.dc-av img.on { opacity: 1; }
+.dc-table .dc-n, .dc-table .dc-act { position: sticky; z-index: 1; text-align: right; white-space: nowrap; }
+.dc-table thead .dc-n, .dc-table thead .dc-act { background: var(--bg); }
+.dc-table .dc-act { right: 0; width: 112px; }
+.dc-table .dc-star { right: 112px; width: 76px; }
+.dc-table .dc-installs { right: 188px; width: 84px; }
+.dc-table.no-stars .dc-installs { right: 112px; }
+@container dc-list (max-width: 700px) {
+  .dc-table .dc-name { width: auto; }
+  .dc-table .dc-by { width: 40px; }
+  .dc-table .dc-maker-name { display: none; }
+}
 .dc-stars { display: inline-flex; align-items: center; gap: 4px; }
 .dc-stars .i { color: var(--muted); }
 .dc-state { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 11px; }
@@ -626,7 +656,7 @@ body.vscode-light .dc-state.ok .i, body.vscode-high-contrast-light .dc-state.ok 
 .sk-steps b, .sk-upload p b { font-weight: 600; }
 .sk-off-plugins { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0; padding: 0 24px; font-size: 11px; line-height: 16px; }
 @media (max-width: 720px) {
-  .dc-search, .dc-web, .dc .sk-note-bar, .dc .sk-count, .sk-off-plugins { padding: 0 16px; }
+  .dc-search, .dc-srcs, .dc .sk-note-bar, .dc .sk-count, .sk-off-plugins { padding: 0 16px; }
   .dc-table th:first-child, .dc-table td:first-child { padding-left: 16px; }
 }
 
