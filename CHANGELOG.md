@@ -18,7 +18,7 @@ All notable changes to Account Hub for Claude Code (formerly Account Hub for Cla
 - **Use in chat** works for skills of an account that isn't active. When the active account has the same skill, the chat opens at once. Otherwise it asks whether to copy the skill there or switch accounts.
 - The dashboard's menu stays in place while a long page scrolls, and scrolls by itself only when it doesn't fit.
 - In Skills, the list and the details each have their own scroll bar, and the column titles stay in view. In a narrow window the whole page scrolls.
-- The search boxes in Skills have a search icon.
+- The search boxes in Skills have a search icon, and the X that clears them matches the text colour.
 - Questions in a skill's details stand out in a highlighted box with an icon.
 - **Refresh** in the dashboard now spins while it reads and then says **Updated just now**.
 - A skill you uploaded to claude.ai says so in its details, instead of calling it a plugin skill.
