@@ -178,6 +178,7 @@ function checkAll(result) {
 }
 
 module.exports = {
+  reservedSync,
   MAX_DESC_CHARS,
   MAX_LINES,
   CONTEXTS,

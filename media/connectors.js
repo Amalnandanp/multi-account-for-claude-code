@@ -159,5 +159,5 @@
   });
 
   window.DashboardSections = window.DashboardSections || {};
-  window.DashboardSections.connectors = { title: 'Connectors', render };
+  window.DashboardSections.connectors = { title: 'Connectors', render, showsLoading: true };
 })();

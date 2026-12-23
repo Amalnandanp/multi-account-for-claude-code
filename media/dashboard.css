@@ -18,7 +18,14 @@ body.dashboard.vscode-light { --card: #ffffff; }
   padding: 16px 10px;
   border-right: 1px solid var(--line);
   background: var(--nav-bg);
+  /* Stays in place while a long page scrolls; scrolls by itself only when it doesn't fit. */
+  position: sticky;
+  top: 0;
+  box-sizing: border-box;
+  height: 100vh;
+  overflow-y: auto;
 }
+.dash-nav > * { flex: none; }
 .brand { display: flex; align-items: center; gap: 8px; padding: 0 0 14px 8px; }
 .logo { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; background: var(--lilac); color: var(--primary-fg); }
 body.vscode-light .logo { color: #fff; }
@@ -53,6 +60,10 @@ body.vscode-high-contrast .nav-item.on, body.vscode-high-contrast-light .nav-ite
 .dash-head { display: flex; align-items: center; gap: 12px; padding: 18px 24px 12px; }
 .dash-head h1 { margin: 0; font-size: 20px; font-weight: 600; line-height: 24px; white-space: nowrap; }
 .dash-spacer { flex: 1; }
+.dash-refreshed { color: var(--muted); font-size: 11px; white-space: nowrap; }
+.dash-head .icon-btn[aria-busy] { color: var(--lilac); }
+.dash-refreshed.bad { color: var(--error); }
+.dash-head .icon-btn.done { color: var(--ink); }
 
 .dash-picker { position: relative; min-width: 0; }
 .dash-pick {
@@ -162,8 +173,16 @@ body.vscode-high-contrast .nav-item.on, body.vscode-high-contrast-light .nav-ite
   font: inherit;
   font-size: 12px;
 }
+.sk-search-box { position: relative; display: inline-flex; width: 260px; max-width: 100%; }
+.sk-search-box > .i { position: absolute; top: 50%; left: 9px; color: var(--muted); transform: translateY(-50%); pointer-events: none; }
+.sk-search-box .sk-search { width: 100%; padding-left: 28px; }
 .sk-search::placeholder { color: var(--faint); }
 .sk-search:focus { border-color: var(--lilac); outline: none; }
+/* The X that clears the box: the design's close icon in the text colour, not the browser's blue one. */
+.sk-search::-webkit-search-cancel-button {
+  width: 16px; height: 16px; margin: 0 0 0 6px; background: var(--vscode-foreground); cursor: pointer; -webkit-appearance: none; appearance: none;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='M4 4L12 12M12 4L4 12' stroke='%23000' stroke-width='1.25' stroke-linecap='round'/%3E%3C/svg%3E") center / 16px no-repeat;
+}
 .sk-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .sk-chip {
   height: 26px;
@@ -195,6 +214,8 @@ body.vscode-high-contrast .nav-item.on, body.vscode-high-contrast-light .nav-ite
 .sk-split.no-details { grid-template-columns: minmax(0, 1fr); }
 .sk-list { min-width: 0; }
 .sk-count { padding: 8px 24px 0; color: var(--faint); font-size: 11px; }
+.sk-sync { white-space: nowrap; }
+.sk-sync .link .i { margin-right: 3px; vertical-align: -2px; }
 .sk-signed-out { color: var(--full-warm); }
 .sk-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 12px; }
 .sk-table th { padding: 8px 10px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 11px; font-weight: 500; text-align: left; }
@@ -327,6 +348,8 @@ body.vscode-high-contrast .sk-set-on, body.vscode-high-contrast-light .sk-set-on
 .sk-change .i { margin-top: 2px; }
 .sk-change .icon-btn { width: 18px; height: 18px; }
 .sk-change-ok { border-color: var(--toast-line); background: var(--toast-bg); color: var(--toast-fg); }
+.sk-change-info { --blue: var(--vscode-editorInfo-foreground, #3794ff); border-color: color-mix(in srgb, var(--blue) 55%, transparent); background: color-mix(in srgb, var(--blue) 12%, var(--bg)); color: var(--ink); }
+.sk-change-info > .i { color: var(--blue); }
 .sk-change-warn { border-color: var(--lilac); color: var(--lilac-text); }
 .sk-change-error { border-color: var(--error); color: var(--error); }
 
@@ -499,7 +522,7 @@ body.vscode-high-contrast .sk-seg-btn.on, body.vscode-high-contrast-light .sk-se
 }
 @media (max-width: 900px) {
   .sk-split { grid-template-columns: minmax(0, 1fr); }
-  .sk-side { position: static; max-height: none; border-left: 0; border-top: 1px solid var(--line); }
+  .sk-side { position: static; max-height: none; overflow: visible; border-left: 0; border-top: 1px solid var(--line); }
 }
 @media (max-width: 560px) {
   .sk-summary { grid-template-columns: minmax(0, 1fr); }
@@ -533,10 +556,11 @@ body.vscode-high-contrast .sk-seg-btn.on, body.vscode-high-contrast-light .sk-se
 .sx-acc .av { flex: none; display: grid; place-items: center; width: 20px; height: 20px; border: 1px solid var(--line-strong); border-radius: 50%; background: var(--av-alt-bg); color: var(--av-alt-fg); font-size: 8px; line-height: 1; }
 .sx-acc .pill { flex: none; height: 16px; padding: 0 8px; }
 .sx-has { color: var(--muted); }
-.sx-has .i { margin-right: 6px; color: var(--ok-bg); vertical-align: -2px; }
+.sx-has .i { margin: 0 10px 0 4px; color: var(--ok-bg); vertical-align: -2px; }
 body.vscode-light .sx-has .i, body.vscode-high-contrast-light .sx-has .i { color: var(--ok-fg); }
-.sx-none { color: var(--faint); }
-.sx-btn { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 4px; background: transparent; color: var(--ink); font: inherit; font-size: 11px; cursor: pointer; }
+.sx-table td.sx-none { padding-left: 40px; color: var(--faint); }
+/* Every cell lines up with its account: icons under the avatar's centre, text under the name (4 + 12 + 10 = 20 + 6). */
+.sx-btn { display: inline-flex; align-items: center; gap: 10px; height: 22px; margin-left: -4px; padding: 0 8px 0 7px; border: 1px solid var(--line-strong); border-radius: 4px; background: transparent; color: var(--ink); font: inherit; font-size: 11px; cursor: pointer; }
 .sx-btn:hover:not(:disabled) { background: var(--soft); }
 .sx-btn:disabled { cursor: default; opacity: .6; }
 .sx-btn:focus-visible { outline: 1px solid var(--vscode-focusBorder, var(--lilac)); outline-offset: 1px; }
@@ -550,6 +574,210 @@ body.vscode-high-contrast .sk-tab.on, body.vscode-high-contrast-light .sk-tab.on
 @media (max-width: 720px) {
   .sk-tabs, .sx-foot { padding: 0 16px; }
   .sx-wrap, .sx-confirm { margin: 0 16px; }
+}
+
+/* ---------- Skills › Discover skills (media/skills-discover.js) ---------- */
+.dc { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.dc-search { display: flex; gap: 8px; align-items: center; margin: 0; padding: 0 24px; }
+.dc-search .sk-search-box { flex: 1; width: auto; min-width: 0; }
+.dc-search .sk-search { max-width: none; }
+.dc-srcs { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; padding: 0 24px; font-size: 12px; line-height: 16px; }
+.dc-src, .dc-src label { display: inline-flex; align-items: center; gap: 6px; }
+.dc-src label { cursor: pointer; }
+.dc-src input { width: 13px; height: 13px; margin: 0; accent-color: var(--lilac); }
+.dc .sk-list { container: dc-list / inline-size; }
+.dc-wrap { overflow-x: auto; }
+/* Side by side, the page itself doesn't scroll: the list and the details each have their own scroll bar, at their own
+   right edge. A narrow window shows them under each other, so there the whole page scrolls. All skills has more above its
+   list, so it needs a taller window; see the low layout below. */
+@media (min-width: 901px) and (min-height: 460px) {
+  .dash:has(.sk-on-discover .sk-split) { height: 100vh; }
+  .dash:has(.sk-on-discover .sk-split) .dash-main { min-height: 0; }
+  .dash-body:has(.sk-on-discover .sk-split) { display: flex; flex-direction: column; min-height: 0; }
+  .sk-on-discover { flex: 1; min-height: 0; padding-bottom: 0; }
+  .sk-on-discover > *, .dc > * { flex: none; }
+  .sk-on-discover > .dc, .dc > .dc-split { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); }
+  .dc > .dc-split > .sk-list { display: flex; flex-direction: column; min-height: 0; }
+  .dc > .dc-split .sk-count { position: relative; z-index: 3; padding-bottom: 8px; background: var(--bg); }
+  .dc > .dc-split .dc-wrap { position: relative; flex: 1; min-height: 0; overflow: auto; }
+  .dc > .dc-split .dc-table thead th { position: sticky; top: 0; z-index: 2; background: var(--bg); }
+  .dc > .dc-split > .sk-side { position: static; align-self: stretch; max-height: none; }
+}
+@media (min-width: 901px) and (min-height: 620px) {
+  .dash:has(.sk-on-all .sk-split) { height: 100vh; }
+  .dash:has(.sk-on-all .sk-split) .dash-main { min-height: 0; }
+  .dash-body:has(.sk-on-all .sk-split) { display: flex; flex-direction: column; min-height: 0; }
+  .sk-on-all { flex: 1; min-height: 0; padding-bottom: 0; }
+  .sk-on-all > * { flex: none; }
+  .sk-on-all > .sk-split { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); }
+  .sk-on-all > .sk-split > .sk-list { display: flex; flex-direction: column; min-height: 0; }
+  .sk-on-all > .sk-split .sk-count { position: relative; z-index: 3; padding-bottom: 8px; background: var(--bg); }
+  .sk-on-all > .sk-split .sk-table-wrap { position: relative; flex: 1; min-height: 0; overflow: auto; }
+  .sk-on-all > .sk-split .sk-table thead th { position: sticky; top: 0; z-index: 2; background: var(--bg); box-shadow: inset 0 -1px 0 var(--line); }
+  .sk-on-all > .sk-split .sk-bulk { margin: 0 24px 6px; }
+  .sk-on-all > .sk-split > .sk-side { position: static; align-self: stretch; max-height: none; }
+}
+/* A low window (a terminal open under the editor, for example): the tabs, cards and filters scroll away with the list on
+   the left, and the details keep their own scroll bar on the right. The details are placed against .dash-body, outside the
+   part that scrolls, so nothing between the two may become their containing block (container-type would). */
+@media (min-width: 901px) and (max-height: 619.98px) {
+  .dash:has(.sk-on-all .sk-split) { height: 100vh; }
+  .dash:has(.sk-on-all .sk-split) .dash-main { min-height: 0; }
+  .dash-body:has(.sk-on-all .sk-split) { position: relative; min-height: 0; }
+  .sk-on-all { container-type: normal; height: 100%; overflow: auto; }
+  .sk.sk-on-all { padding-top: 0; }
+  .sk-on-all > .sk-tabs { margin-top: 0; }
+  .sk-on-all:has(.sk-split:not(.no-details)) { margin-right: max(320px, 30vw); }
+  .sk-on-all > * { flex: none; }
+  .sk-on-all .sk-split { grid-template-columns: minmax(0, 1fr); }
+  .sk-on-all .sk-side { position: absolute; inset: 0 0 0 auto; align-self: stretch; width: max(320px, 30vw); max-height: none; border-top: 1px solid var(--line); }
+  .sk-on-all .no-details .sk-side { display: none; }
+  .sk-on-all .sk-table thead th { position: sticky; top: 0; z-index: 2; background: var(--bg); box-shadow: inset 0 -1px 0 var(--line); }
+}
+@media (min-width: 901px) and (max-width: 1700px) and (max-height: 619.98px) {
+  .sk-on-all .sk-summary { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .sk-on-all .sk-summary > :first-child { grid-column: 1 / -1; }
+}
+@media (min-width: 901px) and (max-height: 459.98px) {
+  .dash:has(.sk-on-discover .sk-split) { height: 100vh; }
+  .dash:has(.sk-on-discover .sk-split) .dash-main { min-height: 0; }
+  .dash-body:has(.sk-on-discover .sk-split) { position: relative; min-height: 0; }
+  .sk-on-discover { container-type: normal; height: 100%; overflow: auto; }
+  .sk.sk-on-discover { padding-top: 0; }
+  .sk-on-discover > .sk-tabs { margin-top: 0; }
+  .sk-on-discover:has(.sk-split:not(.no-details)) { margin-right: max(320px, 30vw); }
+  .sk-on-discover > *, .dc > * { flex: none; }
+  .sk-on-discover .sk-split { grid-template-columns: minmax(0, 1fr); }
+  .sk-on-discover .sk-side { position: absolute; inset: 0 0 0 auto; align-self: stretch; width: max(320px, 30vw); max-height: none; border-top: 1px solid var(--line); }
+  .sk-on-discover .no-details .sk-side { display: none; }
+  .sk-on-discover .dc-wrap { overflow: visible; }
+  .sk-on-discover .dc-table thead th { position: sticky; top: 0; z-index: 2; background: var(--bg); }
+}
+/* Installs, Stars and Install keep their width and stay at the right edge; the name gives way first. */
+.dc-table { width: 100%; min-width: 430px; border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: 12px; }
+.dc-table th, .dc-table td { padding: 8px 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
+.dc-table th:first-child, .dc-table td:first-child { padding-left: 24px; }
+.dc-table tr > :last-child { padding-right: 16px; }
+.dc-table thead th { color: var(--muted); font-size: 11px; font-weight: 500; }
+.dc-table th.dc-group { background: color-mix(in srgb, var(--soft) 45%, transparent); font-weight: 600; }
+.dc-group .muted { margin-left: 8px; font-size: 11px; font-weight: 400; }
+.dc-row { cursor: pointer; }
+.dc-row > td { background: var(--bg); }
+.dc-row:hover > td { background: color-mix(in srgb, var(--vscode-foreground) 6%, var(--bg)); }
+.dc-row.on > td { background: var(--active-card); }
+/* position: the name's click area (.sk-name::after) fills this cell; without it, it would cover the whole page. */
+.dc-table .dc-name { position: relative; width: 56%; }
+.dc-name .sk-name { display: inline-block; vertical-align: middle; }
+.dc-tag { display: inline-block; margin-left: 8px; padding: 0 6px; border: 1px solid var(--line-strong); border-radius: 8px; color: var(--muted); font-size: 10px; line-height: 14px; vertical-align: middle; white-space: nowrap; }
+.dc-desc { display: -webkit-box; margin-top: 2px; overflow: hidden; color: var(--muted); font-size: 11px; line-height: 15px; overflow-wrap: anywhere; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.dc-ghost { display: grid; gap: 7px; height: 30px; align-content: center; }
+.dc-ghost i { height: 6px; border-radius: 3px; background: var(--soft); }
+.dc-ghost i:last-child { width: 60%; }
+.dc-by { color: var(--muted); }
+.dc-maker { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.dc-maker-name { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.dc-av { position: relative; display: inline-grid; place-items: center; flex: none; width: 20px; height: 20px; overflow: hidden; border-radius: 50%; background: var(--lilac-fill); color: var(--ink); font-size: 10px; font-weight: 600; line-height: 1; }
+.dc-av img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #fff; opacity: 0; }
+.dc-av img.on { opacity: 1; }
+.dc-table .dc-n, .dc-table .dc-act { position: sticky; z-index: 1; text-align: right; white-space: nowrap; }
+.dc-table thead .dc-n, .dc-table thead .dc-act { background: var(--bg); }
+.dc-table .dc-act { right: 0; width: 112px; }
+.dc-table .dc-star { right: 112px; width: 76px; }
+.dc-table .dc-installs { right: 188px; width: 84px; }
+.dc-table.no-stars .dc-installs { right: 112px; }
+@container dc-list (max-width: 860px) {
+  .dc-table .dc-name { width: auto; }
+  .dc-table .dc-by { width: 40px; }
+  .dc-table .dc-maker-name { display: none; }
+}
+.dc-stars { display: inline-flex; align-items: center; gap: 4px; }
+.dc-stars .i { color: var(--muted); }
+.dc-state { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 11px; }
+.dc-state.ok .i { color: var(--ok-bg); }
+body.vscode-light .dc-state.ok .i, body.vscode-high-contrast-light .dc-state.ok .i { color: var(--ok-fg); }
+.dc .sx-btn { gap: 6px; margin-left: 0; }
+.dc-wait, .dc-fail { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--muted); }
+.dc-fail { color: var(--ink); }
+.dc-fail .sx-btn { margin-left: auto; }
+.dc .sk-change .link { margin-left: 8px; }
+.dc-h { margin: 4px 0 0; font-size: 12px; font-weight: 600; }
+.dc-file { --box: color-mix(in srgb, var(--vscode-foreground) 6%, var(--bg)); min-width: 0; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--box); }
+/* The row stays in view while the file under it scrolls, so it can be closed from anywhere. */
+.dc-read { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 6px; width: 100%; padding: 10px 12px; border: 0; border-radius: 7px; background: var(--box); color: var(--ink); font: inherit; font-size: 12px; font-weight: 600; line-height: 16px; text-align: left; cursor: pointer; }
+.dc-read .muted { margin-left: auto; font-size: 11px; font-weight: 400; }
+.dc-read .i { color: var(--muted); }
+.dc-read.open { border-bottom: 1px solid var(--line-strong); border-radius: 7px 7px 0 0; }
+.dc-file .sk-callout { margin: 0 12px 12px; }
+.dc-read.open .i { transform: rotate(90deg); }
+.dc-read:hover span:not(.i, .muted) { text-decoration: underline; }
+.dc-read:focus-visible { outline: 1px solid var(--vscode-focusBorder, var(--lilac)); outline-offset: -1px; }
+/* The SKILL.md preview (media/markdown.js). */
+.dc-md { padding: 12px; font-size: 12px; line-height: 18px; overflow-wrap: anywhere; }
+.dc-md > :first-child { margin-top: 0; }
+.dc-md > :last-child { margin-bottom: 0; }
+.dc-md p, .dc-md ul, .dc-md ol, .dc-md blockquote, .dc-md .md-code, .dc-md .md-table { margin: 0 0 10px; }
+.dc-md .md-h { margin: 16px 0 6px; font-size: 12px; font-weight: 600; }
+.dc-md .md-h1 { font-size: 16px; line-height: 22px; }
+.dc-md .md-h2 { font-size: 14px; line-height: 20px; }
+.dc-md .md-h3 { font-size: 13px; }
+.dc-md ul, .dc-md ol { padding-left: 20px; }
+.dc-md li { margin: 2px 0; }
+.dc-md li > p, .dc-md li > ul, .dc-md li > ol { margin: 0; }
+.dc-md li > * + p, .dc-md li > .md-code, .dc-md li > .md-table { margin: 6px 0; }
+.dc-md .md-task { list-style: none; margin-left: -16px; }
+.dc-md blockquote { padding: 0 0 0 10px; border-left: 2px solid var(--line-strong); color: var(--muted); }
+.dc-md blockquote > :last-child { margin-bottom: 0; }
+.dc-md hr { margin: 14px 0; border: 0; border-top: 1px solid var(--line-strong); }
+.dc-md code, .dc-md pre { font-family: var(--vscode-editor-font-family, monospace); font-size: 11px; }
+.dc-md code { padding: 1px 4px; border-radius: 3px; background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent); color: inherit; }
+.md-code { overflow-x: auto; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); }
+.md-code pre { margin: 0; padding: 8px 10px; line-height: 16px; white-space: pre; }
+.md-lang { display: block; padding: 6px 10px 0; color: var(--muted); font-size: 10px; line-height: 14px; }
+.md-table { overflow-x: auto; }
+.md-table table { border-collapse: collapse; font-size: 11px; line-height: 16px; }
+.md-table th, .md-table td { min-width: 70px; padding: 5px 8px; border: 1px solid var(--line-strong); text-align: left; vertical-align: top; overflow-wrap: break-word; }
+.md-table th { font-weight: 600; }
+.md-head { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; margin: 0 0 14px; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 4px; font-size: 11px; line-height: 16px; }
+.md-head dt { color: var(--muted); }
+.md-head dd { margin: 0; white-space: pre-wrap; }
+.md-raw { white-space: pre-wrap; }
+.md-link { text-decoration: underline; text-underline-offset: 2px; }
+.md-url, .md-hidden { color: var(--muted); font-size: 11px; }
+.md-hidden { font-style: italic; }
+.sk-dialog .sk-callout, .sk-dialog p { margin: 0; }
+/* Delete a skill, Uninstall plugin: red text and icon in the usual outline; the button that confirms is filled (.btn.remove). */
+.btn.ghost.sk-delete:not(:disabled) { color: var(--error); }
+.btn.ghost.sk-delete:hover:not(:disabled) { background: color-mix(in srgb, var(--error) 14%, transparent); }
+.sk-plugin { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: 6px; }
+.sk-plugin h3 { margin: 0; font-size: 12px; font-weight: 600; }
+.sk-plugin p { margin: 0; font-size: 11px; line-height: 16px; }
+.sk-plugin ul { margin: 0; padding-left: 16px; font-size: 11px; line-height: 16px; }
+/* The three main buttons fit on one line in the details panel. */
+.sk-top { gap: 6px; }
+.sk-top .btn { padding-left: 9px; padding-right: 9px; }
+.sk-places { gap: 0; }
+.sk-places h3 { margin-bottom: 8px; }
+.sk-at { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); }
+.sk-at:last-child { padding-bottom: 0; }
+.sk-at > div { display: grid; flex: 1; gap: 2px; min-width: 0; font-size: 11px; line-height: 15px; }
+.sk-at b { font-size: 12px; font-weight: 500; }
+.sk-at .btn { flex: none; }
+/* A question to answer next: lilac box, icon, and buttons in even columns (the main one on its own row when there are more than two). */
+.sk-ask { padding: 12px; border-color: var(--lilac); background: var(--active-card); }
+.sk-ask h3 { display: flex; gap: 6px; font-size: 13px; line-height: 16px; }
+.sk-ask h3 span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.sk-ask h3 .i { margin-top: 1px; color: var(--lilac); }
+.sk-ask h3.bad .i { color: var(--error); }
+.sk-ask .btns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; margin-top: 2px; }
+.sk-ask .btns > :first-child:not(:nth-last-child(2)), .sk-ask .btns > :last-child:nth-child(even):not(:nth-child(2)) { grid-column: 1 / -1; }
+.sk-ask .btns .btn { justify-content: center; height: auto; min-height: 28px; white-space: normal; overflow-wrap: anywhere; }
+.sk-upload .btns > :first-child, .sk-upload .btns > :first-child + :last-child { grid-column: 1 / -1; }
+.sk-steps { display: grid; gap: 6px; margin: 0; padding-left: 18px; font-size: 12px; line-height: 17px; }
+.sk-steps b, .sk-upload p b { font-weight: 600; }
+.sk-off-plugins { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0; padding: 0 24px; font-size: 11px; line-height: 16px; }
+@media (max-width: 720px) {
+  .dc-search, .dc-srcs, .dc .sk-note-bar, .dc .sk-count, .sk-off-plugins { padding: 0 16px; }
+  .dc-table th:first-child, .dc-table td:first-child { padding-left: 16px; }
 }
 
 /* ---------- Connectors section (media/connectors.js) ---------- */

@@ -221,7 +221,7 @@ write(path.join(W, 'notes.md'), 'loose file\n');
     assert(!('across' in last));
     const src = fs.readFileSync(path.join(ROOT, 'src', 'extension.js'), 'utf8');
     assert(/accounts: \(\) => dashboard\.accounts\(\)/.test(src), 'the extension passes its account list');
-    assert(/registerSection\('skills', skillsSection, \['skills\.js', 'skills-across\.js'\]\)/.test(src), 'the across view script is loaded');
+    assert(/registerSection\('skills', skillsSection, \['skills\.js', 'skills-across\.js', 'markdown\.js', 'skills-discover\.js'\]\)/.test(src), 'the across view script is loaded');
     console.log('PASS the tab: reads other accounts only when shown, copies by account id, replaces only after asking and only the copy shown');
   }
 

@@ -1,7 +1,7 @@
 // Dashboard tab: the left menu, the header with the account picker and refresh, and the open section.
 // A section draws itself through window.DashboardSections[id] = { title, render(view), mounted?(bodyElement) } where
 // view is { data, loading, error, account, post, esc, icon }; without one, the section shows a short placeholder.
-// render() returns HTML; mounted() runs after each draw. Elements marked data-scroll="<name>" keep their scroll
+// render() returns HTML (it is drawn when loading starts only if the view has showsLoading or nothing to show yet); mounted() runs after each draw. Elements marked data-scroll="<name>" keep their scroll
 // position across redraws.
 (function () {
   'use strict';
@@ -13,6 +13,12 @@
   /** The open section's last answer: { id, accountId, data, loading, error }. */
   let section = null;
   let menuOpen = false;
+  /** Refresh: '' | 'busy' | 'done' | 'error'. A read can take a moment or none, so it spins at least SPIN_MS. */
+  let refreshing = '';
+  let refreshAt = 0;
+  let refreshTimer = null;
+  const SPIN_MS = 600;
+  const DONE_MS = 2500;
 
   const esc = (v) =>
     String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -36,7 +42,7 @@
       })
       .join('');
     return `
-      <nav class="dash-nav" aria-label="Dashboard">
+      <nav class="dash-nav" aria-label="Dashboard" data-scroll="dash-nav">
         <div class="brand"><span class="logo" aria-hidden="true">${icon('accounts')}</span><span class="brand-name">Account Hub</span></div>
         <ul>${items}</ul>
       </nav>`;
@@ -92,8 +98,9 @@
           <header class="dash-head">
             <h1 id="dash-title">${esc(title)}</h1>
             <span class="dash-spacer"></span>
+            <span class="dash-refreshed${refreshing === 'error' ? ' bad' : ''}" role="status">${REFRESH_TEXT[refreshing] || ''}</span>
             ${picker()}
-            <button type="button" class="icon-btn" data-act="refresh" data-tip="Refresh" aria-label="Refresh">${icon('refresh')}</button>
+            <button type="button" class="icon-btn${refreshing === 'done' ? ' done' : ''}" data-act="refresh" data-tip="Refresh" aria-label="Refresh"${refreshing === 'busy' ? ' aria-busy="true"' : ''}>${icon(refreshing === 'done' ? 'check' : 'refresh', refreshing === 'busy' ? 'sm spin' : 'sm')}</button>
           </header>
           <div class="dash-body" aria-live="polite">${body(s)}</div>
         </main>
@@ -132,6 +139,20 @@
     }
   }
 
+  const REFRESH_TEXT = { busy: 'Refreshing…', done: 'Updated just now', error: "Couldn't refresh" };
+  function setRefresh(to, then, ms) {
+    clearTimeout(refreshTimer);
+    refreshing = to;
+    refreshTimer = then === undefined ? null : setTimeout(() => {
+      setRefresh(then, then ? '' : undefined, DONE_MS);
+      redraw();
+    }, ms);
+  }
+  /** The section answered: say so once the button has spun long enough to be seen. */
+  function refreshed(error) {
+    if (refreshing === 'busy') setRefresh('busy', error ? 'error' : 'done', Math.max(0, SPIN_MS - (Date.now() - refreshAt)));
+  }
+
   function closeMenu(focusPicker) {
     menuOpen = false;
     render();
@@ -161,6 +182,7 @@
       menuOpen = false;
       state.accountId = el.dataset.id;
       section = null;
+      setRefresh('');
       render();
       const b = app.querySelector('.dash-pick');
       if (b) b.focus();
@@ -170,7 +192,14 @@
       if (el.getAttribute('aria-disabled') === 'true') return;
       return post({ type: 'nav', id: el.dataset.id });
     }
-    if (act === 'refresh') return post({ type: 'refresh' });
+    if (act === 'refresh') {
+      if (refreshing === 'busy') return;
+      refreshAt = Date.now();
+      // If nothing answers, stop spinning and say so.
+      setRefresh('busy', 'error', 30000);
+      redraw();
+      return post({ type: 'refresh' });
+    }
   });
 
   document.addEventListener('keydown', (e) => {
@@ -194,8 +223,13 @@
       redraw();
     } else if (m.type === 'section') {
       // While a section reloads, keep showing what it had, so a refresh after a change doesn't flash a spinner.
-      if (m.loading && !m.data && section && section.id === m.id && section.accountId === m.accountId && section.data) m = { ...m, data: section.data };
+      const kept = m.loading && !m.data && section && section.id === m.id && section.accountId === m.accountId && !!section.data;
+      if (kept) m = { ...m, data: section.data };
       section = m;
+      // Drawing the same page again would throw away the button under a click.
+      const v = window.DashboardSections[m.id];
+      if (kept && v && !v.showsLoading) return;
+      if (!m.loading) refreshed(m.error);
       if (state && m.id === state.section) redraw();
     }
   });

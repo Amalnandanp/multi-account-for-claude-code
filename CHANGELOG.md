@@ -2,6 +2,40 @@
 
 All notable changes to Account Hub for Claude Code (formerly Account Hub for Claude, and Account Switcher for Claude). Each release groups its changes under **New features**, **Design and usability**, **Fixes**, **Security and privacy** and **Under the hood**.
 
+## 2.16.0 — 2026-12-24
+
+### New features
+- **Discover skills.** A new tab in Skills to find and install skills. Type what the skill should do and click **Search**. **Show results from** picks where to look: **Claude Code plugins**, **skills.sh** or both. The list shows what each one does, who made it, its installs and its GitHub stars, and a tag when its maker or the plugin list gives one. Skills that can't be installed are left out. If one of the two can't be reached, you still get the other's results.
+- **Read it before you install it.** Pick a skill to see its description, stars, when it was last updated, and its size. **Read SKILL.md** opens the file in its own box, formatted, with hidden comments and the real address of each link in view. **Look at this first** names files Claude can run and other things worth checking. **Review** has Claude read it in a chat, and **Open on GitHub** shows the source.
+- **Install** puts a skill in this **Account**, this **Project** or **Local** (one copy for all your accounts). Plugins go to the account or the project, and Claude Code installs them, the same as /plugin. A skill that is already there is never replaced.
+- **Delete a personal skill.** **Delete** in a skill's details asks first, then moves its folder to the Trash, so you can put it back. When several accounts use one copy, choose this account only or all of them. For a skill you uploaded to claude.ai, **Delete** in the claude.ai row opens your skills there in the browser.
+- **Upload to claude.ai.** **Upload** in a personal skill's details checks it against what claude.ai takes, packs it into a ZIP in your Downloads folder and opens your skills on claude.ai, where you pick the ZIP. It names files that may hold a password or key first. Nothing is uploaded until you do it there.
+- **Sync now.** The Skills list shows when Claude Code last synced the account's claude.ai skills. **Sync now** downloads them right away and tells you what is new or removed. No message is sent and nothing is used from your limits.
+- **Turn off or uninstall a plugin.** Pick any of its skills in **All skills**. **Uninstall plugin** first lists everything that goes with it. Plugins that are turned off are named above the list, with **Turn on**.
+
+### Design and usability
+- A skill's details have fewer buttons: **Use in chat**, **Review** and **Open SKILL.md** are at the top. **Where it is** shows the skill's folder on this computer and whether it is on claude.ai, each with its own buttons.
+- **Use in chat** works for skills of an account that isn't active. When the active account has the same skill, the chat opens at once. Otherwise it asks whether to copy the skill there or switch accounts.
+- The dashboard's menu stays in place while a long page scrolls, and scrolls by itself only when it doesn't fit.
+- In Skills, the list and the details each have their own scroll bar, and the column titles stay in view. In a narrow window the whole page scrolls.
+- The search boxes in Skills have a search icon, and the X that clears them matches the text colour.
+- Questions in a skill's details stand out in a highlighted box with an icon.
+- **Refresh** in the dashboard now spins while it reads and then says **Updated just now**.
+- A skill you uploaded to claude.ai says so in its details, instead of calling it a plugin skill.
+
+### Security and privacy
+- Account Hub now uses the internet itself, only in **Discover skills** and only after you tick **skills.sh** (off by default). It sends your search words to skills.sh, and asks GitHub for stars, dates, descriptions, the makers' profile pictures and the files of a skill you open. No account details are sent.
+- Each file is checked against GitHub's own list before it is saved, so what you install is what you were shown.
+
+## 2.15.0 — 2026-12-23
+
+### New features
+- **Review a skill.** **Review** in a skill's details opens a Claude chat with the request filled in. Claude lists what to improve under **Problems** (the lines, what is wrong and the text it suggests), **Missing** and **Can be removed**, then asks what to do: **Apply all**, **Let me pick** (one question for each finding) or **Change nothing**. No file changes before you answer, and a skill with nothing to fix gets just that answer. It works for your personal and project skills. Plugin skills and skills you uploaded to claude.ai get a report only. Nothing is sent until you send it.
+
+### Design and usability
+- **New skill** now also asks Claude to keep the skill short, has a line for how you will **Check** the result, and has Claude offer to try the skill on one small example when it's written. No tests run unless you say yes.
+- In **Share skills**, **Has it**, **Copy here** and **Different copy** line up with the account's name above them.
+
 ## 2.14.0 — 2026-12-22
 
 ### New features

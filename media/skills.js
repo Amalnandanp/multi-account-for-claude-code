@@ -1,11 +1,11 @@
 // Skills section of the dashboard: summary numbers, search, filters, sort, the skills table and the details panel.
 // Data comes from src/skills-section.js (each row's `usage`, once the session files are read); buttons send
-// { type: 'skills:open' | 'skills:reveal' | 'skills:use', key }, { type: 'skills:docs' }, { type: 'skills:new', place }, { type: 'skills:set', keys,
+// { type: 'skills:open' | 'skills:reveal' | 'skills:use', key }, { type: 'skills:docs' | 'skills:uploads' }, { type: 'skills:upload-ask' | 'skills:upload', key }, { type: 'skills:upload-show' }, { type: 'skills:new', place }, { type: 'skills:set', keys,
 // state, scope }, { type: 'skills:context', value } or { type: 'skills:models', open } and never a path. The Checks tab lists same-name copies, SKILL.md
 // problems, skills that run commands or skip prompts, and how full the skill list is (src/skills-checks.js). Search,
 // filters, sort, the tab, the selected skill, the ticked skills and the scope picked live here, so typing redraws only
 // the table and details. Three tabs: All skills, Checks (both in this file) and Share skills (media/skills-across.js,
-// window.SkillsAcross).
+// window.SkillsAcross), plus Discover skills (media/skills-discover.js, window.SkillsDiscover).
 (function () {
   'use strict';
   const SOURCE = {
@@ -35,7 +35,7 @@
   const SOURCE_ORDER = ['project', 'enterprise', 'claudeai', 'plugin', 'personal'];
 
   /** What the person has picked; kept while the tab is open. */
-  const ui = { q: '', source: 'all', state: 'all', sort: 'source', open: {}, found: {}, foundFor: '', selected: '', scope: 'account', scopeFor: {}, checked: new Set(), note: null, noteId: 0, tab: '', context: '', models: {}, newPlace: '' };
+  const ui = { q: '', source: 'all', state: 'all', sort: 'source', open: {}, found: {}, foundFor: '', selected: '', scope: 'account', scopeFor: {}, checked: new Set(), note: null, noteId: 0, tab: '', context: '', models: {}, newPlace: '', uninstall: '', pluginBusy: '', focusRemove: false, focusUpload: false, focusUse: false };
   const CONTEXT_LABEL = { '200k': '200k tokens', '400k': '400k tokens', '1m': '1M tokens' };
   /** "1M tokens", "200k tokens". */
   const tokens = (n) => `${n >= 1e6 ? `${Math.round(n / 1e4) / 100}M` : `${Math.round(n / 100) / 10}k`} tokens`;
@@ -475,7 +475,7 @@
   function tabs(d, esc) {
     const tab = (id, label, n) =>
       `<button type="button" class="sk-tab${ui.tab === id ? ' on' : ''}" role="tab" data-act="skills-tab" data-id="${esc(id)}" aria-selected="${ui.tab === id}">${esc(label)}${n ? `<span class="sk-tab-count">${esc(count(n))}</span>` : ''}</button>`;
-    return `<div class="sk-tabs" role="tablist" aria-label="Skills views">${tab('all', 'All skills', d.skills.length)}${tab('checks', 'Checks', d.checks ? d.checks.count : 0)}${tab('across', 'Share skills')}</div>`;
+    return `<div class="sk-tabs" role="tablist" aria-label="Skills views">${tab('all', 'All skills', d.skills.length)}${tab('checks', 'Checks', d.checks ? d.checks.count : 0)}${tab('across', 'Share skills')}${d.canPlugins ? tab('discover', 'Discover skills') : ''}</div>`;
   }
 
   /** The Skill runs cell: uses in the window and when it last ran; who started it in the tooltip. */
@@ -498,7 +498,7 @@
     const opt = (v, label, cur) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(label)}</option>`;
     return `
       <div class="sk-toolbar">
-        <input type="search" class="sk-search" data-act="skills-search" placeholder="Search skills" aria-label="Search skills by name or description" value="${esc(ui.q)}" spellcheck="false">
+        <span class="sk-search-box">${icon('search', 'xs')}<input type="search" class="sk-search" data-act="skills-search" placeholder="Search skills" aria-label="Search skills by name or description" value="${esc(ui.q)}" spellcheck="false"></span>
         <div class="sk-chips" role="group" aria-label="Source">${chips}</div>
         <div class="sk-filters"><select class="sk-select" data-act="skills-state" aria-label="State">${states.map((v) => opt(v, v === 'all' ? 'All states' : STATE[v][0], ui.state)).join('')}</select>
         <select class="sk-select" data-act="skills-sort" aria-label="Sort by">${Object.entries(SORTS).map(([v, l]) => opt(v, `Sort: ${l}`, ui.sort)).join('')}</select></div>
@@ -562,7 +562,7 @@
   /** The details panel's state block: the four states, where to save, and where it goes. */
   function stateBlock(s, esc, icon, why) {
     if (!canSet(s)) {
-      return s.lockText ? `<p class="sk-callout">${icon('info', 'xs')}<span>${esc(s.lockText)}</span></p>` : '';
+      return s.lockText ? `<p class="sk-callout">${icon('info', 'xs')}<span>${esc(s.lockText)}${s.uploaded && s.review === 'report' ? ' Review gives a report only.' : ''}</span></p>` : '';
     }
     const files = (view && view.data && view.data.files) || {};
     const sc = scopeOf(s);
@@ -583,6 +583,168 @@
         <div class="sk-scopes" role="radiogroup" aria-label="Save for">${radio('account')}${radio('project')}</div>
         <p class="sk-saved">Saved in ${esc(file)}. Claude Code sessions you start from now on use it.</p>
       </section>`;
+  }
+
+  /** What a plugin skill's plugin can do here: turn off, uninstall (asks first, naming everything that goes), or who to ask. */
+  function pluginBlock(s, d, esc, icon) {
+    if (!d.canPlugins || !s.pluginControl) return '';
+    if (s.pluginControl !== 'yes') {
+      const text = s.pluginControl === 'company' ? "Your company added this plugin, so it can't be removed here." : 'This plugin comes from claude.ai. Turn it off in your claude.ai settings.';
+      return `<p class="sk-callout">${icon('info', 'xs')}<span>${esc(text)}</span></p>`;
+    }
+    const all = d.skills.filter((x) => x.source === 'plugin' && x.plugin === s.plugin);
+    const name = s.pluginLabel || s.plugin;
+    const busy = ui.pluginBusy ? ' disabled' : '';
+    if (ui.uninstall === s.key) {
+      const short = all.map((x) => x.name.split(':').pop());
+      const p = s.pluginParts || {};
+      const more = [p.agents ? `${count(p.agents)} agent${p.agents === 1 ? '' : 's'}` : '', p.hooks ? 'its hooks' : '', p.connectors ? 'its connectors' : ''].filter(Boolean);
+      return `
+      <section class="sk-plugin sk-ask" role="alertdialog" aria-labelledby="sk-un-t">
+        <h3 id="sk-un-t" class="bad">${icon('alert', 'sm')}<span>Uninstall the ${esc(name)} plugin from ${s.pluginHere === 'project' ? 'this project' : esc(view.account.label)}?</span></h3>
+        <p>This removes everything that came with it:</p>
+        <ul><li>${count(all.length)} skill${all.length === 1 ? '' : 's'}: ${esc(short.slice(0, 5).join(', '))}${short.length > 5 ? ` and ${count(short.length - 5)} more` : ''}</li>${more.map((m) => `<li>${esc(m)}</li>`).join('')}</ul>
+        <p class="muted">${s.pluginHere === 'project' ? "It is also taken out of the project's settings." : 'Other accounts keep it.'} Its saved data is kept. You can install it again in Discover skills.</p>
+        <div class="btns">
+          <button type="button" class="btn remove" data-act="skills-plugin" data-do="uninstall" data-id="${esc(s.key)}"${busy}>Uninstall</button>
+          <button type="button" class="btn ghost" data-act="skills-plugin" data-do="disable" data-id="${esc(s.key)}"${busy}>Turn off instead</button>
+          <button type="button" class="btn ghost" data-act="skills-plugin-cancel">Cancel</button>
+        </div>
+      </section>`;
+    }
+    return `
+      <section class="sk-plugin" aria-label="${esc(name)} plugin">
+        <h3>${esc(name)} plugin</h3>
+        <p class="muted">A plugin's skills are turned off or removed together.</p>
+        <div class="btns">
+          <button type="button" class="btn ghost" data-act="skills-plugin" data-do="disable" data-id="${esc(s.key)}"${busy}>${ui.pluginBusy ? 'Working…' : 'Turn off plugin'}</button>
+          <button type="button" class="btn ghost sk-delete" data-act="skills-plugin-ask" data-id="${esc(s.key)}"${busy}>${icon('trash', 'xs')}Uninstall plugin</button>
+        </div>
+      </section>`;
+  }
+
+  /** Delete for a personal skill: asks first, naming the accounts that lose it (data.removing, from the host). */
+  function removeBlock(s, d, esc, icon) {
+    const r = d.removing;
+    if (!r || r.key !== s.key) return '';
+    const many = r.labels.length > 1;
+    const what = r.stays ? 'Its folder is linked from another place and stays there.' : 'Its folder goes to the Trash, so you can put it back.';
+    const btn = (all, label, main) => `<button type="button" class="btn ${main ? 'remove' : 'ghost sk-delete'}" data-act="skills-remove" data-do="${all ? 'all' : 'here'}" data-id="${esc(s.key)}">${esc(label)}</button>`;
+    return `
+      <section class="sk-plugin sk-ask" role="alertdialog" aria-labelledby="sk-rm-t">
+        <h3 id="sk-rm-t" class="bad">${icon('alert', 'sm')}<span>Delete /${esc(s.name)}${many ? '' : ` from ${esc(view.account.label)}`}?</span></h3>
+        ${many ? `<p>${count(r.labels.length)} accounts use this one copy: ${esc(r.labels.join(', '))}.${r.here ? '' : ' Deleting it takes it out of all of them.'}</p>` : ''}
+        <p class="muted">${r.here ? `Only ${esc(view.account.label)}: the other accounts keep it. All accounts: ${what.charAt(0).toLowerCase()}${what.slice(1)}` : what}${s.onClaude ? ' The copy on claude.ai stays.' : ''}</p>
+        <div class="btns">
+          ${r.here ? btn(false, `Only ${view.account.label}`, true) + btn(true, 'All accounts') : btn(true, many ? 'Delete from all' : 'Delete', true)}
+          ${canSet(s) && s.state !== 'off' ? `<button type="button" class="btn ghost" data-act="skills-remove-off" data-id="${esc(s.key)}">Turn off instead</button>` : ''}
+          <button type="button" class="btn ghost" data-act="skills-remove-cancel">Cancel</button>
+        </div>
+      </section>`;
+  }
+
+  /** Use in chat for a skill the active account doesn't have: copy it there, use that account's own, or switch (data.using). */
+  function useBlock(s, d, esc, icon) {
+    const u = d.using;
+    if (!u || u.key !== s.key) return '';
+    const own = view.account.label;
+    const text = {
+      missing: `Chats run on your active account, and ${u.label} doesn't have this skill.`,
+      none: `Chats run on your active account, and ${u.label} doesn't have this skill. It comes with ${own}, so it can't be copied.`,
+      differs: `Chats run on your active account, and ${u.label} has a different version of this skill.`,
+      off: `Chats run on your active account, and this skill is turned off in ${u.label}.`,
+    }[u.state];
+    const name = `/${s.name.split(':').pop()}`;
+    const title = { missing: `How do you want to use ${name}?`, differs: `Which ${name} do you want to use?` }[u.state] || (u.canSwitch ? `Switch to ${own} to use ${name}?` : `${name} can't be used in ${u.label}`);
+    const btn = (how, label, main) => `<button type="button" class="btn${main ? '' : ' ghost'}" data-act="skills-use-how" data-do="${how}" data-id="${esc(s.key)}">${esc(label)}</button>`;
+    const first = u.state === 'missing' ? btn('copy', `Copy to ${u.label}`, true) : u.state === 'differs' ? btn('theirs', `Use ${u.label}'s`, true) : '';
+    return `
+      <section class="sk-plugin sk-ask sk-use" role="group" aria-labelledby="sk-use-t">
+        <h3 id="sk-use-t">${icon('question', 'sm')}<span>${esc(title)}</span></h3>
+        <p>${esc(text)}</p>
+        ${u.canSwitch ? `<p class="muted">If you switch to ${esc(own)}, click Use in chat again after that.</p>` : ''}
+        <div class="btns">${first}${u.canSwitch ? btn('switch', `Switch to ${own}`, !first) : ''}${btn('cancel', 'Cancel')}</div>
+      </section>`;
+  }
+
+  /** Where the skill is, each place with its own buttons: this computer, and claude.ai for the person's own skills. */
+  function placesBlock(s, d, esc, icon) {
+    if (s.canRemove && d.canRemove && d.removing && d.removing.key === s.key) return removeBlock(s, d, esc, icon);
+    if (s.canUpload && d.uploading && d.uploading.key === s.key) return uploadBlock(s, d, esc, icon);
+    const del = (attrs, label) => `<button type="button" class="btn ghost sk-delete" ${attrs} aria-label="${esc(label)}">`;
+    const short = s.name.split(':').pop();
+    const there = `Opens your skills on claude.ai in the browser. Sign in there as ${view.account.label}, open the menu of ${short} and choose Delete. ${s.uploaded ? 'Then click Sync now above the list.' : 'The copy on this computer stays.'}`;
+    const note = s.uploaded ? 'Synced from claude.ai' : s.symlink ? 'Linked folder' : '';
+    const cloud = s.onClaude
+      ? `<div><b>claude.ai</b><span class="muted">Uploaded</span></div>
+          <span data-tip="${esc(there)}" data-tip-wide>${del('data-act="skills-uploads"', 'Delete from claude.ai')}${icon('open-external', 'xs')}Delete</button></span>`
+      : s.canUpload
+        ? `<div><b>claude.ai</b><span class="muted">${d.signedOut || (d.sync && d.sync.at) ? 'Not there at the last sync' : 'Not there yet'}</span></div>
+          <span data-tip="Shows the steps first. Nothing is uploaded until you do it on claude.ai." data-tip-wide><button type="button" class="btn ghost" data-act="skills-upload-ask" data-id="${esc(s.key)}" aria-label="Upload to claude.ai">${icon('cloud', 'xs')}Upload</button></span>`
+        : '';
+    return `
+      <section class="sk-plugin sk-places" aria-label="Where it is">
+        <h3>Where it is</h3>
+        <div class="sk-at">
+          <div><b>This computer</b>${note ? `<span class="muted">${note}</span>` : ''}<span class="sk-path muted" data-tip-trunc>${esc(s.folder)}</span></div>
+          <button type="button" class="btn ghost" data-act="skills-reveal" data-id="${esc(s.key)}" aria-label="Show the folder">${icon('folder', 'xs')}Show</button>
+          ${s.canRemove && d.canRemove ? `${del(`data-act="skills-remove-ask" data-id="${esc(s.key)}"`, 'Delete from this computer')}${icon('trash', 'xs')}Delete</button>` : ''}
+        </div>
+        ${cloud ? `<div class="sk-at">${cloud}</div>` : ''}
+      </section>`;
+  }
+
+  /** Sync now, or that it is syncing. '' when Claude Code can't sync this account. */
+  function syncBtn(d, icon, cls) {
+    if (!d.sync) return '';
+    return `<button type="button" class="${cls}" data-act="skills-sync"${d.sync.busy ? ' disabled' : ''} data-tip="Claude Code downloads this account's claude.ai skills. No message is sent and nothing is used from your limits." data-tip-wide>${icon(d.sync.busy ? 'spinner' : 'refresh', d.sync.busy ? 'xs spin' : 'xs')}${d.sync.busy ? 'Syncing…' : 'Sync now'}</button>`;
+  }
+  /** Next to the count: when claude.ai skills were last synced, and Sync now. */
+  const syncLine = (v) => {
+    const o = v.data.sync;
+    if (!o) return '';
+    const when = !o.at ? 'claude.ai not synced yet' : `claude.ai synced ${dayStart(o.at) === dayStart(Date.now()) ? 'today' : date(o.at, Date.now())}, ${clock(o.at)}`;
+    return ` · <span class="sk-sync">${v.esc(when)} ${syncBtn(v.data, v.icon, 'link')}</span>`;
+  };
+
+  /** Upload to claude.ai: what to fix first, the steps, or where the ZIP is (data.uploading, from the host). */
+  function uploadBlock(s, d, esc, icon) {
+    const u = d.uploading;
+    const steps = '<b>+</b>, <b>Create skill</b>, <b>Upload a skill</b>';
+    const close = (label) => `<button type="button" class="btn ghost" data-act="skills-upload-cancel">${label}</button>`;
+    const warn = (label, text) => `<p class="sk-callout warn">${icon('alert', 'xs')}<span><b>${esc(label)}.</b> ${esc(text)}</span></p>`;
+    const block = (title, body) => `
+      <section class="sk-plugin sk-ask sk-upload" role="group" aria-labelledby="sk-up-t">
+        <h3 id="sk-up-t">${icon(u.problems.length ? 'alert' : u.zip ? 'check' : 'question', 'sm')}<span>${esc(title)}</span></h3>
+        ${body}
+      </section>`;
+    if (u.problems.length) {
+      return block('Fix this before you upload', `${u.problems.map((p) => warn(p.label, p.text)).join('')}
+        <div class="btns">${s.review ? `<button type="button" class="btn" data-act="skills-review" data-id="${esc(s.key)}">${icon('book', 'xs')}Review</button>` : ''}<button type="button" class="btn ghost" data-act="skills-open" data-id="${esc(s.key)}">${icon('open-external', 'xs')}Open SKILL.md</button>${close('Cancel')}</div>`);
+    }
+    if (u.zip) {
+      return block(`${u.zip} is ready`, `<p>It's in ${esc(u.folder)}. On claude.ai, signed in as ${esc(view.account.label)}, choose ${steps} and pick it.</p>
+        <p class="muted">${d.sync ? 'After that, click Sync now to see it here.' : 'The skill shows as uploaded here the next time Claude Code syncs.'}</p>
+        <div class="btns"><button type="button" class="btn" data-act="skills-upload-show">${icon('folder', 'xs')}Show ZIP</button><button type="button" class="btn ghost" data-act="skills-uploads">${icon('open-external', 'xs')}Open claude.ai</button>${syncBtn(d, icon, 'btn ghost')}${close('Done')}</div>`);
+    }
+    const files = `${u.files === 1 ? 'Only SKILL.md goes' : `All ${count(u.files)} files go`} in the ZIP.${u.skipped ? ` ${count(u.skipped)} link${u.skipped === 1 ? '' : 's'} to other places ${u.skipped === 1 ? 'is' : 'are'} left out.` : ''}`;
+    return block(`Upload /${s.name} to claude.ai?`, `${u.failed ? warn("The ZIP couldn't be made", 'Check that your Downloads folder can be written to, then try again.') : ''}
+        <ol class="sk-steps">
+          <li>Account Hub packs the skill into <b>${esc(u.name)}.zip</b> in your Downloads folder.</li>
+          <li>claude.ai opens in your browser. Sign in there as <b>${esc(view.account.label)}</b>.</li>
+          <li>Choose ${steps}, then pick the ZIP.</li>
+        </ol>
+        ${u.private.length ? warn('Look at these first', `They may hold a password or key: ${u.private.join(', ')}${u.privateMore ? ` and ${u.privateMore} more` : ''}.`) : ''}
+        <p class="muted">${files}</p>
+        <div class="btns"><button type="button" class="btn" data-act="skills-upload" data-id="${esc(s.key)}">Make ZIP and open claude.ai</button>${close('Cancel')}</div>`);
+  }
+
+  /** Installed plugins that are turned off have no skills in the list: named here, with a way back. */
+  function pluginsOff(d, esc) {
+    if (!d.pluginsOff || !d.pluginsOff.length) return '';
+    return `<p class="sk-off-plugins"><span class="muted">Turned off:</span> ${d.pluginsOff
+      .map((p) => `<span>${esc(p.label)} plugin <button type="button" class="link" data-act="skills-plugin" data-do="enable" data-id="${esc(p.id)}" aria-label="Turn on the ${esc(p.label)} plugin"${ui.pluginBusy ? ' disabled' : ''}>Turn on</button></span>`)
+      .join('')}</p>`;
   }
 
   function lastUsed(s, d, esc) {
@@ -615,9 +777,14 @@
         <h2>/${esc(s.name)}</h2>
         ${s.description ? `<p class="sk-full">${esc(s.description)}</p>` : '<p class="sk-full faint">No description.</p>'}
         ${s.whenToUse ? `<p class="sk-when"><b>When to use:</b> ${esc(s.whenToUse)}</p>` : ''}
+        <div class="btns sk-top">
+          <span data-tip="${esc(s.chatBlock || (s.chatOn ? `Chats run on ${s.chatOn}. If it doesn't have this skill, you can copy it there or switch accounts.` : '') || `Opens a Claude chat with /${s.name} typed in. Nothing is sent until you send it.`)}" data-tip-wide><button type="button" class="btn" data-act="skills-use" data-id="${esc(s.key)}"${s.chatBlock ? ' disabled' : ''}>${icon('sparkle', 'xs')}Use in chat</button></span>
+          ${s.review ? `<span data-tip="${esc(`Opens a Claude chat that reviews this skill: problems, what's missing and what can go. ${s.review === 'edit' ? 'It changes only what you pick.' : ''} Nothing is sent until you send it.`.replace('  ', ' '))}" data-tip-wide><button type="button" class="btn ghost" data-act="skills-review" data-id="${esc(s.key)}">${icon('book', 'xs')}Review</button></span>` : ''}
+          <button type="button" class="btn ghost" data-act="skills-open" data-id="${esc(s.key)}">${icon('open-external', 'xs')}${esc(file)}</button>
+        </div>
+        ${useBlock(s, d, esc, icon)}
         <dl class="sk-dl">
           ${row('Source', src)}
-          ${row('Folder', `<span class="sk-path" data-tip-trunc>${esc(s.folder)}</span>${s.symlink ? ' <span class="muted">(link)</span>' : ''}`)}
           ${row('Runs it', esc(RUNS[s.invokedBy] || ''))}
           ${canSet(s) ? '' : row('State', `${statePill(s, esc)}${why}`)}
           ${s.allowedTools.length ? row('Allowed tools', `<span class="sk-tools">${esc(s.allowedTools.join(', '))}</span>`) : ''}
@@ -625,14 +792,11 @@
           ${lastUsed(s, d, esc)}
           ${row('Size', esc(size))}
         </dl>
-        ${stateBlock(s, esc, icon, why)}
+        ${s.source === 'plugin' && d.canPlugins && s.pluginControl ? pluginBlock(s, d, esc, icon) : stateBlock(s, esc, icon, why)}
         ${notes.map((n) => `<p class="sk-callout">${icon('info', 'xs')}<span>${n}</span></p>`).join('')}
         ${problems}${safety}
-        <div class="btns">
-          <button type="button" class="btn" data-act="skills-open" data-id="${esc(s.key)}">${icon('open-external', 'xs')}${esc(file)}</button>
-          <button type="button" class="btn ghost" data-act="skills-reveal" data-id="${esc(s.key)}">${icon('folder', 'xs')}Reveal folder</button>
-          <span data-tip="${esc(s.chatBlock || `Opens a Claude chat with /${s.name} typed in. Nothing is sent until you send it.`)}" data-tip-wide><button type="button" class="btn ghost" data-act="skills-use" data-id="${esc(s.key)}"${s.chatBlock ? ' disabled' : ''}>${icon('sparkle', 'xs')}Use in chat</button></span>
-        </div>
+        ${s.review === 'report' && !s.uploaded ? `<p class="sk-callout">${icon('info', 'xs')}<span>Review gives a report only. It doesn't change a plugin's files.</span></p>` : ''}
+        ${placesBlock(s, d, esc, icon)}
       </aside>`;
   }
 
@@ -644,7 +808,7 @@
         <p><b>No skills for ${esc(v.account.label)} yet.</b></p>
         <p>A skill is a folder with a SKILL.md file that teaches Claude a task. Put one in <code>${esc(d.personalFolder)}</code> for this account, or in <code>.claude/skills</code> in a project to share it with everyone who opens the project.</p>
         ${d.hasWorkspace ? '' : '<p>Open a folder to see its project skills here too.</p>'}
-        <div class="btns">${newSkillBtn(esc, icon)}<button type="button" class="btn ghost" data-act="skills-docs">${icon('book', 'xs')}What are skills?</button></div>
+        <div class="btns">${newSkillBtn(esc, icon)}${syncBtn(d, icon, 'btn ghost')}<button type="button" class="btn ghost" data-act="skills-docs">${icon('book', 'xs')}What are skills?</button></div>
       </div>`;
   }
 
@@ -655,7 +819,7 @@
     const sel = list.find((s) => s.key === ui.selected) || null;
     const shown = list.length === v.data.skills.length ? `${count(list.length)} skills` : `${count(list.length)} of ${count(v.data.skills.length)} skills`;
     return {
-      list: `<div class="sk-count" role="status">${esc0(shown)}${allGroups(list)}${signedOut(v)}</div>${bulkBar(list, v.esc)}<div class="sk-table-wrap" data-scroll="skills-table">${rows(list, v.data, v.esc, v.icon)}</div>`,
+      list: `<div class="sk-count" role="status">${esc0(shown)}${allGroups(list)}${signedOut(v)}${syncLine(v)}</div>${bulkBar(list, v.esc)}<div class="sk-table-wrap" data-scroll="skills-table">${rows(list, v.data, v.esc, v.icon)}</div>`,
       details: details(sel, v.data, v.esc, v.icon),
     };
   }
@@ -682,7 +846,10 @@
     const d = v.data;
     // Another account may not have the plugin whose filter is on.
 
-    if (!ui.tab) ui.tab = d.tab === 'across' ? 'across' : 'all';
+    if (!ui.tab) ui.tab = d.tab === 'across' || (d.tab === 'discover' && d.canPlugins) ? d.tab : 'all';
+    // A new answer from the host ends a plugin change in progress.
+    if (ui.pluginBusy && d.note && String(d.note.id).startsWith('plugin-')) ui.pluginBusy = '';
+    if (ui.tab === 'discover') return `<div class="sk sk-on-discover" data-scroll="discover-page">${tabs(d, esc)}${window.SkillsDiscover ? window.SkillsDiscover.render(v) : ''}</div>`;
     if (ui.tab === 'across') {
       const across = window.SkillsAcross ? window.SkillsAcross.render(v) : '';
       return `<div class="sk sk-on-across">${tabs(d, esc)}${across}</div>`;
@@ -695,7 +862,7 @@
     // Ticks only stay on skills that are still listed and can still change.
     const can = new Set(d.skills.filter(canSet).map((s) => s.key));
     for (const k of [...ui.checked]) if (!can.has(k)) ui.checked.delete(k);
-    if (!d.skills.length) return `<div class="sk sk-no-skills">${tabs(d, esc)}${empty(d, v)}${newDialog(d, esc, icon)}</div>`;
+    if (!d.skills.length) return `<div class="sk sk-no-skills">${tabs(d, esc)}${noteBar(esc, icon)}${pluginsOff(d, esc)}${empty(d, v)}${newDialog(d, esc, icon)}</div>`;
     const parts = listAndDetails(v);
     const problems = d.errorCount
       ? `<p class="sk-problems" data-tip="${esc(d.errors.join('; '))}" data-tip-wide>${icon('alert', 'xs')}${count(d.errorCount)} file${d.errorCount === 1 ? '' : 's'} could not be read</p>`
@@ -711,11 +878,12 @@
       </div>`;
     }
     return `
-      <div class="sk">
+      <div class="sk sk-on-all" data-scroll="all-page">
         ${tabs(d, esc)}
         ${summary(d, esc, icon)}
         ${toolbar(d, esc, icon)}
         ${noteBar(esc, icon)}
+        ${pluginsOff(d, esc)}
         ${problems}
         <div class="sk-split${parts.details ? '' : ' no-details'}" role="tabpanel" aria-label="All skills">
           <div class="sk-list">${parts.list}</div>
@@ -810,7 +978,29 @@
   function mounted(root) {
     if (!root || !root.querySelectorAll) return;
     fitIcons(root);
-    const dialog = root.querySelector && root.querySelector('.sk-dialog');
+    if (ui.focusUse) {
+      const b = root.querySelector && root.querySelector('.sk-use .btn');
+      if (b) {
+        ui.focusUse = false;
+        b.focus();
+      }
+    }
+    if (ui.focusUpload) {
+      const b = root.querySelector && root.querySelector('.sk-upload .btn');
+      if (b) {
+        ui.focusUpload = false;
+        b.focus();
+      }
+    }
+    if (ui.focusRemove) {
+      const b = root.querySelector && root.querySelector('[data-act="skills-remove-cancel"]');
+      if (b) {
+        ui.focusRemove = false;
+        b.focus();
+      }
+    }
+    if (window.SkillsDiscover && window.SkillsDiscover.mounted) window.SkillsDiscover.mounted(root);
+    const dialog = root.querySelector && root.querySelector('.sk-dialog:not([data-own])');
     if (dialog && !dialog.open) {
       dialog.showModal();
       dialog.addEventListener('cancel', (e) => {
@@ -831,7 +1021,12 @@
   function redrawAll(focusSel) {
     const body = document.querySelector('.dash-body');
     if (!body || !view) return;
+    const scrolls = [...body.querySelectorAll('[data-scroll]')].map((x) => [x.dataset.scroll, x.scrollTop]);
     body.innerHTML = render(view);
+    for (const [name, top] of scrolls) {
+      const x = body.querySelector(`[data-scroll="${name}"]`);
+      if (x) x.scrollTop = top;
+    }
     mounted(body);
     const el = focusSel && body.querySelector(focusSel);
     if (el) {
@@ -867,9 +1062,10 @@
     }
     if (act === 'skills-tab') {
       if (key === 'list') key = 'all'; // the host's name for the list tabs
-      if (ui.tab === key || (key !== 'all' && key !== 'checks' && key !== 'across')) return;
+      if (ui.tab === key || !['all', 'checks', 'across', 'discover'].includes(key)) return;
       // The host reads the other accounts only while Share skills shows; All skills and Checks share its list data.
-      if (key === 'across' || ui.tab === 'across') view.post({ type: 'skills:tab', tab: key === 'across' ? 'across' : 'list' });
+      const hostTab = (t) => (t === 'across' || t === 'discover' ? t : 'list');
+      if (hostTab(key) !== hostTab(ui.tab)) view.post({ type: 'skills:tab', tab: hostTab(key) });
       ui.tab = key;
       return redrawAll(`[data-act="skills-tab"][data-id="${ui.tab}"]`);
     }
@@ -882,6 +1078,7 @@
         ui.source = 'all';
         ui.state = 'all';
       }
+      if (ui.tab === 'across' || ui.tab === 'discover') view.post({ type: 'skills:tab', tab: 'list' });
       ui.tab = 'all';
       ui.selected = key;
       openMap()[groupId(s)] = true;
@@ -938,6 +1135,8 @@
       return redrawAll('[data-act="skills-source"][data-id="personal"]');
     }
     if (act === 'skills-docs') return view.post({ type: 'skills:docs' });
+    if (act === 'skills-sync') return view.post({ type: 'skills:sync' });
+    if (act === 'skills-uploads') return view.post({ type: 'skills:uploads' });
     if (act === 'skills-seg') {
       const s = view.data.skills.find((x) => x.key === ui.selected);
       if (s && canSet(s) && key !== s.state) setState([s.key], key, scopeOf(s));
@@ -953,9 +1152,49 @@
       ui.checked.clear();
       return update();
     }
+    if (act === 'skills-remove-ask') {
+      ui.focusRemove = true;
+      return view.post({ type: 'skills:remove-ask', key });
+    }
+    if (act === 'skills-upload-ask' || act === 'skills-upload') {
+      ui.focusUpload = true;
+      return view.post({ type: act === 'skills-upload' ? 'skills:upload' : 'skills:upload-ask', key });
+    }
+    if (act === 'skills-upload-cancel') return view.post({ type: 'skills:upload-ask' });
+    if (act === 'skills-upload-show') return view.post({ type: 'skills:upload-show' });
+    if (act === 'skills-remove-cancel') return view.post({ type: 'skills:remove-ask' });
+    if (act === 'skills-remove') return view.post({ type: 'skills:remove', key, everywhere: el.dataset.do === 'all' });
+    if (act === 'skills-remove-off') {
+      const s = view.data.skills.find((x) => x.key === key);
+      view.post({ type: 'skills:remove-ask' });
+      if (s) view.post({ type: 'skills:set', keys: [key], state: 'off', scope: scopeOf(s) });
+      return;
+    }
+    if (act === 'skills-plugin-ask' || act === 'skills-plugin-cancel') {
+      ui.uninstall = act === 'skills-plugin-ask' ? key : '';
+      update();
+      const b = document.querySelector(`.dash-body [data-act="${ui.uninstall ? 'skills-plugin-cancel' : 'skills-plugin-ask'}"]`);
+      if (b) b.focus();
+      return;
+    }
+    if (act === 'skills-plugin') {
+      const doing = el.dataset.do;
+      if (ui.pluginBusy || !['disable', 'enable', 'uninstall'].includes(doing)) return;
+      ui.pluginBusy = key;
+      ui.uninstall = '';
+      ui.note = null;
+      view.post(doing === 'enable' ? { type: 'skills:plugin', action: doing, id: key } : { type: 'skills:plugin', action: doing, key });
+      return redrawAll();
+    }
     if (act === 'skills-open') return view.post({ type: 'skills:open', key });
     if (act === 'skills-reveal') return view.post({ type: 'skills:reveal', key });
-    if (act === 'skills-use') return view.post({ type: 'skills:use', key });
+    if (act === 'skills-use') {
+      const s = view.data.skills.find((x) => x.key === key);
+      ui.focusUse = !!(s && s.chatOn);
+      return view.post({ type: 'skills:use', key });
+    }
+    if (act === 'skills-use-how') return view.post({ type: 'skills:use-how', key, how: el.dataset.do });
+    if (act === 'skills-review') return view.post({ type: 'skills:review', key });
   });
 
   document.addEventListener('input', (e) => {

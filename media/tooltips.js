@@ -121,7 +121,7 @@
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') hide();
   });
-  window.addEventListener('scroll', place, { passive: true });
+  window.addEventListener('scroll', place, { passive: true, capture: true }); // also a list that scrolls by itself
   window.addEventListener('resize', place);
 
   // The views redraw often: keep the tooltip on whatever now sits under the pointer, or close it.
