@@ -14,6 +14,8 @@ All notable changes to Account Hub for Claude Code (formerly Account Hub for Cla
 
 ### Design and usability
 - A skill's details have fewer buttons: **Use in chat**, **Review** and **Open SKILL.md** are at the top. **Where it is** shows the skill's folder on this computer and whether it is on claude.ai, each with its own buttons.
+- **Use in chat** works for skills of an account that isn't active. When the active account has the same skill, the chat opens at once. Otherwise it asks whether to copy the skill there or switch accounts.
+- A skill you uploaded to claude.ai says so in its details, instead of calling it a plugin skill.
 
 ### Security and privacy
 - Account Hub now uses the internet itself, only in **Discover skills** and only after you tick **Also search skills.sh** (off by default). It sends your search words to skills.sh, and asks GitHub for stars, dates and the files of a skill you open. No account details are sent.

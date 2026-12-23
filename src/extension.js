@@ -2659,6 +2659,10 @@ function activate(context) {
         return cwd ? runClaude(full, args, findClaude(), { cwd, ...opts }) : runInEmptyFolder(full, args, opts);
       },
       trusted: () => vscode.workspace.isTrusted === true,
+      switchTo: async (id) => {
+        const a = getAccounts().find((x) => x.id === id);
+        if (a && a !== activeAccount()) await useAccount(a);
+      },
       openGitHub: (url) => gitHubUrl(url) && vscode.env.openExternal(vscode.Uri.parse(url, true)),
       state: context.globalState,
       // claude.ai skills show the Claude icon Claude Code's own extension ships; without it, the view draws a cloud.

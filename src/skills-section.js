@@ -140,7 +140,10 @@ const LOCK_TEXT = {
   managed: "Your organization's settings set its state, so it can only be changed there.",
   claudeai: 'claude.ai skills are turned on or off in your claude.ai settings.',
   hidden: 'Another copy with the same name is used. Change the state of that copy.',
+  uploaded: 'You uploaded this skill to claude.ai. Change it, or turn it on or off, there.',
 };
+/** An upload comes as a plugin, but the person knows it as their own skill. */
+const lockText = (s) => LOCK_TEXT[s.plugin && s.plugin.uploaded && overrides.lockReason(s) === 'plugin' ? 'uploaded' : overrides.lockReason(s)] || '';
 /** What each state is called in notes after a change. */
 const STATE_NAME = { on: 'On', 'name-only': 'Name only', 'user-only': 'You only', off: 'Off', hidden: 'Hidden' };
 /** Which dashboard scope a skill's own override lives in: 'account', 'project' (either project file), 'managed' or ''. */
@@ -229,7 +232,7 @@ function toRow(s, byKey, home, found = { problems: [], safety: [] }) {
     review: reviewKind(s),
     canRemove: canRemove(s),
     lock: overrides.lockReason(s),
-    lockText: LOCK_TEXT[overrides.lockReason(s)] || '',
+    lockText: lockText(s),
     overrideScope: overrideScope(s),
     state: s.hiddenBy ? 'hidden' : s.state,
     invokedBy: s.invokedBy,
@@ -427,6 +430,7 @@ function changeNote(check, result, home) {
  *                                           skills tab and plugins can't be turned off here
  *   trash?(path)                            moves a folder to the Trash; without it there is no Delete
  *   trusted?()                              is the open workspace trusted (needed for a project's plugins)
+ *   switchTo?(accountId)                    makes that account the active one (Use in chat for another account's skill)
  *   openGitHub?(url)                        opens a page on github.com
  *   state?                                  a Memento (globalState) that keeps the picked context window size
  * }
@@ -452,6 +456,14 @@ function createSkillsSection({ host, cache = skills.createCache(), usageCache = 
   let removing = null;
   /** The skill Upload is open for: { accountId, key, check, zip: the file once it's made, failed }. */
   let uploading = null;
+  /** The skill Use in chat is asking about: { accountId, key, to, label, state, theirs }. */
+  let using = null;
+  /** One question at a time. */
+  const closeQuestions = () => {
+    removing = null;
+    uploading = null;
+    using = null;
+  };
   /** The note after a skill was removed, or a plugin was turned off, on or uninstalled. */
   let pluginNote = null;
   // Installing changes the list, so it is read again (`fresh`).
@@ -482,13 +494,66 @@ function createSkillsSection({ host, cache = skills.createCache(), usageCache = 
     return o;
   };
 
-  /** Why Use in chat can't start a skill, or ''. Chats run on the active account, so the shown account must be that one, except for skills every account gets. */
-  function chatBlock(s, acc) {
+  /** Why Use in chat can't start a skill, or ''. */
+  function chatBlock(s) {
     if (s.hiddenBy) return 'Another skill with the same name is used instead.';
     if (s.invokedBy !== 'both' && s.invokedBy !== 'you') return s.state === 'off' ? 'This skill is off. Turn it on to use it.' : 'Only Claude can start this skill.';
+    return '';
+  }
+
+  /** The account a chat with this skill would run on when that isn't the shown one, or null. Every account gets project and company skills. */
+  function chatElsewhere(s, acc) {
     const active = accountList(acc).find((a) => a.active);
-    if (!active || active.id === acc.id || s.source === 'project' || s.source === 'enterprise') return '';
-    return `Chats run on ${active.label || 'your active account'}. Switch to ${acc.label || 'this account'} to use its skills.`;
+    return !active || active.id === acc.id || s.source === 'project' || s.source === 'enterprise' ? null : active;
+  }
+
+  /**
+   * Use in chat for a skill of an account that isn't active. Opens the chat at once when the active account has the
+   * same skill; otherwise asks: copy it there (the person's own skills), use that account's copy, or switch.
+   */
+  async function askWhere(s, acc, active, dash) {
+    closeQuestions();
+    const own = canRemove(s) || !!(s.plugin && s.plugin.uploaded);
+    const there = (await cache.get(optsFor(active))).skills.filter((x) => !x.hiddenBy && (own ? x.folderName === s.folderName && (canRemove(x) || (x.plugin && x.plugin.uploaded)) : x.name === s.name && x.source === s.source))[0];
+    const usable = !!there && (there.invokedBy === 'both' || there.invokedBy === 'you');
+    let same = !!there && !own;
+    if (there && own) {
+      const [a, b] = await Promise.all([s, there].map((x) => across.hashFolder(x.dir).catch(() => null)));
+      same = !!a && !!b && !a.tooBig && a.hash === b.hash;
+    }
+    if (same && usable) return host.openChat(`/${there.name} `);
+    using = { accountId: acc.id, key: s.key, to: active.id, label: active.label || 'your active account', state: !there ? (own ? 'missing' : 'none') : usable ? 'differs' : 'off', theirs: usable ? there.name : '' };
+    return dash && typeof dash.load === 'function' ? dash.load('skills') : undefined;
+  }
+
+  /** The answer: { type: 'skills:use-how', key, how: 'copy' | 'theirs' | 'switch' }; anything else closes the question. */
+  async function useHow(m, acc, dash) {
+    const asked = using && using.accountId === acc.id && using.key === m.key ? using : null;
+    const s = asked && find(acc, m.key);
+    closeQuestions();
+    const redraw = (force) => (dash && typeof dash.load === 'function' ? dash.load('skills', force) : undefined);
+    const active = s && chatElsewhere(s, acc);
+    // Another account became active meanwhile: ask again.
+    if (s && ['copy', 'theirs'].includes(m.how) && (!active || active.id !== asked.to)) return active ? askWhere(s, acc, active, dash) : redraw();
+    if (s && m.how === 'switch' && typeof host.switchTo === 'function') {
+      await redraw();
+      return host.switchTo(acc.id);
+    }
+    if (s && m.how === 'theirs' && asked.theirs) host.openChat(`/${asked.theirs} `);
+    if (!s || m.how !== 'copy' || asked.state !== 'missing') return redraw();
+    let note;
+    try {
+      await acrossView.copy(accountList(acc), { name: s.folderName, from: acc.id, to: active.id });
+      note = { tone: 'ok', text: `/${s.folderName} copied to ${asked.label}. A chat is open with it typed in.` };
+      host.openChat(`/${s.folderName} `);
+    } catch (e) {
+      const why = COPY_FAIL[e instanceof across.CopyError ? e.reason : 'not-saved'] || COPY_FAIL['not-saved'];
+      note = { tone: 'error', text: `/${s.folderName} was not copied to ${asked.label}: ${why}` };
+    }
+    acrossView.invalidate();
+    cache.invalidate();
+    pluginNote = { accountId: acc.id, note: { id: `use-${++noteSeq}`, ...note } };
+    return redraw(true);
   }
 
   /** Where New skill can put a skill: the shown account's own folder, the first open project, or this computer for every account. */
@@ -530,8 +595,7 @@ function createSkillsSection({ host, cache = skills.createCache(), usageCache = 
     const redraw = () => (dash && typeof dash.load === 'function' ? dash.load('skills', true) : undefined);
     const s = find(acc, m.key);
     const asked = removing;
-    removing = null;
-    uploading = null;
+    closeQuestions();
     if (!s || !canRemove(s) || typeof host.trash !== 'function') return redraw();
     const home = optsFor(acc).home || os.homedir();
     const folderFor = (a) => path.resolve(a.folder || skills.folderOf(a, home));
@@ -573,8 +637,7 @@ function createSkillsSection({ host, cache = skills.createCache(), usageCache = 
     if (m.type === 'skills:upload-show') return open && open.zip ? host.reveal(open.zip) : undefined;
     const s = find(acc, m.key);
     const uploads = new Set(((last.get(acc.id) || {}).skills || []).filter((x) => x.plugin && x.plugin.uploaded).map((x) => x.folderName));
-    removing = null;
-    uploading = null;
+    closeQuestions();
     if (!s || !canRemove(s) || uploads.has(s.folderName)) return redraw();
     const what = { dir: s.dir, folderName: s.folderName, fields: s.fields, parseError: s.parseError, home: optsFor(acc).home || os.homedir() };
     const check = await checkUpload(what);
@@ -725,7 +788,12 @@ function createSkillsSection({ host, cache = skills.createCache(), usageCache = 
         data.note = changeNote(check, result, opts.home);
         check = null;
       }
-      data.skills.forEach((row) => (row.chatBlock = chatBlock(find(acc, row.key), acc)));
+      data.skills.forEach((row) => {
+        const s = find(acc, row.key);
+        row.chatBlock = chatBlock(s);
+        row.chatOn = row.chatBlock ? '' : (chatElsewhere(s, acc) || { label: '' }).label;
+      });
+      if (using && using.accountId === acc.id) data.using = { key: using.key, label: using.label, state: using.state, canSwitch: typeof host.switchTo === 'function' };
       // Claude Code loads no claude.ai skills for a signed-out account; the files from the last sync are still listed.
       data.signedOut = host.context && !host.context.signedIn(acc) ? { syncedAt: await syncedAt(result) } : null;
       data.newPlaces = newPlaces(acc);
@@ -791,12 +859,16 @@ function createSkillsSection({ host, cache = skills.createCache(), usageCache = 
         if (dash && typeof dash.load === 'function') return dash.load('skills');
         return;
       }
+      if (m.type === 'skills:use-how') return useHow(m, acc, dash);
       const s = find(acc, m.key);
       if (!s) return;
       if (m.type === 'skills:open') return host.openFile(s.path);
       if (m.type === 'skills:reveal') return host.reveal(s.kind === 'command' ? s.path : s.dir);
       // The command is filled in with room for more; the person sends it.
-      if (m.type === 'skills:use' && chatBlock(s, acc) === '' && typeof host.openChat === 'function') return host.openChat(`/${s.name} `);
+      if (m.type === 'skills:use' && chatBlock(s) === '' && typeof host.openChat === 'function') {
+        const active = chatElsewhere(s, acc);
+        return active ? askWhere(s, acc, active, dash) : host.openChat(`/${s.name} `);
+      }
       // Any account's chat can review a file, so this doesn't depend on the active account or the skill's state.
       if (m.type === 'skills:review' && reviewKind(s) && typeof host.openChat === 'function') {
         return host.openChat(reviewPrompt(tilde(s.path, optsFor(acc).home || os.homedir()), reviewKind(s)));

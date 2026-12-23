@@ -35,7 +35,7 @@
   const SOURCE_ORDER = ['project', 'enterprise', 'claudeai', 'plugin', 'personal'];
 
   /** What the person has picked; kept while the tab is open. */
-  const ui = { q: '', source: 'all', state: 'all', sort: 'source', open: {}, found: {}, foundFor: '', selected: '', scope: 'account', scopeFor: {}, checked: new Set(), note: null, noteId: 0, tab: '', context: '', models: {}, newPlace: '', uninstall: '', pluginBusy: '', focusRemove: false, focusUpload: false };
+  const ui = { q: '', source: 'all', state: 'all', sort: 'source', open: {}, found: {}, foundFor: '', selected: '', scope: 'account', scopeFor: {}, checked: new Set(), note: null, noteId: 0, tab: '', context: '', models: {}, newPlace: '', uninstall: '', pluginBusy: '', focusRemove: false, focusUpload: false, focusUse: false };
   const CONTEXT_LABEL = { '200k': '200k tokens', '400k': '400k tokens', '1m': '1M tokens' };
   /** "1M tokens", "200k tokens". */
   const tokens = (n) => `${n >= 1e6 ? `${Math.round(n / 1e4) / 100}M` : `${Math.round(n / 100) / 10}k`} tokens`;
@@ -562,7 +562,7 @@
   /** The details panel's state block: the four states, where to save, and where it goes. */
   function stateBlock(s, esc, icon, why) {
     if (!canSet(s)) {
-      return s.lockText ? `<p class="sk-callout">${icon('info', 'xs')}<span>${esc(s.lockText)}</span></p>` : '';
+      return s.lockText ? `<p class="sk-callout">${icon('info', 'xs')}<span>${esc(s.lockText)}${s.uploaded && s.review === 'report' ? ' Review gives a report only.' : ''}</span></p>` : '';
     }
     const files = (view && view.data && view.data.files) || {};
     const sc = scopeOf(s);
@@ -640,6 +640,28 @@
           ${canSet(s) && s.state !== 'off' ? `<button type="button" class="btn ghost" data-act="skills-remove-off" data-id="${esc(s.key)}">Turn off instead</button>` : ''}
           <button type="button" class="btn ghost" data-act="skills-remove-cancel">Cancel</button>
         </div>
+      </section>`;
+  }
+
+  /** Use in chat for a skill the active account doesn't have: copy it there, use that account's own, or switch (data.using). */
+  function useBlock(s, d, esc) {
+    const u = d.using;
+    if (!u || u.key !== s.key) return '';
+    const own = view.account.label;
+    const text = {
+      missing: `Chats run on your active account, and ${u.label} doesn't have this skill.`,
+      none: `Chats run on your active account, and ${u.label} doesn't have this skill. It comes with ${own}, so it can't be copied.`,
+      differs: `Chats run on your active account, and ${u.label} has a different version of this skill.`,
+      off: `Chats run on your active account, and this skill is turned off in ${u.label}.`,
+    }[u.state];
+    const btn = (how, label, main) => `<button type="button" class="btn${main ? '' : ' ghost'}" data-act="skills-use-how" data-do="${how}" data-id="${esc(s.key)}">${esc(label)}</button>`;
+    const first = u.state === 'missing' ? btn('copy', `Copy to ${u.label}`, true) : u.state === 'differs' ? btn('theirs', `Use ${u.label}'s`, true) : '';
+    return `
+      <section class="sk-plugin sk-use" role="group" aria-labelledby="sk-use-t">
+        <h3 id="sk-use-t">/${esc(s.name.split(':').pop())} ${esc({ differs: `is different in ${u.label}`, off: `is off in ${u.label}` }[u.state] || `isn't in ${u.label}`)}</h3>
+        <p>${esc(text)}</p>
+        ${u.canSwitch ? `<p class="muted">If you switch to ${esc(own)}, click Use in chat again after that.</p>` : ''}
+        <div class="btns">${first}${u.canSwitch ? btn('switch', `Switch to ${own}`, !first) : ''}${btn('cancel', 'Cancel')}</div>
       </section>`;
   }
 
@@ -741,10 +763,11 @@
         ${s.description ? `<p class="sk-full">${esc(s.description)}</p>` : '<p class="sk-full faint">No description.</p>'}
         ${s.whenToUse ? `<p class="sk-when"><b>When to use:</b> ${esc(s.whenToUse)}</p>` : ''}
         <div class="btns sk-top">
-          <span data-tip="${esc(s.chatBlock || `Opens a Claude chat with /${s.name} typed in. Nothing is sent until you send it.`)}" data-tip-wide><button type="button" class="btn" data-act="skills-use" data-id="${esc(s.key)}"${s.chatBlock ? ' disabled' : ''}>${icon('sparkle', 'xs')}Use in chat</button></span>
+          <span data-tip="${esc(s.chatBlock || (s.chatOn ? `Chats run on ${s.chatOn}. If it doesn't have this skill, you can copy it there or switch accounts.` : '') || `Opens a Claude chat with /${s.name} typed in. Nothing is sent until you send it.`)}" data-tip-wide><button type="button" class="btn" data-act="skills-use" data-id="${esc(s.key)}"${s.chatBlock ? ' disabled' : ''}>${icon('sparkle', 'xs')}Use in chat</button></span>
           ${s.review ? `<span data-tip="${esc(`Opens a Claude chat that reviews this skill: problems, what's missing and what can go. ${s.review === 'edit' ? 'It changes only what you pick.' : ''} Nothing is sent until you send it.`.replace('  ', ' '))}" data-tip-wide><button type="button" class="btn ghost" data-act="skills-review" data-id="${esc(s.key)}">${icon('book', 'xs')}Review</button></span>` : ''}
           <button type="button" class="btn ghost" data-act="skills-open" data-id="${esc(s.key)}">${icon('open-external', 'xs')}${esc(file)}</button>
         </div>
+        ${useBlock(s, d, esc)}
         <dl class="sk-dl">
           ${row('Source', src)}
           ${row('Runs it', esc(RUNS[s.invokedBy] || ''))}
@@ -757,7 +780,7 @@
         ${s.source === 'plugin' && d.canPlugins && s.pluginControl ? pluginBlock(s, d, esc, icon) : stateBlock(s, esc, icon, why)}
         ${notes.map((n) => `<p class="sk-callout">${icon('info', 'xs')}<span>${n}</span></p>`).join('')}
         ${problems}${safety}
-        ${s.review === 'report' ? `<p class="sk-callout">${icon('info', 'xs')}<span>${s.uploaded ? 'Review gives a report only. Change this skill on claude.ai.' : "Review gives a report only. It doesn't change a plugin's files."}</span></p>` : ''}
+        ${s.review === 'report' && !s.uploaded ? `<p class="sk-callout">${icon('info', 'xs')}<span>Review gives a report only. It doesn't change a plugin's files.</span></p>` : ''}
         ${placesBlock(s, d, esc, icon)}
       </aside>`;
   }
@@ -940,6 +963,13 @@
   function mounted(root) {
     if (!root || !root.querySelectorAll) return;
     fitIcons(root);
+    if (ui.focusUse) {
+      const b = root.querySelector && root.querySelector('.sk-use .btn');
+      if (b) {
+        ui.focusUse = false;
+        b.focus();
+      }
+    }
     if (ui.focusUpload) {
       const b = root.querySelector && root.querySelector('.sk-upload .btn');
       if (b) {
@@ -1137,7 +1167,12 @@
     }
     if (act === 'skills-open') return view.post({ type: 'skills:open', key });
     if (act === 'skills-reveal') return view.post({ type: 'skills:reveal', key });
-    if (act === 'skills-use') return view.post({ type: 'skills:use', key });
+    if (act === 'skills-use') {
+      const s = view.data.skills.find((x) => x.key === key);
+      ui.focusUse = !!(s && s.chatOn);
+      return view.post({ type: 'skills:use', key });
+    }
+    if (act === 'skills-use-how') return view.post({ type: 'skills:use-how', key, how: el.dataset.do });
     if (act === 'skills-review') return view.post({ type: 'skills:review', key });
   });
 

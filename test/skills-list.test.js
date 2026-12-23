@@ -131,9 +131,9 @@ skill(path.join(side.configDir, 'skills', 'only-side'), 'description: Side accou
     const other = createSkillsSection({ host: { ...host, accounts: () => [work, { ...side, active: true }] }, cache: sk.createCache({ watcher: () => ({ dispose() {} }) }) });
     const o = await other.load(work);
     const row = (n) => o.skills.find((s) => s.name === n && s.state !== 'hidden');
-    assert(/^Chats run on Side\. Switch to Work/.test(row('code-review').chatBlock) && row('release:notes').chatBlock === '', 'which skills a chat can use');
+    assert(row('code-review').chatBlock === '' && row('code-review').chatOn === 'Side' && row('release:notes').chatOn === '', 'which skills need the active account');
     await other.onMessage({ type: 'skills:use', key: row('code-review').key }, work);
-    assert.deepStrictEqual(opened, []);
+    assert.deepStrictEqual(opened, [], 'asks first (test/skill-use.test.js)');
     other.dispose();
     {
       const pro = { id: 'p', label: 'Pro', configDir: path.join(home, '.claude-pro') };
@@ -328,7 +328,10 @@ skill(path.join(side.configDir, 'skills', 'only-side'), 'description: Side accou
       const as = (over) => view.render({ ...v, data: { ...data, skills: data.skills.map((s) => ({ ...s, ...over })) } });
       assert(as({ review: 'edit' }).includes('data-act="skills-review"') && !as({ review: 'edit' }).includes('Review gives a report only'), 'Review for your own skills');
       assert(as({ review: 'report' }).includes("It doesn&#39;t change a plugin&#39;s files.") || as({ review: 'report' }).includes("It doesn't change a plugin's files."), 'a plugin skill: the note');
-      assert(as({ review: 'report', uploaded: true }).includes('Change this skill on claude.ai.'), 'an upload: where to change it');
+      {
+        const up = as({ review: 'report', uploaded: true, state: 'on', lockText: 'You uploaded this skill to claude.ai. Change it, or turn it on or off, there.', lock: 'plugin' });
+        assert(up.includes('there. Review gives a report only.</span>') && up.split('Review gives a report only').length === 2, 'an upload: one note, where to change it');
+      }
       assert(!as({ review: '' }).includes('data-act="skills-review"'), 'no Review for company and Anthropic skills');
       view.render(v);
     }
