@@ -606,7 +606,7 @@
         <ul><li>${count(all.length)} skill${all.length === 1 ? '' : 's'}: ${esc(short.slice(0, 5).join(', '))}${short.length > 5 ? ` and ${count(short.length - 5)} more` : ''}</li>${more.map((m) => `<li>${esc(m)}</li>`).join('')}</ul>
         <p class="muted">${s.pluginHere === 'project' ? "It is also taken out of the project's settings." : 'Other accounts keep it.'} Its saved data is kept. You can install it again in Discover skills.</p>
         <div class="btns">
-          <button type="button" class="btn" data-act="skills-plugin" data-do="uninstall" data-id="${esc(s.key)}"${busy}>Uninstall</button>
+          <button type="button" class="btn remove" data-act="skills-plugin" data-do="uninstall" data-id="${esc(s.key)}"${busy}>Uninstall</button>
           <button type="button" class="btn ghost" data-act="skills-plugin" data-do="disable" data-id="${esc(s.key)}"${busy}>Turn off instead</button>
           <button type="button" class="btn ghost" data-act="skills-plugin-cancel">Cancel</button>
         </div>
@@ -618,7 +618,7 @@
         <p class="muted">A plugin's skills are turned off or removed together.</p>
         <div class="btns">
           <button type="button" class="btn ghost" data-act="skills-plugin" data-do="disable" data-id="${esc(s.key)}"${busy}>${ui.pluginBusy ? 'Working…' : 'Turn off plugin'}</button>
-          <button type="button" class="btn ghost" data-act="skills-plugin-ask" data-id="${esc(s.key)}"${busy}>${icon('trash', 'xs')}Uninstall plugin</button>
+          <button type="button" class="btn ghost sk-delete" data-act="skills-plugin-ask" data-id="${esc(s.key)}"${busy}>${icon('trash', 'xs')}Uninstall plugin</button>
         </div>
       </section>`;
   }
