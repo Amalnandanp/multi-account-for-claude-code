@@ -21,6 +21,7 @@ const across = require('./skills-across');
 const { createContextSizes } = require('./context-size');
 const { createDiscover } = require('./discover');
 const { planRemove, removeSkill } = require('./skill-remove');
+const { checkUpload, makeZip } = require('./skill-upload');
 const { SCOPES: PLUGIN_SCOPES, PLUGIN_ID } = require('./plugins');
 
 /** The two pages the Skills view opens in the browser (they also pass safeUrl()). */
@@ -304,6 +305,7 @@ function viewData(result, { hasWorkspace = false, home = os.homedir(), contextWi
     const row = toRow(s, byKey, home, found.byKey.get(s.key));
     // On claude.ai too: the upload itself, or a personal skill with an upload of the same name.
     row.onClaude = row.uploaded || (row.canRemove && uploads.has(s.folderName));
+    row.canUpload = row.canRemove && !row.onClaude;
     row.usage = runs && !s.hiddenBy ? skillUsage.usageOf(runs, runNames(s, live, ran), { root: s.source === 'project' ? s.projectRoot || '' : '', personal: s.source === 'personal', now }) : null;
     return row;
   });
@@ -448,6 +450,8 @@ function createSkillsSection({ host, cache = skills.createCache(), usageCache = 
   let acrossNote = null;
   /** The skill Delete is asking about: { accountId, key, plan }. */
   let removing = null;
+  /** The skill Upload is open for: { accountId, key, check, zip: the file once it's made, failed }. */
+  let uploading = null;
   /** The note after a skill was removed, or a plugin was turned off, on or uninstalled. */
   let pluginNote = null;
   // Installing changes the list, so it is read again (`fresh`).
@@ -527,6 +531,7 @@ function createSkillsSection({ host, cache = skills.createCache(), usageCache = 
     const s = find(acc, m.key);
     const asked = removing;
     removing = null;
+    uploading = null;
     if (!s || !canRemove(s) || typeof host.trash !== 'function') return redraw();
     const home = optsFor(acc).home || os.homedir();
     const folderFor = (a) => path.resolve(a.folder || skills.folderOf(a, home));
@@ -551,10 +556,38 @@ function createSkillsSection({ host, cache = skills.createCache(), usageCache = 
       const where = !everywhere ? 'Your other accounts keep it.' : plan.original ? "It's in the Trash, so you can put it back." : 'Its folder is linked from another place and stays there.';
       note = { tone: 'ok', text: `/${s.name} deleted from ${from}. ${where}` };
     } catch {
-      note = { tone: 'error', text: `/${s.name} could not be deleted completely. Click Reveal folder to look at it.` };
+      note = { tone: 'error', text: `/${s.name} could not be deleted completely. Click Show to look at it.` };
     }
     cache.invalidate();
     pluginNote = { accountId: acc.id, note: { id: `remove-${++noteSeq}`, ...note } };
+    return redraw();
+  }
+
+  /**
+   * Upload to claude.ai: 'skills:upload-ask' { key } checks the skill and shows the steps (no key: closed);
+   * 'skills:upload' { key } packs it and opens the page; 'skills:upload-show' shows the ZIP in its folder.
+   */
+  async function upload(m, acc, dash) {
+    const redraw = () => (dash && typeof dash.load === 'function' ? dash.load('skills') : undefined);
+    const open = uploading && uploading.accountId === acc.id ? uploading : null;
+    if (m.type === 'skills:upload-show') return open && open.zip ? host.reveal(open.zip) : undefined;
+    const s = find(acc, m.key);
+    const uploads = new Set(((last.get(acc.id) || {}).skills || []).filter((x) => x.plugin && x.plugin.uploaded).map((x) => x.folderName));
+    removing = null;
+    uploading = null;
+    if (!s || !canRemove(s) || uploads.has(s.folderName)) return redraw();
+    const what = { dir: s.dir, folderName: s.folderName, fields: s.fields, parseError: s.parseError, home: optsFor(acc).home || os.homedir() };
+    const check = await checkUpload(what);
+    if (!check) return redraw();
+    uploading = { accountId: acc.id, key: m.key, check, zip: '', failed: false };
+    if (m.type === 'skills:upload' && open && open.key === m.key && !check.problems.length) {
+      try {
+        uploading.zip = await makeZip(what);
+      } catch {
+        uploading.failed = true;
+      }
+      if (uploading.zip) host.openUrl(UPLOADS_URL);
+    }
     return redraw();
   }
 
@@ -698,6 +731,11 @@ function createSkillsSection({ host, cache = skills.createCache(), usageCache = 
       data.newPlaces = newPlaces(acc);
       data.canRemove = typeof host.trash === 'function';
       if (removing && removing.accountId === acc.id) data.removing = { key: removing.key, labels: removing.plan.labels, here: removing.plan.here, stays: !removing.plan.original };
+      if (uploading && uploading.accountId === acc.id) {
+        const home = opts.home || os.homedir();
+        const { check: c, zip } = uploading;
+        data.uploading = { key: uploading.key, name: c.name, files: c.files, skipped: c.skipped, problems: c.problems, private: c.private.slice(0, 3), privateMore: Math.max(0, c.private.length - 3), zip: zip ? path.basename(zip) : '', folder: zip ? tilde(path.dirname(zip), home) : '', failed: uploading.failed };
+      }
       data.canPlugins = !!discover;
       data.pluginsOff = discover ? (result.pluginsOff || []).filter((p) => pluginControl(p) === 'yes').map((p) => ({ id: p.id, label: p.label })) : [];
       if (pluginNote && pluginNote.accountId === acc.id) data.note = pluginNote.note;
@@ -744,6 +782,7 @@ function createSkillsSection({ host, cache = skills.createCache(), usageCache = 
       }
       if (typeof m.type === 'string' && m.type.startsWith('discover:')) return discover ? discover.onMessage(m, acc) : undefined;
       if (m.type === 'skills:remove-ask' || m.type === 'skills:remove') return remove(m, acc, dash);
+      if (m.type === 'skills:upload-ask' || m.type === 'skills:upload' || m.type === 'skills:upload-show') return upload(m, acc, dash);
       if (m.type === 'skills:plugin') return changePlugin(m, acc, dash);
       if (m.type === 'skills:tab') {
         const next = m.tab === 'across' || (m.tab === 'discover' && discover) ? m.tab : 'list';

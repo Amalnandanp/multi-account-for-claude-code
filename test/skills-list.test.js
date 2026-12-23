@@ -300,7 +300,7 @@ skill(path.join(side.configDir, 'skills', 'only-side'), 'description: Side accou
       assert(/All sources.*>claude\.ai .*>Plugins .*>Personal /s.test(mine.slice(mine.indexOf('sk-chips'), mine.indexOf('sk-filters'))), 'the order of the filters');
       view.render(v);
     }
-    assert(html.includes('aria-selected="true"') && html.includes('Open SKILL.md') && html.includes('Reveal folder') && html.includes('Use in chat'), 'the first skill is selected and its details show');
+    assert(html.includes('aria-selected="true"') && html.includes('Open SKILL.md') && html.includes('aria-label="Show the folder"') && html.includes('Use in chat'), 'the first skill is selected and its details show');
     assert(/aria-label="\/code-review, Personal, runs it: [^"]*, Name only"/.test(html), 'rows have a spoken label');
     const text = html.replace(/data-(id|key)="[^"]*"/g, '');
     assert(!text.includes(work.configDir) && !text.includes(project), 'no full paths shown (keys are only ids)');

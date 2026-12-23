@@ -141,12 +141,12 @@ link(at(work, 'lent'), at(side, 'lent'));
   assert(!draw({ ...page, canRemove: false }).includes('skills-remove'));
   // On claude.ai too: a button for each copy; an upload with no local copy has only the claude.ai one.
   const as = (over, more) => draw({ ...page, removing: undefined, ...more, skills: page.skills.map((s) => (s.key === k ? { ...s, ...over } : s)) });
-  assert(!as({}).includes('claude.ai</button>') && as({}).includes('>Delete</button>'));
+  assert(!as({}).includes('skills-uploads') && as({}).includes('>Delete</button>'));
   html = as({ onClaude: true });
-  assert(html.includes('>Delete locally</button>') && html.includes('>Delete from claude.ai</button>') && html.includes('Sign in there as Wo&lt;rk'));
+  assert(html.includes('aria-label="Delete from this computer"') && html.includes('aria-label="Delete from claude.ai"') && html.includes('>Uploaded<') && html.includes('Sign in there as Wo&lt;rk'));
   assert(as({ onClaude: true }, { removing: page.removing }).includes('The copy on claude.ai stays.'));
   html = as({ onClaude: true, uploaded: true, canRemove: false });
-  assert(!html.includes('skills-remove-ask') && html.includes('>Delete from claude.ai</button>') && html.includes('the next time Claude Code syncs'));
+  assert(!html.includes('skills-remove-ask') && html.includes('aria-label="Delete from claude.ai"') && html.includes('the next time Claude Code syncs'));
   click({ act: 'skills-uploads' });
   assert.deepStrictEqual(posted.pop(), { type: 'skills:uploads' });
   console.log('PASS the view: the button, the question for one or several accounts, Turn off instead');

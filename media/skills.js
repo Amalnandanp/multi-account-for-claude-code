@@ -1,6 +1,6 @@
 // Skills section of the dashboard: summary numbers, search, filters, sort, the skills table and the details panel.
 // Data comes from src/skills-section.js (each row's `usage`, once the session files are read); buttons send
-// { type: 'skills:open' | 'skills:reveal' | 'skills:use', key }, { type: 'skills:docs' | 'skills:uploads' }, { type: 'skills:new', place }, { type: 'skills:set', keys,
+// { type: 'skills:open' | 'skills:reveal' | 'skills:use', key }, { type: 'skills:docs' | 'skills:uploads' }, { type: 'skills:upload-ask' | 'skills:upload', key }, { type: 'skills:upload-show' }, { type: 'skills:new', place }, { type: 'skills:set', keys,
 // state, scope }, { type: 'skills:context', value } or { type: 'skills:models', open } and never a path. The Checks tab lists same-name copies, SKILL.md
 // problems, skills that run commands or skip prompts, and how full the skill list is (src/skills-checks.js). Search,
 // filters, sort, the tab, the selected skill, the ticked skills and the scope picked live here, so typing redraws only
@@ -35,7 +35,7 @@
   const SOURCE_ORDER = ['project', 'enterprise', 'claudeai', 'plugin', 'personal'];
 
   /** What the person has picked; kept while the tab is open. */
-  const ui = { q: '', source: 'all', state: 'all', sort: 'source', open: {}, found: {}, foundFor: '', selected: '', scope: 'account', scopeFor: {}, checked: new Set(), note: null, noteId: 0, tab: '', context: '', models: {}, newPlace: '', uninstall: '', pluginBusy: '', focusRemove: false };
+  const ui = { q: '', source: 'all', state: 'all', sort: 'source', open: {}, found: {}, foundFor: '', selected: '', scope: 'account', scopeFor: {}, checked: new Set(), note: null, noteId: 0, tab: '', context: '', models: {}, newPlace: '', uninstall: '', pluginBusy: '', focusRemove: false, focusUpload: false };
   const CONTEXT_LABEL = { '200k': '200k tokens', '400k': '400k tokens', '1m': '1M tokens' };
   /** "1M tokens", "200k tokens". */
   const tokens = (n) => `${n >= 1e6 ? `${Math.round(n / 1e4) / 100}M` : `${Math.round(n / 100) / 10}k`} tokens`;
@@ -643,6 +643,65 @@
       </section>`;
   }
 
+  /** Where the skill is, each place with its own buttons: this computer, and claude.ai for the person's own skills. */
+  function placesBlock(s, d, esc, icon) {
+    if (s.canRemove && d.canRemove && d.removing && d.removing.key === s.key) return removeBlock(s, d, esc);
+    if (s.canUpload && d.uploading && d.uploading.key === s.key) return uploadBlock(s, d, esc, icon);
+    const del = (attrs, label) => `<button type="button" class="btn ghost sk-delete" ${attrs} aria-label="${esc(label)}">`;
+    const short = s.name.split(':').pop();
+    const there = `Opens your skills on claude.ai in the browser. Sign in there as ${view.account.label}, open the menu of ${short} and choose Delete. ${s.uploaded ? 'It leaves this list the next time Claude Code syncs.' : 'The copy on this computer stays.'}`;
+    const note = s.uploaded ? 'Synced from claude.ai' : s.symlink ? 'Linked folder' : '';
+    const cloud = s.onClaude
+      ? `<div><b>claude.ai</b><span class="muted">Uploaded</span></div>
+          <span data-tip="${esc(there)}" data-tip-wide>${del('data-act="skills-uploads"', 'Delete from claude.ai')}${icon('open-external', 'xs')}Delete</button></span>`
+      : s.canUpload
+        ? `<div><b>claude.ai</b><span class="muted">${d.signedOut ? 'Not there at the last sync' : 'Not there yet'}</span></div>
+          <span data-tip="Shows the steps first. Nothing is uploaded until you do it on claude.ai." data-tip-wide><button type="button" class="btn ghost" data-act="skills-upload-ask" data-id="${esc(s.key)}" aria-label="Upload to claude.ai">${icon('cloud', 'xs')}Upload</button></span>`
+        : '';
+    return `
+      <section class="sk-plugin sk-places" aria-label="Where it is">
+        <h3>Where it is</h3>
+        <div class="sk-at">
+          <div><b>This computer</b>${note ? `<span class="muted">${note}</span>` : ''}<span class="sk-path muted" data-tip-trunc>${esc(s.folder)}</span></div>
+          <button type="button" class="btn ghost" data-act="skills-reveal" data-id="${esc(s.key)}" aria-label="Show the folder">${icon('folder', 'xs')}Show</button>
+          ${s.canRemove && d.canRemove ? `${del(`data-act="skills-remove-ask" data-id="${esc(s.key)}"`, 'Delete from this computer')}${icon('trash', 'xs')}Delete</button>` : ''}
+        </div>
+        ${cloud ? `<div class="sk-at">${cloud}</div>` : ''}
+      </section>`;
+  }
+
+  /** Upload to claude.ai: what to fix first, the steps, or where the ZIP is (data.uploading, from the host). */
+  function uploadBlock(s, d, esc, icon) {
+    const u = d.uploading;
+    const steps = '<b>+</b>, <b>Create skill</b>, <b>Upload a skill</b>';
+    const close = (label) => `<button type="button" class="btn ghost" data-act="skills-upload-cancel">${label}</button>`;
+    const warn = (label, text) => `<p class="sk-callout warn">${icon('alert', 'xs')}<span><b>${esc(label)}.</b> ${esc(text)}</span></p>`;
+    const block = (title, body) => `
+      <section class="sk-plugin sk-upload" role="group" aria-labelledby="sk-up-t">
+        <h3 id="sk-up-t">${esc(title)}</h3>
+        ${body}
+      </section>`;
+    if (u.problems.length) {
+      return block('Fix this before you upload', `${u.problems.map((p) => warn(p.label, p.text)).join('')}
+        <div class="btns">${s.review ? `<button type="button" class="btn" data-act="skills-review" data-id="${esc(s.key)}">${icon('book', 'xs')}Review</button>` : ''}<button type="button" class="btn ghost" data-act="skills-open" data-id="${esc(s.key)}">${icon('open-external', 'xs')}Open SKILL.md</button>${close('Cancel')}</div>`);
+    }
+    if (u.zip) {
+      return block(`${u.zip} is ready`, `<p>It's in ${esc(u.folder)}. On claude.ai, signed in as ${esc(view.account.label)}, choose ${steps} and pick it.</p>
+        <p class="muted">The skill shows as uploaded here the next time Claude Code syncs.</p>
+        <div class="btns"><button type="button" class="btn" data-act="skills-upload-show">${icon('folder', 'xs')}Show ZIP</button><button type="button" class="btn ghost" data-act="skills-uploads">${icon('open-external', 'xs')}Open claude.ai</button>${close('Done')}</div>`);
+    }
+    const files = `${u.files === 1 ? 'Only SKILL.md goes' : `All ${count(u.files)} files go`} in the ZIP.${u.skipped ? ` ${count(u.skipped)} link${u.skipped === 1 ? '' : 's'} to other places ${u.skipped === 1 ? 'is' : 'are'} left out.` : ''}`;
+    return block(`Upload /${s.name} to claude.ai?`, `${u.failed ? warn("The ZIP couldn't be made", 'Check that your Downloads folder can be written to, then try again.') : ''}
+        <ol class="sk-steps">
+          <li>Account Hub packs the skill into <b>${esc(u.name)}.zip</b> in your Downloads folder.</li>
+          <li>claude.ai opens in your browser. Sign in there as <b>${esc(view.account.label)}</b>.</li>
+          <li>Choose ${steps}, then pick the ZIP.</li>
+        </ol>
+        ${u.private.length ? warn('Look at these first', `They may hold a password or key: ${u.private.join(', ')}${u.privateMore ? ` and ${u.privateMore} more` : ''}.`) : ''}
+        <p class="muted">${files}</p>
+        <div class="btns"><button type="button" class="btn" data-act="skills-upload" data-id="${esc(s.key)}">Make ZIP and open claude.ai</button>${close('Cancel')}</div>`);
+  }
+
   /** Installed plugins that are turned off have no skills in the list: named here, with a way back. */
   function pluginsOff(d, esc) {
     if (!d.pluginsOff || !d.pluginsOff.length) return '';
@@ -681,9 +740,13 @@
         <h2>/${esc(s.name)}</h2>
         ${s.description ? `<p class="sk-full">${esc(s.description)}</p>` : '<p class="sk-full faint">No description.</p>'}
         ${s.whenToUse ? `<p class="sk-when"><b>When to use:</b> ${esc(s.whenToUse)}</p>` : ''}
+        <div class="btns sk-top">
+          <span data-tip="${esc(s.chatBlock || `Opens a Claude chat with /${s.name} typed in. Nothing is sent until you send it.`)}" data-tip-wide><button type="button" class="btn" data-act="skills-use" data-id="${esc(s.key)}"${s.chatBlock ? ' disabled' : ''}>${icon('sparkle', 'xs')}Use in chat</button></span>
+          ${s.review ? `<span data-tip="${esc(`Opens a Claude chat that reviews this skill: problems, what's missing and what can go. ${s.review === 'edit' ? 'It changes only what you pick.' : ''} Nothing is sent until you send it.`.replace('  ', ' '))}" data-tip-wide><button type="button" class="btn ghost" data-act="skills-review" data-id="${esc(s.key)}">${icon('book', 'xs')}Review</button></span>` : ''}
+          <button type="button" class="btn ghost" data-act="skills-open" data-id="${esc(s.key)}">${icon('open-external', 'xs')}${esc(file)}</button>
+        </div>
         <dl class="sk-dl">
           ${row('Source', src)}
-          ${row('Folder', `<span class="sk-path" data-tip-trunc>${esc(s.folder)}</span>${s.symlink ? ' <span class="muted">(link)</span>' : ''}`)}
           ${row('Runs it', esc(RUNS[s.invokedBy] || ''))}
           ${canSet(s) ? '' : row('State', `${statePill(s, esc)}${why}`)}
           ${s.allowedTools.length ? row('Allowed tools', `<span class="sk-tools">${esc(s.allowedTools.join(', '))}</span>`) : ''}
@@ -695,15 +758,7 @@
         ${notes.map((n) => `<p class="sk-callout">${icon('info', 'xs')}<span>${n}</span></p>`).join('')}
         ${problems}${safety}
         ${s.review === 'report' ? `<p class="sk-callout">${icon('info', 'xs')}<span>${s.uploaded ? 'Review gives a report only. Change this skill on claude.ai.' : "Review gives a report only. It doesn't change a plugin's files."}</span></p>` : ''}
-        ${s.canRemove && d.canRemove ? removeBlock(s, d, esc) : ''}
-        <div class="btns">
-          <button type="button" class="btn" data-act="skills-open" data-id="${esc(s.key)}">${icon('open-external', 'xs')}${esc(file)}</button>
-          <button type="button" class="btn ghost" data-act="skills-reveal" data-id="${esc(s.key)}">${icon('folder', 'xs')}Reveal folder</button>
-          <span data-tip="${esc(s.chatBlock || `Opens a Claude chat with /${s.name} typed in. Nothing is sent until you send it.`)}" data-tip-wide><button type="button" class="btn ghost" data-act="skills-use" data-id="${esc(s.key)}"${s.chatBlock ? ' disabled' : ''}>${icon('sparkle', 'xs')}Use in chat</button></span>
-          ${s.review ? `<span data-tip="${esc(`Opens a Claude chat that reviews this skill: problems, what's missing and what can go. ${s.review === 'edit' ? 'It changes only what you pick.' : ''} Nothing is sent until you send it.`.replace('  ', ' '))}" data-tip-wide><button type="button" class="btn ghost" data-act="skills-review" data-id="${esc(s.key)}">${icon('book', 'xs')}Review</button></span>` : ''}
-          ${s.canRemove && d.canRemove && !(d.removing && d.removing.key === s.key) ? `<button type="button" class="btn ghost sk-delete" data-act="skills-remove-ask" data-id="${esc(s.key)}">${icon('trash', 'xs')}${s.onClaude ? 'Delete locally' : 'Delete'}</button>` : ''}
-          ${s.onClaude ? `<span data-tip="${esc(`Opens your skills on claude.ai in the browser. Sign in there as ${view.account.label}, open the menu of ${s.name.split(':').pop()} and choose Delete. ${s.uploaded ? 'It leaves this list the next time Claude Code syncs.' : 'The copy on this computer stays.'}`)}" data-tip-wide><button type="button" class="btn ghost sk-delete" data-act="skills-uploads">${icon('open-external', 'xs')}Delete from claude.ai</button></span>` : ''}
-        </div>
+        ${placesBlock(s, d, esc, icon)}
       </aside>`;
   }
 
@@ -885,6 +940,13 @@
   function mounted(root) {
     if (!root || !root.querySelectorAll) return;
     fitIcons(root);
+    if (ui.focusUpload) {
+      const b = root.querySelector && root.querySelector('.sk-upload .btn');
+      if (b) {
+        ui.focusUpload = false;
+        b.focus();
+      }
+    }
     if (ui.focusRemove) {
       const b = root.querySelector && root.querySelector('[data-act="skills-remove-cancel"]');
       if (b) {
@@ -1043,6 +1105,12 @@
       ui.focusRemove = true;
       return view.post({ type: 'skills:remove-ask', key });
     }
+    if (act === 'skills-upload-ask' || act === 'skills-upload') {
+      ui.focusUpload = true;
+      return view.post({ type: act === 'skills-upload' ? 'skills:upload' : 'skills:upload-ask', key });
+    }
+    if (act === 'skills-upload-cancel') return view.post({ type: 'skills:upload-ask' });
+    if (act === 'skills-upload-show') return view.post({ type: 'skills:upload-show' });
     if (act === 'skills-remove-cancel') return view.post({ type: 'skills:remove-ask' });
     if (act === 'skills-remove') return view.post({ type: 'skills:remove', key, everywhere: el.dataset.do === 'all' });
     if (act === 'skills-remove-off') {

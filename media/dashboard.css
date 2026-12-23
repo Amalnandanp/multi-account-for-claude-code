@@ -589,13 +589,25 @@ body.vscode-light .dc-state.ok .i, body.vscode-high-contrast-light .dc-state.ok 
 .dc-text { max-height: 260px; margin: 0; padding: 8px 10px; overflow: auto; border-radius: 4px; background: var(--soft); font-family: var(--vscode-editor-font-family, monospace); font-size: 11px; line-height: 16px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .dc-text:focus-visible { outline: 1px solid var(--vscode-focusBorder, var(--lilac)); }
 .sk-dialog .sk-callout, .sk-dialog p { margin: 0; }
-/* Delete a personal skill, Uninstall plugin: a red outline; the button that confirms is filled (.btn.remove). */
-.btn.ghost.sk-delete:not(:disabled) { border-color: var(--error); color: var(--error); }
+/* Delete a skill, Uninstall plugin: red text and icon in the usual outline; the button that confirms is filled (.btn.remove). */
+.btn.ghost.sk-delete:not(:disabled) { color: var(--error); }
 .btn.ghost.sk-delete:hover:not(:disabled) { background: color-mix(in srgb, var(--error) 14%, transparent); }
 .sk-plugin { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: 6px; }
 .sk-plugin h3 { margin: 0; font-size: 12px; font-weight: 600; }
 .sk-plugin p { margin: 0; font-size: 11px; line-height: 16px; }
 .sk-plugin ul { margin: 0; padding-left: 16px; font-size: 11px; line-height: 16px; }
+/* The three main buttons fit on one line in the details panel. */
+.sk-top { gap: 6px; }
+.sk-top .btn { padding-left: 9px; padding-right: 9px; }
+.sk-places { gap: 0; }
+.sk-places h3 { margin-bottom: 8px; }
+.sk-at { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); }
+.sk-at:last-child { padding-bottom: 0; }
+.sk-at > div { display: grid; flex: 1; gap: 2px; min-width: 0; font-size: 11px; line-height: 15px; }
+.sk-at b { font-size: 12px; font-weight: 500; }
+.sk-at .btn { flex: none; }
+.sk-steps { display: grid; gap: 6px; margin: 0; padding-left: 18px; font-size: 12px; line-height: 17px; }
+.sk-steps b, .sk-upload p b { font-weight: 600; }
 .sk-off-plugins { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0; padding: 0 24px; font-size: 11px; line-height: 16px; }
 @media (max-width: 720px) {
   .dc-search, .dc-web, .dc .sk-note-bar, .dc .sk-count, .sk-off-plugins { padding: 0 16px; }
