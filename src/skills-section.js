@@ -446,7 +446,7 @@ function changeNote(check, result, home) {
  * cache: a skills.createCache() (tests pass their own); usageCache: a skill-usage createUsageCache(); onChange(): called
  * when watched files change or a usage read finishes.
  */
-function createSkillsSection({ host, cache = skills.createCache(), usageCache = skillUsage.createUsageCache(), onChange = () => {}, acrossView = across.createAcross({ home: host.home }), discoverParts = {} }) {
+function createSkillsSection({ host, cache = skills.createCache(), usageCache = skillUsage.createUsageCache(), onChange = () => {}, onPatch, acrossView = across.createAcross({ home: host.home }), discoverParts = {} }) {
   /** Last scan per account id, for looking up a key the webview names. */
   const last = new Map();
   /** The last change, checked against the next scan of that account to say what happened. */
@@ -487,6 +487,7 @@ function createSkillsSection({ host, cache = skills.createCache(), usageCache = 
           if (fresh) cache.invalidate();
           if (tab === 'discover') onChange();
         },
+        patch: onPatch && ((message) => tab === 'discover' && onPatch(message)),
         ...discoverParts,
       })
     : null;

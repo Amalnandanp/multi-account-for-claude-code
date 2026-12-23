@@ -2701,6 +2701,7 @@ function activate(context) {
       accounts: () => dashboard.accounts(),
     },
     onChange: () => dashboard.load('skills'),
+    onPatch: (message) => dashboard.post(message),
   });
   context.subscriptions.push(
     skillsSection,

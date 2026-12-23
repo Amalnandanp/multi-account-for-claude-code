@@ -42,14 +42,18 @@ const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 /**
  * host: the Skills section's host, with run(account, args, opts) for `claude`, state (a Memento), trusted(), openGitHub(url)
- * and openChat(prompt). changed(): draw the section again. places(acc): { account: { label, base, dir }, project: { label,
+ * and openChat(prompt). changed(): draw the section again. patch(message): change some rows of
+ * the open page in place, without drawing it again. places(acc): { account: { label, base, dir }, project: { label,
  * base, dir } | null, local: { base, dir, links } }. reviewPrompt(file, kind).
  */
-function createDiscover({ host, changed, places, reviewPrompt, plugins = createPlugins({ run: host.run, folder: (acc) => places(acc).account.base }), store = createStore() }) {
+function createDiscover({ host, changed, patch = changed, places, reviewPrompt, plugins = createPlugins({ run: host.run, folder: (acc) => places(acc).account.base }), store = createStore() }) {
   let accountId = '';
   let seq = 0;
   let noteSeq = 0;
   let s = blank();
+  /** Descriptions being read now, over every batch of rows, and those that wait for their turn. */
+  let reading = 0;
+  const waiting = [];
   /** Changes run one after another, so two quick clicks never run two installs at once. */
   let queue = Promise.resolve();
 
@@ -112,6 +116,34 @@ function createDiscover({ host, changed, places, reviewPrompt, plugins = createP
     changed();
   }
 
+  /** Runs `job` when fewer than AT_ONCE others are running. */
+  async function inTurn(job) {
+    if (reading >= AT_ONCE) await new Promise((r) => waiting.push(r));
+    else reading++;
+    try {
+      return await job();
+    } finally {
+      // The place goes straight to the next one.
+      if (waiting.length) waiting.shift()();
+      else reading--;
+    }
+  }
+
+  /** What is read after the list shows, for one row. */
+  const later = (r) => {
+    const about = r.kind === 'skill' ? s.about.get(r.id) : null;
+    const repo = repoOf(r).toLowerCase();
+    return {
+      id: r.id,
+      description: (about ? about.description : r.description) || '',
+      tag: (about ? about.tag : r.tag) || '',
+      pending: r.kind === 'skill' && !!r.repo && !about,
+      stars: webOn() ? (s.stars.has(repo) ? s.stars.get(repo) : null) : undefined,
+      owner: webOn() ? store.ownerOf(repo) : 0,
+    };
+  };
+  const patchRows = (rows) => patch({ type: 'discover:rows', rows: rows.filter((r) => !s.hidden.has(r.id)).map(later), gone: rows.filter((r) => s.hidden.has(r.id)).map((r) => r.id) });
+
   /** Reads the descriptions of the skills.sh results that are on screen, a few at a time. */
   async function see(ids) {
     const mine = seq;
@@ -120,9 +152,12 @@ function createDiscover({ host, changed, places, reviewPrompt, plugins = createP
     const todo = ids.map(find).filter((r) => r && r.kind === 'skill' && r.repo && !at.asked.has(r.id));
     for (const r of todo) at.asked.add(r.id);
     let timer = null;
+    let ready = [];
     const draw = () => {
       timer = null;
-      if (live()) changed();
+      const rows = ready;
+      ready = [];
+      if (live() && rows.length) patchRows(rows);
     };
     const read = async (rows, last) => {
       const queue = [...rows];
@@ -131,7 +166,7 @@ function createDiscover({ host, changed, places, reviewPrompt, plugins = createP
         for (let r = queue.shift(); r && live(); r = queue.shift()) {
           let got = { description: '', tag: '' }; // Not reached: it can still be opened, which says why.
           try {
-            got = await store.about({ id: r.id, repo: r.repo, name: r.name }, (repo) => at.listed.has(repo));
+            got = await inTurn(() => (live() ? store.about({ id: r.id, repo: r.repo, name: r.name }, (repo) => at.listed.has(repo)) : null));
           } catch {}
           if (!got && !last) {
             unknown.push(r);
@@ -139,6 +174,7 @@ function createDiscover({ host, changed, places, reviewPrompt, plugins = createP
           }
           at.about.set(r.id, got || { description: '', tag: '' });
           if (got && got.reason) at.hidden.add(r.id);
+          ready.push(r);
           if (!timer) timer = setTimeout(draw, DRAW_MS);
         }
       };
@@ -163,7 +199,7 @@ function createDiscover({ host, changed, places, reviewPrompt, plugins = createP
     const got = await store.starsFor(allRows().map(repoOf));
     if (!live()) return;
     s.stars = got;
-    changed();
+    patchRows(allRows());
   }
 
   /** Reads what a result holds, for the details panel and before installing. */
@@ -276,23 +312,15 @@ function createDiscover({ host, changed, places, reviewPrompt, plugins = createP
   function view(acc, { have, keyAt }) {
     show(acc);
     const web = webOn();
-    const row = (r) => {
-      const about = r.kind === 'skill' ? s.about.get(r.id) : null;
-      return {
-      id: r.id,
+    const row = (r) => ({
+      ...later(r),
       kind: r.kind,
       name: r.name,
       by: r.kind === 'plugin' ? (r.place ? r.place.repo.split('/')[0] : r.marketplace) : r.by,
-      owner: web ? store.ownerOf(repoOf(r)) : 0,
-      description: (about ? about.description : r.description) || '',
-      pending: r.kind === 'skill' && !!r.repo && !about,
-      tag: (about ? about.tag : r.tag) || '',
       installs: r.installs,
-      stars: web ? (s.stars.has(repoOf(r).toLowerCase()) ? s.stars.get(repoOf(r).toLowerCase()) : null) : undefined,
       state: r.kind === 'plugin' ? (r.installed ? (r.enabled ? 'installed' : 'off') : '') : have(r.name) ? 'installed' : r.repo ? '' : 'gone',
       github: !!repoOf(r),
-      };
-    };
+    });
     const group = (g) => g && { state: g.state, total: g.total, rows: g.rows.map(row) };
     // Skills that can't be installed are not listed.
     const can = s.web && s.web.rows.filter((r) => r.repo && !s.hidden.has(r.id));

@@ -164,7 +164,9 @@ const available = [
     openChat: (t) => opened.push(t),
     openFile() {}, reveal() {}, openUrl() {},
   };
-  const section = createSkillsSection({ host, onChange: () => {}, discoverParts: { store: store.createStore({ fetch: web.fetch }) } });
+  const patches = [];
+  let drawn = 0;
+  const section = createSkillsSection({ host, onChange: () => drawn++, onPatch: (m) => patches.push(m), discoverParts: { store: store.createStore({ fetch: web.fetch }) } });
   let last = null;
   const dash = { load: async () => (last = await section.load(work, { force: true })) };
   const send = async (m) => {
@@ -210,12 +212,15 @@ const available = [
 
   // Descriptions of the rows on screen, and skills that can't be installed.
   web.calls.length = 0;
+  patches.length = drawn = 0;
   d = await send({ type: 'discover:see', ids: [skillId, 'nope', 5] });
+  assert.deepStrictEqual([drawn, patches], [0, [{ type: 'discover:rows', gone: [], rows: [{ id: skillId, description: 'Writes a changelog', tag: 'Writing', pending: false, stars: 1820, owner: 77 }] }]], 'only the row changes; the page is not drawn again');
   assert.deepStrictEqual(d.skills.rows.map((r) => [r.name, r.description, r.tag, r.pending]).slice(0, 2), [['changelog-writer', 'Writes a changelog', 'Writing', false], ['renamed-skill', '', '', true]]);
   assert.strictEqual(web.calls.length, 1, 'only the row on screen, from its usual folder');
   d = await send({ type: 'discover:see', ids: d.skills.rows.map((r) => r.id) });
   assert.deepStrictEqual(d.skills.rows.map((r) => [r.name, r.description]), [['changelog-writer', 'Writes a changelog'], ['renamed-skill', 'd']], "skills that are gone or can't be saved safely leave the list");
   assert.strictEqual(d.skills.total, 2);
+  assert(drawn === 0 && patches.flatMap((p) => p.gone).length === 2);
   assert(web.calls.filter((u) => u.includes('/git/trees/')).length <= 2, 'one file list for each repository');
   web.calls.length = 0;
   await send({ type: 'discover:see', ids: [skillId] });
@@ -379,6 +384,9 @@ const available = [
     assert(html.includes('No skills found for “zzz”.') && html.includes('Tick skills.sh to look at more skills.') && html.includes('Keep at least one ticked') && !html.includes('Anyone can publish') && !html.includes('avatars.'));
     html = view.render(v({ ...last, discover: { ...d, skills: { state: 'error', total: 0, rows: [] } } }));
     assert(html.includes("Couldn&#39;t reach skills.sh. The results below are from Claude Code&#39;s own list.") && html.includes('Try again') && html.includes('release-tools'));
+    // The name's click area stays inside its cell: without a positioned cell it covers the whole page.
+    const css = fs.readFileSync(path.join(ROOT, 'media', 'dashboard.css'), 'utf8');
+    assert(/\.dc-table \.dc-name \{ position: relative;/.test(css));
     // The install pop-up.
     view.render(v({ ...last, discover: { ...d, picked: { ...d.picked, id: 'skill:x', name: 'x', state: '' } } }));
     click({ act: 'discover-install', id: 'skill:x' });

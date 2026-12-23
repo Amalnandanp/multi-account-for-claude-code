@@ -11,6 +11,9 @@
   /** GitHub pictures by the owner's number: true once loaded, false when there is none. */
   const pictures = new Map();
   let watcher = null;
+  /** Rows on screen that still wait for a description, and the timer that asks for them. */
+  const onScreen = new Set();
+  let asking = 0;
 
   const count = (n) => Number(n || 0).toLocaleString('en-US');
   const plural = (n, one) => `${count(n)} ${one}${n === 1 ? '' : 's'}`;
@@ -44,7 +47,7 @@
   function group(title, hint, g, d, v, fail) {
     const { esc, icon } = v;
     const cols = d.sources.web ? 5 : 4;
-    const n = g.state === 'ok' ? ` <span class="sk-chip-n">${g.total > g.rows.length ? `${count(g.rows.length)} of ${count(g.total)}` : count(g.total)}</span>` : '';
+    const n = g.state === 'ok' ? ` <span class="sk-chip-n" data-n="${esc(title)}">${g.total > g.rows.length ? `${count(g.rows.length)} of ${count(g.total)}` : count(g.total)}</span>` : '';
     const line = (html) => `<tr><td class="dc-line" colspan="${cols}">${html}</td></tr>`;
     const body =
       g.state === 'loading'
@@ -57,16 +60,67 @@
                   const on = !!d.picked && d.picked.id === r.id;
                   return `
           <tr class="dc-row${on ? ' on' : ''}" data-id="${esc(r.id)}"${r.pending ? ' data-pending' : ''}>
-            <td class="dc-name"><button type="button" class="sk-name" data-act="discover-pick" data-id="${esc(r.id)}" aria-current="${on}">${esc(nameOf(r))}</button>${r.tag ? `<span class="dc-tag">${esc(r.tag)}</span>` : ''}${r.pending ? '<div class="dc-desc dc-ghost" aria-hidden="true"><i></i><i></i></div>' : `<div class="dc-desc${r.description ? '' : ' faint'}">${esc(r.description || 'No description')}</div>`}</td>
+            <td class="dc-name"><button type="button" class="sk-name" data-act="discover-pick" data-id="${esc(r.id)}" aria-current="${on}">${esc(nameOf(r))}</button>${tagHtml(r, esc)}${descHtml(r, esc)}</td>
             <td class="dc-by"><span class="dc-maker" data-tip="${esc(r.by)}">${avatar(r, v)}<span class="dc-maker-name">${esc(r.by)}</span></span></td>
             <td class="dc-n dc-installs">${r.installs == null ? '<span class="faint">–</span>' : count(r.installs)}</td>
-            ${d.sources.web ? `<td class="dc-n dc-star">${r.stars == null ? '<span class="faint">–</span>' : `<span class="dc-stars">${icon('star-outline', 'xs')}${esc(short(r.stars))}</span>`}</td>` : ''}
+            ${d.sources.web ? `<td class="dc-n dc-star">${starsHtml(r, v)}</td>` : ''}
             <td class="dc-act">${action(r, d, v)}</td>
           </tr>`;
                 })
                 .join('')
             : line('<span class="muted">Nothing found here.</span>');
     return `<tbody><tr><th class="dc-group" scope="rowgroup" colspan="${cols}">${esc(title)}${n}<span class="muted">${esc(hint)}</span></th></tr>${body}</tbody>`;
+  }
+
+  function countLine(d) {
+    const gs = [d.skills, d.plugins].filter(Boolean);
+    return gs.some((g) => g.state === 'loading') ? 'Searching…' : `${plural(gs.reduce((n, g) => n + (g.total || 0), 0), 'result')} for “${d.q}”`;
+  }
+
+  const descHtml = (r, esc) => (r.pending ? '<div class="dc-desc dc-ghost" aria-hidden="true"><i></i><i></i></div>' : `<div class="dc-desc${r.description ? '' : ' faint'}">${esc(r.description || 'No description')}</div>`);
+  const tagHtml = (r, esc) => (r.tag ? `<span class="dc-tag">${esc(r.tag)}</span>` : '');
+  const starsHtml = (r, { esc, icon }) => (r.stars == null ? '<span class="faint">–</span>' : `<span class="dc-stars">${icon('star-outline', 'xs')}${esc(short(r.stars))}</span>`);
+
+  /**
+   * Descriptions, tags, stars and pictures arrive after the list shows: only those parts of their rows change, so
+   * scrolling stays smooth and a click never lands on a page that is being replaced.
+   */
+  function patch(m) {
+    const d = live();
+    if (!d || !Array.isArray(m.rows) || !Array.isArray(m.gone)) return;
+    const root = document.querySelector('.dash-body .dc');
+    const tr = (id) => root && root.querySelector(`.dc-row[data-id="${CSS.escape(id)}"]`);
+    const all = new Map([d.skills, d.plugins].filter(Boolean).flatMap((g) => g.rows).map((r) => [r.id, r]));
+    for (const next of m.rows) {
+      const r = all.get(next.id);
+      if (!r) continue;
+      const was = { ...r };
+      Object.assign(r, next);
+      if (d.picked && d.picked.id === r.id) Object.assign(d.picked, { stars: r.stars, owner: r.owner, tag: r.tag });
+      const el = tr(r.id);
+      if (!el) continue;
+      if (was.pending !== r.pending || was.description !== r.description || was.tag !== r.tag) {
+        el.toggleAttribute('data-pending', r.pending);
+        const old = el.querySelector('.dc-tag');
+        if (old) old.remove();
+        el.querySelector('.sk-name').insertAdjacentHTML('afterend', tagHtml(r, view.esc));
+        el.querySelector('.dc-desc').outerHTML = descHtml(r, view.esc);
+      }
+      const stars = el.querySelector('.dc-star');
+      if (stars && was.stars !== r.stars) stars.innerHTML = starsHtml(r, view);
+      if (was.owner !== r.owner) el.querySelector('.dc-av').outerHTML = avatar(r, view);
+    }
+    if (!m.gone.length || !d.skills) return;
+    const gone = new Set(m.gone);
+    d.skills.rows = d.skills.rows.filter((r) => !gone.has(r.id));
+    d.skills.total = d.skills.rows.length;
+    if (!root) return;
+    if (!d.skills.rows.length) return redraw();
+    m.gone.map(tr).forEach((el) => el && el.remove());
+    const line = root.querySelector('.sk-count');
+    const chip = root.querySelector('[data-n="skills.sh"]');
+    if (line) line.textContent = countLine(d);
+    if (chip) chip.textContent = count(d.skills.total);
   }
 
   function results(d, v) {
@@ -78,9 +132,7 @@
       return `<div class="sk-none"><p><b>No skills found for “${esc(d.q)}”.</b></p><p>Check the spelling or try fewer words.${d.sources.web ? '' : ' Tick skills.sh to look at more skills.'}</p></div>`;
     }
     const webFail = "Couldn't reach skills.sh. The results below are from Claude Code's own list.";
-    const total = gs.reduce((n, g) => n + (g.total || 0), 0);
-    const line = gs.some((g) => g.state === 'loading') ? 'Searching…' : `${plural(total, 'result')} for “${d.q}”`;
-    return `<div class="sk-count" role="status">${esc(line)}</div><div class="dc-wrap" data-scroll="discover-list"><table class="dc-table${d.sources.web ? '' : ' no-stars'}">
+    return `<div class="sk-count" role="status">${esc(countLine(d))}</div><div class="dc-wrap" data-scroll="discover-list"><table class="dc-table${d.sources.web ? '' : ' no-stars'}">
       <thead><tr><th scope="col" class="dc-name">Name</th><th scope="col" class="dc-by"><span class="dc-maker-name">Made by</span></th><th scope="col" class="dc-n dc-installs">Installs</th>${d.sources.web ? '<th scope="col" class="dc-n dc-star">Stars</th>' : ''}<th scope="col" class="dc-act"><span class="sr-only">Install</span></th></tr></thead>
       ${d.skills ? group('skills.sh', 'Single skills', d.skills, d, v, d.plugins && d.plugins.state === 'ok' ? webFail : "Couldn't reach skills.sh.") : ''}
       ${d.plugins ? group('Claude Code plugins', 'A plugin can hold several skills', d.plugins, d, v, "Claude Code's plugin list couldn't be read.") : ''}
@@ -247,16 +299,25 @@
     redraw(`[data-act="discover-pick"][data-id="${CSS.escape(id)}"]`);
   }
 
+  function ask() {
+    const rows = [...onScreen].filter((el) => el.isConnected);
+    onScreen.clear();
+    rows.forEach((el) => watcher && watcher.unobserve(el));
+    if (rows.length) view.post({ type: 'discover:see', ids: rows.map((el) => el.dataset.id) });
+  }
+
   /** Asks for the descriptions of the rows that come on screen. */
   function watch(root) {
     if (watcher) watcher.disconnect();
     watcher = null;
+    onScreen.clear();
     const rows = root && root.querySelectorAll ? [...root.querySelectorAll('.dc-row[data-pending]')] : [];
     if (!rows.length || typeof IntersectionObserver !== 'function') return;
-    watcher = new IntersectionObserver((seen, me) => {
-      const now = seen.filter((x) => x.isIntersecting).map((x) => x.target);
-      now.forEach((el) => me.unobserve(el));
-      if (now.length) view.post({ type: 'discover:see', ids: now.map((el) => el.dataset.id) });
+    watcher = new IntersectionObserver((seen) => {
+      for (const x of seen) onScreen[x.isIntersecting ? 'add' : 'delete'](x.target);
+      clearTimeout(asking);
+      // Rows that only fly past while scrolling are not asked for.
+      if (onScreen.size) asking = setTimeout(ask, 150);
     }, { rootMargin: '150px 0px' });
     rows.forEach((el) => watcher.observe(el));
   }
@@ -279,6 +340,8 @@
 
   const search = () => view.post({ type: 'discover:search', q: ui.q || '' });
   const live = () => view && view.data && view.data.discover;
+
+  if (window.addEventListener) window.addEventListener('message', ({ data }) => data && data.type === 'discover:rows' && patch(data));
 
   document.addEventListener('submit', (e) => {
     if (e.target && e.target.classList && e.target.classList.contains('dc-search')) e.preventDefault();

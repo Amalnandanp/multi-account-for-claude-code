@@ -1,7 +1,7 @@
 // Dashboard tab: the left menu, the header with the account picker and refresh, and the open section.
 // A section draws itself through window.DashboardSections[id] = { title, render(view), mounted?(bodyElement) } where
 // view is { data, loading, error, account, post, esc, icon }; without one, the section shows a short placeholder.
-// render() returns HTML; mounted() runs after each draw. Elements marked data-scroll="<name>" keep their scroll
+// render() returns HTML (it is drawn when loading starts only if the view has showsLoading or nothing to show yet); mounted() runs after each draw. Elements marked data-scroll="<name>" keep their scroll
 // position across redraws.
 (function () {
   'use strict';
@@ -223,8 +223,12 @@
       redraw();
     } else if (m.type === 'section') {
       // While a section reloads, keep showing what it had, so a refresh after a change doesn't flash a spinner.
-      if (m.loading && !m.data && section && section.id === m.id && section.accountId === m.accountId && section.data) m = { ...m, data: section.data };
+      const kept = m.loading && !m.data && section && section.id === m.id && section.accountId === m.accountId && !!section.data;
+      if (kept) m = { ...m, data: section.data };
       section = m;
+      // Drawing the same page again would throw away the button under a click.
+      const v = window.DashboardSections[m.id];
+      if (kept && v && !v.showsLoading) return;
       if (!m.loading) refreshed(m.error);
       if (state && m.id === state.section) redraw();
     }
