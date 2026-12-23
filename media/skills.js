@@ -35,7 +35,7 @@
   const SOURCE_ORDER = ['project', 'enterprise', 'claudeai', 'plugin', 'personal'];
 
   /** What the person has picked; kept while the tab is open. */
-  const ui = { q: '', source: 'all', state: 'all', sort: 'source', open: {}, found: {}, foundFor: '', selected: '', scope: 'account', scopeFor: {}, checked: new Set(), note: null, noteId: 0, tab: '', context: '', models: {}, newPlace: '', uninstall: '', pluginBusy: '' };
+  const ui = { q: '', source: 'all', state: 'all', sort: 'source', open: {}, found: {}, foundFor: '', selected: '', scope: 'account', scopeFor: {}, checked: new Set(), note: null, noteId: 0, tab: '', context: '', models: {}, newPlace: '', uninstall: '', pluginBusy: '', focusRemove: false };
   const CONTEXT_LABEL = { '200k': '200k tokens', '400k': '400k tokens', '1m': '1M tokens' };
   /** "1M tokens", "200k tokens". */
   const tokens = (n) => `${n >= 1e6 ? `${Math.round(n / 1e4) / 100}M` : `${Math.round(n / 100) / 10}k`} tokens`;
@@ -623,6 +623,26 @@
       </section>`;
   }
 
+  /** Remove for a personal skill: asks first, naming the accounts that lose it (data.removing, from the host). */
+  function removeBlock(s, d, esc) {
+    const r = d.removing;
+    if (!r || r.key !== s.key) return '';
+    const many = r.labels.length > 1;
+    const what = r.stays ? 'Its folder is linked from another place and stays there.' : 'Its folder goes to the Trash, so you can put it back.';
+    const btn = (all, label, main) => `<button type="button" class="btn${main ? '' : ' ghost'}" data-act="skills-remove" data-do="${all ? 'all' : 'here'}" data-id="${esc(s.key)}">${esc(label)}</button>`;
+    return `
+      <section class="sk-plugin" role="alertdialog" aria-labelledby="sk-rm-t">
+        <h3 id="sk-rm-t">Remove /${esc(s.name)}${many ? '' : ` from ${esc(view.account.label)}`}?</h3>
+        ${many ? `<p>${count(r.labels.length)} accounts use this one copy: ${esc(r.labels.join(', '))}.${r.here ? '' : ' Removing it takes it out of all of them.'}</p>` : ''}
+        <p class="muted">${r.here ? `Only ${esc(view.account.label)}: the other accounts keep it. All accounts: ${what.charAt(0).toLowerCase()}${what.slice(1)}` : what}</p>
+        <div class="btns">
+          ${r.here ? btn(false, `Only ${view.account.label}`, true) + btn(true, 'All accounts') : btn(true, many ? 'Remove from all' : 'Remove', true)}
+          ${canSet(s) && s.state !== 'off' ? `<button type="button" class="btn ghost" data-act="skills-remove-off" data-id="${esc(s.key)}">Turn off instead</button>` : ''}
+          <button type="button" class="btn ghost" data-act="skills-remove-cancel">Cancel</button>
+        </div>
+      </section>`;
+  }
+
   /** Installed plugins that are turned off have no skills in the list: named here, with a way back. */
   function pluginsOff(d, esc) {
     if (!d.pluginsOff || !d.pluginsOff.length) return '';
@@ -675,11 +695,13 @@
         ${notes.map((n) => `<p class="sk-callout">${icon('info', 'xs')}<span>${n}</span></p>`).join('')}
         ${problems}${safety}
         ${s.review === 'report' ? `<p class="sk-callout">${icon('info', 'xs')}<span>${s.uploaded ? 'Review gives a report only. Change this skill on claude.ai.' : "Review gives a report only. It doesn't change a plugin's files."}</span></p>` : ''}
+        ${s.canRemove && d.canRemove ? removeBlock(s, d, esc) : ''}
         <div class="btns">
           <button type="button" class="btn" data-act="skills-open" data-id="${esc(s.key)}">${icon('open-external', 'xs')}${esc(file)}</button>
           <button type="button" class="btn ghost" data-act="skills-reveal" data-id="${esc(s.key)}">${icon('folder', 'xs')}Reveal folder</button>
           <span data-tip="${esc(s.chatBlock || `Opens a Claude chat with /${s.name} typed in. Nothing is sent until you send it.`)}" data-tip-wide><button type="button" class="btn ghost" data-act="skills-use" data-id="${esc(s.key)}"${s.chatBlock ? ' disabled' : ''}>${icon('sparkle', 'xs')}Use in chat</button></span>
           ${s.review ? `<span data-tip="${esc(`Opens a Claude chat that reviews this skill: problems, what's missing and what can go. ${s.review === 'edit' ? 'It changes only what you pick.' : ''} Nothing is sent until you send it.`.replace('  ', ' '))}" data-tip-wide><button type="button" class="btn ghost" data-act="skills-review" data-id="${esc(s.key)}">${icon('book', 'xs')}Review</button></span>` : ''}
+          ${s.canRemove && d.canRemove && !(d.removing && d.removing.key === s.key) ? `<button type="button" class="btn ghost" data-act="skills-remove-ask" data-id="${esc(s.key)}">${icon('trash', 'xs')}Remove</button>` : ''}
         </div>
       </aside>`;
   }
@@ -862,6 +884,13 @@
   function mounted(root) {
     if (!root || !root.querySelectorAll) return;
     fitIcons(root);
+    if (ui.focusRemove) {
+      const b = root.querySelector && root.querySelector('[data-act="skills-remove-cancel"]');
+      if (b) {
+        ui.focusRemove = false;
+        b.focus();
+      }
+    }
     if (window.SkillsDiscover && window.SkillsDiscover.mounted) window.SkillsDiscover.mounted(root);
     const dialog = root.querySelector && root.querySelector('.sk-dialog:not([data-own])');
     if (dialog && !dialog.open) {
@@ -1007,6 +1036,18 @@
     if (act === 'skills-uncheck') {
       ui.checked.clear();
       return update();
+    }
+    if (act === 'skills-remove-ask') {
+      ui.focusRemove = true;
+      return view.post({ type: 'skills:remove-ask', key });
+    }
+    if (act === 'skills-remove-cancel') return view.post({ type: 'skills:remove-ask' });
+    if (act === 'skills-remove') return view.post({ type: 'skills:remove', key, everywhere: el.dataset.do === 'all' });
+    if (act === 'skills-remove-off') {
+      const s = view.data.skills.find((x) => x.key === key);
+      view.post({ type: 'skills:remove-ask' });
+      if (s) view.post({ type: 'skills:set', keys: [key], state: 'off', scope: scopeOf(s) });
+      return;
     }
     if (act === 'skills-plugin-ask' || act === 'skills-plugin-cancel') {
       ui.uninstall = act === 'skills-plugin-ask' ? key : '';

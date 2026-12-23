@@ -8,6 +8,7 @@ All notable changes to Account Hub for Claude Code (formerly Account Hub for Cla
 - **Discover skills.** A new tab in Skills to find and install skills. Type what the skill should do and click **Search**: it looks through Claude Code's own plugins, and through skills.sh when you tick **Also search skills.sh**. The list shows who made each one, its installs and its GitHub stars. If one of the two can't be reached, you still get the other's results.
 - **Read it before you install it.** Pick a skill to see its description, stars, when it was last updated, its size and the whole SKILL.md. **Look at this first** names files Claude can run and other things worth checking. **Review** has Claude read it in a chat, and **Open on GitHub** shows the source.
 - **Install** puts a skill in this **Account**, this **Project** or **Local** (one copy for all your accounts). Plugins go to the account or the project, and Claude Code installs them, the same as /plugin. A skill that is already there is never replaced.
+- **Remove a personal skill.** **Remove** in a skill's details asks first, then moves its folder to the Trash, so you can put it back. When several accounts use one copy, choose this account only or all of them.
 - **Turn off or uninstall a plugin.** Pick any of its skills in **All skills**. **Uninstall plugin** first lists everything that goes with it. Plugins that are turned off are named above the list, with **Turn on**.
 
 ### Security and privacy

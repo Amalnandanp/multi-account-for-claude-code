@@ -2650,6 +2650,7 @@ function activate(context) {
       reveal: (file) => vscode.commands.executeCommand('revealFileInOS', vscode.Uri.file(file)),
       openUrl: (url) => safeUrl(url) && vscode.env.openExternal(vscode.Uri.parse(url, true)),
       openChat: openClaudeChat,
+      trash: (folder) => vscode.workspace.fs.delete(vscode.Uri.file(folder), { recursive: true, useTrash: true }),
       // `claude plugin …` for Discover skills and plugins: in an empty folder, or in the project for a project's plugins.
       run: async (acc, args, { cwd, ...opts } = {}) => {
         const full = getAccounts().find((a) => a.id === acc.id);

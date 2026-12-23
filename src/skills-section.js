@@ -3,7 +3,8 @@
 // background), and runs the view's buttons (Open SKILL.md, Reveal folder, Use in chat, What are skills?, New skill, which opens a Claude chat). Writes: a
 // skill's state (`skills:set`), through src/skill-overrides.js, into a settings file; and Copy here on the Across
 // accounts tab (`skills:copy-to`), through src/skills-across.js, which copies a personal skill folder into another
-// account's skills folder. No skill file is ever deleted.
+// account's skills folder. Remove (`skills:remove`, src/skill-remove.js) moves a
+// personal skill's folder to the Trash after asking.
 //
 // The webview never sends a path: buttons name a skill by its `key`, and the file is looked up in the last scan of
 // the account shown. Run: npm test
@@ -19,6 +20,7 @@ const { dataUri } = require('./skill-icons');
 const across = require('./skills-across');
 const { createContextSizes } = require('./context-size');
 const { createDiscover } = require('./discover');
+const { planRemove, removeSkill } = require('./skill-remove');
 const { SCOPES: PLUGIN_SCOPES, PLUGIN_ID } = require('./plugins');
 
 /** The one page the Skills view opens in the browser (it also passes safeUrl()). */
@@ -108,6 +110,9 @@ const reviewPrompt = (file, kind) =>
   ].join('\n');
 
 const isContext = (v) => typeof v === 'string' && Object.prototype.hasOwnProperty.call(checks.CONTEXTS, v);
+
+/** Can Remove move this skill to the Trash: a personal skill folder of the account? */
+const canRemove = (s) => s.source === 'personal' && s.kind === 'skill' && !s.readOnly && !s.nested && across.safeName(s.folderName);
 
 /** Can this plugin be turned off or uninstalled here: 'yes', or who it belongs to ('company', 'claudeai')? '' for anything else. */
 function pluginControl(p) {
@@ -219,6 +224,7 @@ function toRow(s, byKey, home, found = { problems: [], safety: [] }) {
     pluginLabel: s.plugin ? s.plugin.label || s.plugin.name : '',
     readOnly: !!s.readOnly,
     review: reviewKind(s),
+    canRemove: canRemove(s),
     lock: overrides.lockReason(s),
     lockText: LOCK_TEXT[overrides.lockReason(s)] || '',
     overrideScope: overrideScope(s),
@@ -412,6 +418,7 @@ function changeNote(check, result, home) {
  *                                           its context size with `claude` (src/context-size.js); without it the size is picked
  *   run?(account, args, opts)               runs `claude` for the account (src/plugins.js); without it there is no Discover
  *                                           skills tab and plugins can't be turned off here
+ *   trash?(path)                            moves a folder to the Trash; without it there is no Remove
  *   trusted?()                              is the open workspace trusted (needed for a project's plugins)
  *   openGitHub?(url)                        opens a page on github.com
  *   state?                                  a Memento (globalState) that keeps the picked context window size
@@ -434,7 +441,9 @@ function createSkillsSection({ host, cache = skills.createCache(), usageCache = 
   /** The last across-accounts view, for checking a copy against what was shown; and the note after a copy. */
   let lastAcross = null;
   let acrossNote = null;
-  /** The note after a plugin was turned off, on or uninstalled. */
+  /** The skill Remove is asking about: { accountId, key, plan }. */
+  let removing = null;
+  /** The note after a skill was removed, or a plugin was turned off, on or uninstalled. */
   let pluginNote = null;
   // Installing changes the list, so it is read again (`fresh`).
   const discover = host.run
@@ -502,6 +511,46 @@ function createSkillsSection({ host, cache = skills.createCache(), usageCache = 
       project: root ? { label: path.basename(root), base: root, dir: path.join(root, '.claude', 'skills') } : null,
       local: { label: 'this computer', base: home, dir: path.join(home, LOCAL_SKILLS), links: [...new Set(all.map((a) => path.join(folderFor(a), 'skills')))] },
     };
+  }
+
+  /**
+   * { type: 'skills:remove-ask', key }: works out what removing a personal skill touches, for the view's question (no
+   * key: cancelled). { type: 'skills:remove', key, everywhere }: removes it, only when that is still what was shown.
+   */
+  async function remove(m, acc, dash) {
+    const redraw = () => (dash && typeof dash.load === 'function' ? dash.load('skills', true) : undefined);
+    const s = find(acc, m.key);
+    const asked = removing;
+    removing = null;
+    if (!s || !canRemove(s) || typeof host.trash !== 'function') return redraw();
+    const home = optsFor(acc).home || os.homedir();
+    const folderFor = (a) => path.resolve(a.folder || skills.folderOf(a, home));
+    const plan = await planRemove({
+      name: s.folderName,
+      folder: skills.folderOf(acc, home),
+      accounts: accountList(acc).map((a) => ({ label: a.label || 'this account', folder: folderFor(a) })),
+      sharedDir: path.join(home, LOCAL_SKILLS),
+    });
+    if (!plan) return redraw();
+    const same = asked && asked.accountId === acc.id && asked.key === m.key && JSON.stringify(asked.plan) === JSON.stringify(plan);
+    if (m.type === 'skills:remove-ask' || !same || (m.everywhere !== true && !plan.here)) {
+      removing = { accountId: acc.id, key: m.key, plan };
+      return redraw();
+    }
+    const everywhere = m.everywhere === true;
+    const label = (accountList(acc).find((a) => a.id === acc.id) || acc).label || 'this account';
+    const from = everywhere && plan.labels.length > 1 ? `${plan.labels.length} accounts` : label;
+    let note;
+    try {
+      await removeSkill(plan, everywhere, host.trash);
+      const where = !everywhere ? 'Your other accounts keep it.' : plan.original ? "It's in the Trash, so you can put it back." : 'Its folder is linked from another place and stays there.';
+      note = { tone: 'ok', text: `/${s.name} removed from ${from}. ${where}` };
+    } catch {
+      note = { tone: 'error', text: `/${s.name} could not be removed completely. Click Reveal folder to look at it.` };
+    }
+    cache.invalidate();
+    pluginNote = { accountId: acc.id, note: { id: `remove-${++noteSeq}`, ...note } };
+    return redraw();
   }
 
   /**
@@ -642,6 +691,8 @@ function createSkillsSection({ host, cache = skills.createCache(), usageCache = 
       // Claude Code loads no claude.ai skills for a signed-out account; the files from the last sync are still listed.
       data.signedOut = host.context && !host.context.signedIn(acc) ? { syncedAt: await syncedAt(result) } : null;
       data.newPlaces = newPlaces(acc);
+      data.canRemove = typeof host.trash === 'function';
+      if (removing && removing.accountId === acc.id) data.removing = { key: removing.key, labels: removing.plan.labels, here: removing.plan.here, stays: !removing.plan.original };
       data.canPlugins = !!discover;
       data.pluginsOff = discover ? (result.pluginsOff || []).filter((p) => pluginControl(p) === 'yes').map((p) => ({ id: p.id, label: p.label })) : [];
       if (pluginNote && pluginNote.accountId === acc.id) data.note = pluginNote.note;
@@ -686,6 +737,7 @@ function createSkillsSection({ host, cache = skills.createCache(), usageCache = 
         return m.open === true && dash && typeof dash.load === 'function' ? dash.load('skills') : undefined;
       }
       if (typeof m.type === 'string' && m.type.startsWith('discover:')) return discover ? discover.onMessage(m, acc) : undefined;
+      if (m.type === 'skills:remove-ask' || m.type === 'skills:remove') return remove(m, acc, dash);
       if (m.type === 'skills:plugin') return changePlugin(m, acc, dash);
       if (m.type === 'skills:tab') {
         const next = m.tab === 'across' || (m.tab === 'discover' && discover) ? m.tab : 'list';
