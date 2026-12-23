@@ -600,8 +600,8 @@
       const p = s.pluginParts || {};
       const more = [p.agents ? `${count(p.agents)} agent${p.agents === 1 ? '' : 's'}` : '', p.hooks ? 'its hooks' : '', p.connectors ? 'its connectors' : ''].filter(Boolean);
       return `
-      <section class="sk-plugin" role="alertdialog" aria-labelledby="sk-un-t">
-        <h3 id="sk-un-t">Uninstall the ${esc(name)} plugin from ${s.pluginHere === 'project' ? 'this project' : esc(view.account.label)}?</h3>
+      <section class="sk-plugin sk-ask" role="alertdialog" aria-labelledby="sk-un-t">
+        <h3 id="sk-un-t" class="bad">${icon('alert', 'sm')}<span>Uninstall the ${esc(name)} plugin from ${s.pluginHere === 'project' ? 'this project' : esc(view.account.label)}?</span></h3>
         <p>This removes everything that came with it:</p>
         <ul><li>${count(all.length)} skill${all.length === 1 ? '' : 's'}: ${esc(short.slice(0, 5).join(', '))}${short.length > 5 ? ` and ${count(short.length - 5)} more` : ''}</li>${more.map((m) => `<li>${esc(m)}</li>`).join('')}</ul>
         <p class="muted">${s.pluginHere === 'project' ? "It is also taken out of the project's settings." : 'Other accounts keep it.'} Its saved data is kept. You can install it again in Discover skills.</p>
@@ -624,15 +624,15 @@
   }
 
   /** Delete for a personal skill: asks first, naming the accounts that lose it (data.removing, from the host). */
-  function removeBlock(s, d, esc) {
+  function removeBlock(s, d, esc, icon) {
     const r = d.removing;
     if (!r || r.key !== s.key) return '';
     const many = r.labels.length > 1;
     const what = r.stays ? 'Its folder is linked from another place and stays there.' : 'Its folder goes to the Trash, so you can put it back.';
     const btn = (all, label, main) => `<button type="button" class="btn ${main ? 'remove' : 'ghost sk-delete'}" data-act="skills-remove" data-do="${all ? 'all' : 'here'}" data-id="${esc(s.key)}">${esc(label)}</button>`;
     return `
-      <section class="sk-plugin" role="alertdialog" aria-labelledby="sk-rm-t">
-        <h3 id="sk-rm-t">Delete /${esc(s.name)}${many ? '' : ` from ${esc(view.account.label)}`}?</h3>
+      <section class="sk-plugin sk-ask" role="alertdialog" aria-labelledby="sk-rm-t">
+        <h3 id="sk-rm-t" class="bad">${icon('alert', 'sm')}<span>Delete /${esc(s.name)}${many ? '' : ` from ${esc(view.account.label)}`}?</span></h3>
         ${many ? `<p>${count(r.labels.length)} accounts use this one copy: ${esc(r.labels.join(', '))}.${r.here ? '' : ' Deleting it takes it out of all of them.'}</p>` : ''}
         <p class="muted">${r.here ? `Only ${esc(view.account.label)}: the other accounts keep it. All accounts: ${what.charAt(0).toLowerCase()}${what.slice(1)}` : what}${s.onClaude ? ' The copy on claude.ai stays.' : ''}</p>
         <div class="btns">
@@ -644,7 +644,7 @@
   }
 
   /** Use in chat for a skill the active account doesn't have: copy it there, use that account's own, or switch (data.using). */
-  function useBlock(s, d, esc) {
+  function useBlock(s, d, esc, icon) {
     const u = d.using;
     if (!u || u.key !== s.key) return '';
     const own = view.account.label;
@@ -654,11 +654,13 @@
       differs: `Chats run on your active account, and ${u.label} has a different version of this skill.`,
       off: `Chats run on your active account, and this skill is turned off in ${u.label}.`,
     }[u.state];
+    const name = `/${s.name.split(':').pop()}`;
+    const title = { missing: `How do you want to use ${name}?`, differs: `Which ${name} do you want to use?` }[u.state] || (u.canSwitch ? `Switch to ${own} to use ${name}?` : `${name} can't be used in ${u.label}`);
     const btn = (how, label, main) => `<button type="button" class="btn${main ? '' : ' ghost'}" data-act="skills-use-how" data-do="${how}" data-id="${esc(s.key)}">${esc(label)}</button>`;
     const first = u.state === 'missing' ? btn('copy', `Copy to ${u.label}`, true) : u.state === 'differs' ? btn('theirs', `Use ${u.label}'s`, true) : '';
     return `
-      <section class="sk-plugin sk-use" role="group" aria-labelledby="sk-use-t">
-        <h3 id="sk-use-t">/${esc(s.name.split(':').pop())} ${esc({ differs: `is different in ${u.label}`, off: `is off in ${u.label}` }[u.state] || `isn't in ${u.label}`)}</h3>
+      <section class="sk-plugin sk-ask sk-use" role="group" aria-labelledby="sk-use-t">
+        <h3 id="sk-use-t">${icon('question', 'sm')}<span>${esc(title)}</span></h3>
         <p>${esc(text)}</p>
         ${u.canSwitch ? `<p class="muted">If you switch to ${esc(own)}, click Use in chat again after that.</p>` : ''}
         <div class="btns">${first}${u.canSwitch ? btn('switch', `Switch to ${own}`, !first) : ''}${btn('cancel', 'Cancel')}</div>
@@ -667,7 +669,7 @@
 
   /** Where the skill is, each place with its own buttons: this computer, and claude.ai for the person's own skills. */
   function placesBlock(s, d, esc, icon) {
-    if (s.canRemove && d.canRemove && d.removing && d.removing.key === s.key) return removeBlock(s, d, esc);
+    if (s.canRemove && d.canRemove && d.removing && d.removing.key === s.key) return removeBlock(s, d, esc, icon);
     if (s.canUpload && d.uploading && d.uploading.key === s.key) return uploadBlock(s, d, esc, icon);
     const del = (attrs, label) => `<button type="button" class="btn ghost sk-delete" ${attrs} aria-label="${esc(label)}">`;
     const short = s.name.split(':').pop();
@@ -712,8 +714,8 @@
     const close = (label) => `<button type="button" class="btn ghost" data-act="skills-upload-cancel">${label}</button>`;
     const warn = (label, text) => `<p class="sk-callout warn">${icon('alert', 'xs')}<span><b>${esc(label)}.</b> ${esc(text)}</span></p>`;
     const block = (title, body) => `
-      <section class="sk-plugin sk-upload" role="group" aria-labelledby="sk-up-t">
-        <h3 id="sk-up-t">${esc(title)}</h3>
+      <section class="sk-plugin sk-ask sk-upload" role="group" aria-labelledby="sk-up-t">
+        <h3 id="sk-up-t">${icon(u.problems.length ? 'alert' : u.zip ? 'check' : 'question', 'sm')}<span>${esc(title)}</span></h3>
         ${body}
       </section>`;
     if (u.problems.length) {
@@ -780,7 +782,7 @@
           ${s.review ? `<span data-tip="${esc(`Opens a Claude chat that reviews this skill: problems, what's missing and what can go. ${s.review === 'edit' ? 'It changes only what you pick.' : ''} Nothing is sent until you send it.`.replace('  ', ' '))}" data-tip-wide><button type="button" class="btn ghost" data-act="skills-review" data-id="${esc(s.key)}">${icon('book', 'xs')}Review</button></span>` : ''}
           <button type="button" class="btn ghost" data-act="skills-open" data-id="${esc(s.key)}">${icon('open-external', 'xs')}${esc(file)}</button>
         </div>
-        ${useBlock(s, d, esc)}
+        ${useBlock(s, d, esc, icon)}
         <dl class="sk-dl">
           ${row('Source', src)}
           ${row('Runs it', esc(RUNS[s.invokedBy] || ''))}

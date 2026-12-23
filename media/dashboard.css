@@ -612,6 +612,16 @@ body.vscode-light .dc-state.ok .i, body.vscode-high-contrast-light .dc-state.ok 
 .sk-at > div { display: grid; flex: 1; gap: 2px; min-width: 0; font-size: 11px; line-height: 15px; }
 .sk-at b { font-size: 12px; font-weight: 500; }
 .sk-at .btn { flex: none; }
+/* A question to answer next: lilac box, icon, and buttons in even columns (the main one on its own row when there are more than two). */
+.sk-ask { padding: 12px; border-color: var(--lilac); background: var(--active-card); }
+.sk-ask h3 { display: flex; gap: 6px; font-size: 13px; line-height: 16px; }
+.sk-ask h3 span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.sk-ask h3 .i { margin-top: 1px; color: var(--lilac); }
+.sk-ask h3.bad .i { color: var(--error); }
+.sk-ask .btns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; margin-top: 2px; }
+.sk-ask .btns > :first-child:not(:nth-last-child(2)), .sk-ask .btns > :last-child:nth-child(even):not(:nth-child(2)) { grid-column: 1 / -1; }
+.sk-ask .btns .btn { justify-content: center; height: auto; min-height: 28px; white-space: normal; overflow-wrap: anywhere; }
+.sk-upload .btns > :first-child, .sk-upload .btns > :first-child + :last-child { grid-column: 1 / -1; }
 .sk-steps { display: grid; gap: 6px; margin: 0; padding-left: 18px; font-size: 12px; line-height: 17px; }
 .sk-steps b, .sk-upload p b { font-weight: 600; }
 .sk-off-plugins { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0; padding: 0 24px; font-size: 11px; line-height: 16px; }
