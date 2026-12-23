@@ -18,7 +18,14 @@ body.dashboard.vscode-light { --card: #ffffff; }
   padding: 16px 10px;
   border-right: 1px solid var(--line);
   background: var(--nav-bg);
+  /* Stays in place while a long page scrolls; scrolls by itself only when it doesn't fit. */
+  position: sticky;
+  top: 0;
+  box-sizing: border-box;
+  height: 100vh;
+  overflow-y: auto;
 }
+.dash-nav > * { flex: none; }
 .brand { display: flex; align-items: center; gap: 8px; padding: 0 0 14px 8px; }
 .logo { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; background: var(--lilac); color: var(--primary-fg); }
 body.vscode-light .logo { color: #fff; }
@@ -510,7 +517,7 @@ body.vscode-high-contrast .sk-seg-btn.on, body.vscode-high-contrast-light .sk-se
 }
 @media (max-width: 900px) {
   .sk-split { grid-template-columns: minmax(0, 1fr); }
-  .sk-side { position: static; max-height: none; border-left: 0; border-top: 1px solid var(--line); }
+  .sk-side { position: static; max-height: none; overflow: visible; border-left: 0; border-top: 1px solid var(--line); }
 }
 @media (max-width: 560px) {
   .sk-summary { grid-template-columns: minmax(0, 1fr); }
@@ -623,12 +630,16 @@ body.vscode-light .dc-state.ok .i, body.vscode-high-contrast-light .dc-state.ok 
 .dc-fail .sx-btn { margin-left: auto; }
 .dc .sk-change .link { margin-left: 8px; }
 .dc-h { margin: 4px 0 0; font-size: 12px; font-weight: 600; }
-.dc-text { max-height: min(60vh, 480px); margin: 0; padding: 8px 10px; overflow: auto; border-radius: 4px; background: var(--soft); font-family: var(--vscode-editor-font-family, monospace); font-size: 11px; line-height: 16px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.dc-file { display: grid; gap: 8px; min-width: 0; }
-.dc-file > * { min-width: 0; }
-.dc-file-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.dc-file { min-width: 0; border-top: 1px solid var(--line); }
+/* The row stays in view while the file under it scrolls, so it can be closed from anywhere. */
+.dc-read { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 6px; width: 100%; padding: 10px 0; border: 0; background: var(--bg); color: var(--ink); font: inherit; font-size: 12px; font-weight: 600; line-height: 16px; text-align: left; cursor: pointer; }
+.dc-read .muted { margin-left: auto; font-size: 11px; font-weight: 400; }
+.dc-read .i { color: var(--muted); }
+.dc-read.open .i { transform: rotate(90deg); }
+.dc-read:hover span:not(.i, .muted) { text-decoration: underline; }
+.dc-read:focus-visible { outline: 1px solid var(--vscode-focusBorder, var(--lilac)); outline-offset: -1px; }
 /* The SKILL.md preview (media/markdown.js). */
-.dc-md { padding: 12px; font-family: inherit; font-size: 12px; line-height: 18px; white-space: normal; }
+.dc-md { padding: 4px 0 8px; font-size: 12px; line-height: 18px; overflow-wrap: anywhere; }
 .dc-md > :first-child { margin-top: 0; }
 .dc-md > :last-child { margin-bottom: 0; }
 .dc-md p, .dc-md ul, .dc-md ol, .dc-md blockquote, .dc-md .md-code, .dc-md .md-table { margin: 0 0 10px; }
@@ -646,7 +657,7 @@ body.vscode-light .dc-state.ok .i, body.vscode-high-contrast-light .dc-state.ok 
 .dc-md hr { margin: 14px 0; border: 0; border-top: 1px solid var(--line-strong); }
 .dc-md code, .dc-md pre { font-family: var(--vscode-editor-font-family, monospace); font-size: 11px; }
 .dc-md code { padding: 1px 4px; border-radius: 3px; background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent); color: inherit; }
-.md-code { overflow-x: auto; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); }
+.md-code { overflow-x: auto; border: 1px solid var(--line); border-radius: 4px; background: var(--soft); }
 .md-code pre { margin: 0; padding: 8px 10px; line-height: 16px; white-space: pre; }
 .md-lang { display: block; padding: 6px 10px 0; color: var(--muted); font-size: 10px; line-height: 14px; }
 .md-table { overflow-x: auto; }
@@ -660,7 +671,6 @@ body.vscode-light .dc-state.ok .i, body.vscode-high-contrast-light .dc-state.ok 
 .md-link { text-decoration: underline; text-underline-offset: 2px; }
 .md-url, .md-hidden { color: var(--muted); font-size: 11px; }
 .md-hidden { font-style: italic; }
-.dc-text:focus-visible { outline: 1px solid var(--vscode-focusBorder, var(--lilac)); }
 .sk-dialog .sk-callout, .sk-dialog p { margin: 0; }
 /* Delete a skill, Uninstall plugin: red text and icon in the usual outline; the button that confirms is filled (.btn.remove). */
 .btn.ghost.sk-delete:not(:disabled) { color: var(--error); }

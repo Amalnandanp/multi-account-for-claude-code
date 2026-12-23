@@ -386,7 +386,7 @@ const available = [
     assert.deepStrictEqual(posted.pop(), { type: 'skills:tab', tab: 'discover' });
     d = await send({ type: 'skills:tab', tab: 'discover' });
     d = await send({ type: 'discover:pick', id: skillId });
-    html = view.render(v(last));
+    html = view.render(v({ ...last, discover: { ...d, picked: { ...d.picked, description: '<script>', skill: { ...d.picked.skill, description: '<script>Writes a changelog' } } } }));
     assert(!html.includes('<script>') && html.includes('&lt;script&gt;'), 'text from the web is escaped');
     for (const t of ['results for “changelog”', 'Claude Code plugins', 'skills.sh', '41,315', '1.8K', '1,820', '14 Nov 2026', 'Has a file Claude can run: scripts/collect.sh', 'Open on GitHub', 'Turn on', 'Writes a changelog', '>Writing<', '>Development<', 'Anyone can publish on skills.sh', 'data-icon="search"', 'src="https://avatars.githubusercontent.com/u/77?s=40"']) assert(html.includes(t), t);
     assert(html.indexOf('Single skills') < html.indexOf('A plugin can hold several skills</span></th>'), 'skills.sh comes first');
@@ -399,18 +399,20 @@ const available = [
     assert(html.includes('No skills found for “zzz”.') && html.includes('Tick skills.sh to look at more skills.') && html.includes('Keep at least one ticked') && !html.includes('Anyone can publish') && !html.includes('avatars.'));
     html = view.render(v({ ...last, discover: { ...d, skills: { state: 'error', total: 0, rows: [] } } }));
     assert(html.includes("Couldn&#39;t reach skills.sh. The results below are from Claude Code&#39;s own list.") && html.includes('data-act="discover-again" data-id="web"') && html.includes('release-tools'));
-    // SKILL.md: formatted first, then as written; the switch changes only the file box.
+    // SKILL.md: a closed row; a click opens the formatted file and changes only that row.
     html = view.render(v(last));
-    assert(html.includes('md-h1') && html.includes('<dt>name</dt><dd>changelog-writer</dd>') && html.includes('&lt;script&gt;') && !html.includes('<script>'));
-    const box = { outerHTML: '', parentElement: { querySelector: () => ({ focus() { box.focused = true; } }) } };
-    const show = (id) => handlers.click.forEach((f) => f({ target: { closest: (sel) => (sel === '[data-act^="discover-"]' ? { dataset: { act: 'discover-show', id }, closest: () => box } : null) } }));
-    show('text');
-    assert(box.focused && box.outerHTML.includes('<pre class="dc-text"') && box.outerHTML.includes('# Steps') && !box.outerHTML.includes('md-h1'));
-    assert(!view.render(v(last)).includes('md-h1'), 'the choice is kept');
-    show('preview');
-    assert(box.outerHTML.includes('md-h1') && !box.outerHTML.includes('only its first part'));
+    assert(html.includes('Read SKILL.md') && html.includes('aria-expanded="false"') && !html.includes('md-h1') && !html.includes('# Steps'));
+    const row = { focus() {}, scrollIntoView(o) { this.block = o.block; } };
+    const box = { outerHTML: '', parentElement: { querySelector: () => row } };
+    const read = () => handlers.click.forEach((f) => f({ target: { closest: (sel) => (sel === '[data-act^="discover-"]' ? { dataset: { act: 'discover-read', id: d.picked.id }, closest: () => box } : null) } }));
+    read();
+    assert(row.block === 'start' && box.outerHTML.includes('aria-expanded="true"') && box.outerHTML.includes('md-h1') && box.outerHTML.includes('<dt>name</dt><dd>changelog-writer</dd>') && box.outerHTML.includes('&lt;script&gt;') && !box.outerHTML.includes('<script>'));
+    assert(view.render(v(last)).includes('md-h1'), 'it stays open when the page is drawn again');
+    assert(!view.render(v({ ...last, discover: { ...d, picked: { ...d.picked, id: 'skill:other' } } })).includes('md-h1'), 'another skill starts closed');
     html = view.render(v({ ...last, discover: { ...d, picked: { ...d.picked, skill: { ...d.picked.skill, lines: 9000 } } } }));
     assert(html.includes('only its first part is shown'));
+    read();
+    assert(row.block === 'nearest' && !box.outerHTML.includes('md-h1') && !box.outerHTML.includes('only its first part'));
     // The name's click area stays inside its cell: without a positioned cell it covers the whole page.
     const css = fs.readFileSync(path.join(ROOT, 'media', 'dashboard.css'), 'utf8');
     assert(/\.dc-table \.dc-name \{ position: relative;/.test(css));

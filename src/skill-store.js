@@ -17,7 +17,7 @@ const checks = require('./skills-checks');
 const { WORK_DIR, CopyError, safeName } = require('./skills-across');
 
 const HOSTS = new Set(['skills.sh', 'www.skills.sh', 'api.github.com', 'raw.githubusercontent.com']);
-const LIMITS = { files: 200, bytes: 5 * 1024 * 1024, answer: 20 * 1024 * 1024, text: 40000, results: 30, headers: 60, trees: 3, spare: 30, kept: 500 };
+const LIMITS = { files: 200, bytes: 5 * 1024 * 1024, answer: 20 * 1024 * 1024, text: 40000, results: 30, headers: 60, trees: 3, spare: 30, kept: 500, open: 10 };
 const REPO = /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/;
 const SKILL_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
 /** Names Windows keeps for devices. */
@@ -299,7 +299,7 @@ function createStore({ fetch = get, now = Date.now } = {}) {
     p.catch((e) => {
       if (e.reason !== 'gone') read.delete(row.id);
     });
-    if (read.size > 40) read.delete(read.keys().next().value);
+    if (read.size > LIMITS.open) read.delete(read.keys().next().value);
     return p;
   }
 

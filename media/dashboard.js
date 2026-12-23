@@ -42,7 +42,7 @@
       })
       .join('');
     return `
-      <nav class="dash-nav" aria-label="Dashboard">
+      <nav class="dash-nav" aria-label="Dashboard" data-scroll="dash-nav">
         <div class="brand"><span class="logo" aria-hidden="true">${icon('accounts')}</span><span class="brand-name">Account Hub</span></div>
         <ul>${items}</ul>
       </nav>`;

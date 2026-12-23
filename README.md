@@ -115,7 +115,7 @@ Click **Open Dashboard** under your accounts to open Account Hub in an editor ta
 - **Review:** Claude lists a skill's problems, what's missing and what can be removed, then changes only what you pick. Plugin skills get a report only.
 - **Checks:** Shows which copy Claude Code uses when two skills share a name, skill files it can't read or load, skills that run commands, and how much of the room for the skill list is used.
 - **Share skills:** Shows your personal skills against every account. **Copy here** copies a skill to an account that doesn't have it. A different copy is replaced only after you confirm, and the old one is kept in a folder beside it.
-- **Discover skills:** Search Claude Code's plugins, skills.sh or both. See what a skill does, who made it, its installs, stars and last update, read its SKILL.md formatted or as plain text, then install it for the account, the project or all your accounts.
+- **Discover skills:** Search Claude Code's plugins, skills.sh or both. See what a skill does, who made it, its installs, stars and last update, read its SKILL.md, then install it for the account, the project or all your accounts.
 - **Delete:** Move a personal skill to the Trash, after a question. If several accounts use one copy, choose this account only or all of them. For a skill you uploaded to claude.ai, **Delete** in its claude.ai row opens your skills there.
 - **Upload to claude.ai:** Pack a personal skill into a ZIP and open your skills on claude.ai, where you pick it. The extension never signs in to claude.ai or uploads anything itself.
 - **Sync now:** See when the account's claude.ai skills were last synced, and have Claude Code download them right away.
