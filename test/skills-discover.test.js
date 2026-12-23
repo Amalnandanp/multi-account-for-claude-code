@@ -363,7 +363,7 @@ const available = [
     const posted = [];
     const sandbox = { window: { ICONS: {} }, document: { addEventListener: (t, f) => (handlers[t] = handlers[t] || []).push(f), querySelector: () => null, querySelectorAll: () => [] }, CSS: { escape: (x) => x }, setTimeout: () => 0, clearTimeout() {} };
     vm.createContext(sandbox);
-    for (const f of ['skills.js', 'skills-across.js', 'skills-discover.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, 'media', f), 'utf8'), sandbox);
+    for (const f of ['skills.js', 'skills-across.js', 'markdown.js', 'skills-discover.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, 'media', f), 'utf8'), sandbox);
     const view = sandbox.window.DashboardSections.skills;
     const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
     const v = (data) => ({ data, account: work, error: '', post: (m) => posted.push(JSON.parse(JSON.stringify(m))), esc, icon: (n) => `<i data-icon="${n}"></i>` });
@@ -399,6 +399,18 @@ const available = [
     assert(html.includes('No skills found for “zzz”.') && html.includes('Tick skills.sh to look at more skills.') && html.includes('Keep at least one ticked') && !html.includes('Anyone can publish') && !html.includes('avatars.'));
     html = view.render(v({ ...last, discover: { ...d, skills: { state: 'error', total: 0, rows: [] } } }));
     assert(html.includes("Couldn&#39;t reach skills.sh. The results below are from Claude Code&#39;s own list.") && html.includes('data-act="discover-again" data-id="web"') && html.includes('release-tools'));
+    // SKILL.md: formatted first, then as written; the switch changes only the file box.
+    html = view.render(v(last));
+    assert(html.includes('md-h1') && html.includes('<dt>name</dt><dd>changelog-writer</dd>') && html.includes('&lt;script&gt;') && !html.includes('<script>'));
+    const box = { outerHTML: '', parentElement: { querySelector: () => ({ focus() { box.focused = true; } }) } };
+    const show = (id) => handlers.click.forEach((f) => f({ target: { closest: (sel) => (sel === '[data-act^="discover-"]' ? { dataset: { act: 'discover-show', id }, closest: () => box } : null) } }));
+    show('text');
+    assert(box.focused && box.outerHTML.includes('<pre class="dc-text"') && box.outerHTML.includes('# Steps') && !box.outerHTML.includes('md-h1'));
+    assert(!view.render(v(last)).includes('md-h1'), 'the choice is kept');
+    show('preview');
+    assert(box.outerHTML.includes('md-h1') && !box.outerHTML.includes('only its first part'));
+    html = view.render(v({ ...last, discover: { ...d, picked: { ...d.picked, skill: { ...d.picked.skill, lines: 9000 } } } }));
+    assert(html.includes('only its first part is shown'));
     // The name's click area stays inside its cell: without a positioned cell it covers the whole page.
     const css = fs.readFileSync(path.join(ROOT, 'media', 'dashboard.css'), 'utf8');
     assert(/\.dc-table \.dc-name \{ position: relative;/.test(css));

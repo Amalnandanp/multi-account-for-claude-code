@@ -2705,7 +2705,7 @@ function activate(context) {
   });
   context.subscriptions.push(
     skillsSection,
-    dashboard.registerSection('skills', skillsSection, ['skills.js', 'skills-across.js', 'skills-discover.js']),
+    dashboard.registerSection('skills', skillsSection, ['skills.js', 'skills-across.js', 'markdown.js', 'skills-discover.js']),
     vscode.workspace.onDidChangeWorkspaceFolders(() => {
       skillsSection.invalidate();
       dashboard.load('skills');

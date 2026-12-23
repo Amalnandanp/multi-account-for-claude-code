@@ -6,7 +6,9 @@
   'use strict';
   const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   /** What the person has typed and opened; kept while the tab is open. */
-  const ui = { q: null, install: '', place: 'account', closed: 0 };
+  const ui = { q: null, install: '', place: 'account', closed: 0, raw: false };
+  /** The last SKILL.md formatted for the preview: { text, html }. */
+  let formatted = null;
   let view = null;
   /** GitHub pictures by the owner's number: true once loaded, false when there is none. */
   const pictures = new Map();
@@ -158,6 +160,17 @@
     return out;
   }
 
+  /** SKILL.md, formatted (Preview) or exactly as written (Text). */
+  function file(k, { esc, icon }) {
+    if (!ui.raw && (!formatted || formatted.text !== k.text)) formatted = { text: k.text, html: window.Markdown.html(k.text, esc) };
+    const seg = (id, label) => `<button type="button" class="${ui.raw === (id === 'text') ? 'on' : ''}" data-act="discover-show" data-id="${id}" aria-pressed="${ui.raw === (id === 'text')}">${label}</button>`;
+    return `<section class="dc-file" aria-label="SKILL.md">
+          <div class="dc-file-h"><h3 class="dc-h">SKILL.md</h3><div class="seg" role="group" aria-label="Show SKILL.md as">${seg('preview', 'Preview')}<i></i>${seg('text', 'Text')}</div></div>
+          ${ui.raw ? `<pre class="dc-text" data-scroll="discover-text" tabindex="0">${esc(k.text)}</pre>` : `<div class="dc-text dc-md" data-scroll="discover-md" tabindex="0">${formatted.html}</div>`}
+          ${k.lines > k.text.split('\n').length ? `<p class="sk-callout">${icon('info', 'xs')}<span>This file is long, so only its first part is shown. Open it on GitHub to read the rest.</span></p>` : ''}
+        </section>`;
+  }
+
   function details(d, v) {
     const { esc, icon } = v;
     const p = d.picked;
@@ -192,7 +205,7 @@
         ${p.error ? `<p class="sk-callout error">${icon('alert', 'xs')}<span>${esc(p.error.text)}</span></p>` : ''}
         ${p.kind === 'plugin' && !p.holds && !p.loading ? `<p class="sk-callout">${icon('info', 'xs')}<span>${p.github ? 'Open it on GitHub to see what it holds before you install it.' : 'Claude Code downloads it when you install it.'}</span></p>` : ''}
         ${warn ? `<h3 class="dc-h">Look at this first</h3>${warn}` : ''}
-        ${k ? `<h3 class="dc-h">SKILL.md</h3><pre class="dc-text" data-scroll="discover-text" tabindex="0">${esc(k.text)}</pre>` : ''}
+        ${k ? file(k, v) : ''}
         <div class="btns">
           ${p.error && p.error.again ? `<button type="button" class="btn" data-act="discover-pick" data-id="${esc(p.id)}">${icon('refresh', 'xs')}Try again</button>` : main}
           ${k ? `<span data-tip="Opens a Claude chat that reviews this skill before you install it. Nothing is sent until you send it." data-tip-wide><button type="button" class="btn ghost" data-act="discover-review" data-id="${esc(p.id)}">${icon('book', 'xs')}Review</button></span>` : ''}
@@ -370,6 +383,16 @@
       // Its files are read before the pop-up's Install button works, so it can say what it holds.
       if (!p || p.id !== id) return view.post({ type: 'discover:pick', id });
       return redraw('[data-act="discover-place"]:checked');
+    }
+    if (act === 'discover-show') {
+      // Only the file changes, so the panel keeps its scroll position.
+      const box = el.closest('.dc-file');
+      const p = view.data.discover.picked;
+      if (!box || !p || !p.skill) return;
+      ui.raw = id === 'text';
+      const side = box.parentElement;
+      box.outerHTML = file(p.skill, view);
+      return side.querySelector(`[data-act="discover-show"][data-id="${id === 'text' ? 'text' : 'preview'}"]`).focus();
     }
     if (act === 'discover-cancel') return close();
     if (act === 'discover-go') {
