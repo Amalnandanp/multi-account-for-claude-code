@@ -45,7 +45,7 @@
     if (x.state === 'differs') {
       return `<td><button type="button" class="sx-btn sx-differs" data-act="across-replace" data-id="${esc(r.name)}" data-to="${esc(c.id)}" ${ui.busy ? 'disabled' : ''}
         aria-label="/${esc(r.name)} in ${esc(c.label)} is a different copy. Replace it with ${esc(from)}'s copy"
-        data-tip="${esc(`${c.label}'s copy has different files from ${from}'s. Choose to replace it with ${from}'s copy.`)}" data-tip-wide>Different copy</button></td>`;
+        data-tip="${esc(`${c.label}'s copy has different files from ${from}'s. Choose to replace it with ${from}'s copy.`)}" data-tip-wide>${icon('copy', 'xs')}Different copy</button></td>`;
     }
     if (!c.exists) {
       return `<td class="sx-none" data-tip="${esc(`${c.label}'s folder doesn't exist yet. Sign in with it once first.`)}" data-tip-wide>Missing</td>`;

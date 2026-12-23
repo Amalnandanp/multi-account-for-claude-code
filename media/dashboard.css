@@ -533,10 +533,11 @@ body.vscode-high-contrast .sk-seg-btn.on, body.vscode-high-contrast-light .sk-se
 .sx-acc .av { flex: none; display: grid; place-items: center; width: 20px; height: 20px; border: 1px solid var(--line-strong); border-radius: 50%; background: var(--av-alt-bg); color: var(--av-alt-fg); font-size: 8px; line-height: 1; }
 .sx-acc .pill { flex: none; height: 16px; padding: 0 8px; }
 .sx-has { color: var(--muted); }
-.sx-has .i { margin-right: 6px; color: var(--ok-bg); vertical-align: -2px; }
+.sx-has .i { margin: 0 10px 0 4px; color: var(--ok-bg); vertical-align: -2px; }
 body.vscode-light .sx-has .i, body.vscode-high-contrast-light .sx-has .i { color: var(--ok-fg); }
-.sx-none { color: var(--faint); }
-.sx-btn { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 4px; background: transparent; color: var(--ink); font: inherit; font-size: 11px; cursor: pointer; }
+.sx-table td.sx-none { padding-left: 40px; color: var(--faint); }
+/* Every cell lines up with its account: icons under the avatar's centre, text under the name (4 + 12 + 10 = 20 + 6). */
+.sx-btn { display: inline-flex; align-items: center; gap: 10px; height: 22px; margin-left: -4px; padding: 0 8px 0 7px; border: 1px solid var(--line-strong); border-radius: 4px; background: transparent; color: var(--ink); font: inherit; font-size: 11px; cursor: pointer; }
 .sx-btn:hover:not(:disabled) { background: var(--soft); }
 .sx-btn:disabled { cursor: default; opacity: .6; }
 .sx-btn:focus-visible { outline: 1px solid var(--vscode-focusBorder, var(--lilac)); outline-offset: 1px; }
