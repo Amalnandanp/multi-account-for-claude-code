@@ -146,7 +146,7 @@ link(at(work, 'lent'), at(side, 'lent'));
   assert(html.includes('aria-label="Delete from this computer"') && html.includes('aria-label="Delete from claude.ai"') && html.includes('>Uploaded<') && html.includes('Sign in there as Wo&lt;rk'));
   assert(as({ onClaude: true }, { removing: page.removing }).includes('The copy on claude.ai stays.'));
   html = as({ onClaude: true, uploaded: true, canRemove: false });
-  assert(!html.includes('skills-remove-ask') && html.includes('aria-label="Delete from claude.ai"') && html.includes('the next time Claude Code syncs'));
+  assert(!html.includes('skills-remove-ask') && html.includes('aria-label="Delete from claude.ai"') && html.includes('Then click Sync now above the list.'));
   click({ act: 'skills-uploads' });
   assert.deepStrictEqual(posted.pop(), { type: 'skills:uploads' });
   console.log('PASS the view: the button, the question for one or several accounts, Turn off instead');

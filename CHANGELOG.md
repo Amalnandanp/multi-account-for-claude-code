@@ -10,6 +10,7 @@ All notable changes to Account Hub for Claude Code (formerly Account Hub for Cla
 - **Install** puts a skill in this **Account**, this **Project** or **Local** (one copy for all your accounts). Plugins go to the account or the project, and Claude Code installs them, the same as /plugin. A skill that is already there is never replaced.
 - **Delete a personal skill.** **Delete** in a skill's details asks first, then moves its folder to the Trash, so you can put it back. When several accounts use one copy, choose this account only or all of them. For a skill you uploaded to claude.ai, **Delete** in the claude.ai row opens your skills there in the browser.
 - **Upload to claude.ai.** **Upload** in a personal skill's details checks it against what claude.ai takes, packs it into a ZIP in your Downloads folder and opens your skills on claude.ai, where you pick the ZIP. It names files that may hold a password or key first. Nothing is uploaded until you do it there.
+- **Sync now.** The Skills list shows when Claude Code last synced the account's claude.ai skills. **Sync now** downloads them right away and tells you what is new or removed. No message is sent and nothing is used from your limits.
 - **Turn off or uninstall a plugin.** Pick any of its skills in **All skills**. **Uninstall plugin** first lists everything that goes with it. Plugins that are turned off are named above the list, with **Turn on**.
 
 ### Design and usability

@@ -199,6 +199,8 @@ body.vscode-high-contrast .nav-item.on, body.vscode-high-contrast-light .nav-ite
 .sk-split.no-details { grid-template-columns: minmax(0, 1fr); }
 .sk-list { min-width: 0; }
 .sk-count { padding: 8px 24px 0; color: var(--faint); font-size: 11px; }
+.sk-sync { white-space: nowrap; }
+.sk-sync .link .i { margin-right: 3px; vertical-align: -2px; }
 .sk-signed-out { color: var(--full-warm); }
 .sk-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 12px; }
 .sk-table th { padding: 8px 10px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 11px; font-weight: 500; text-align: left; }

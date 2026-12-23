@@ -671,13 +671,13 @@
     if (s.canUpload && d.uploading && d.uploading.key === s.key) return uploadBlock(s, d, esc, icon);
     const del = (attrs, label) => `<button type="button" class="btn ghost sk-delete" ${attrs} aria-label="${esc(label)}">`;
     const short = s.name.split(':').pop();
-    const there = `Opens your skills on claude.ai in the browser. Sign in there as ${view.account.label}, open the menu of ${short} and choose Delete. ${s.uploaded ? 'It leaves this list the next time Claude Code syncs.' : 'The copy on this computer stays.'}`;
+    const there = `Opens your skills on claude.ai in the browser. Sign in there as ${view.account.label}, open the menu of ${short} and choose Delete. ${s.uploaded ? 'Then click Sync now above the list.' : 'The copy on this computer stays.'}`;
     const note = s.uploaded ? 'Synced from claude.ai' : s.symlink ? 'Linked folder' : '';
     const cloud = s.onClaude
       ? `<div><b>claude.ai</b><span class="muted">Uploaded</span></div>
           <span data-tip="${esc(there)}" data-tip-wide>${del('data-act="skills-uploads"', 'Delete from claude.ai')}${icon('open-external', 'xs')}Delete</button></span>`
       : s.canUpload
-        ? `<div><b>claude.ai</b><span class="muted">${d.signedOut ? 'Not there at the last sync' : 'Not there yet'}</span></div>
+        ? `<div><b>claude.ai</b><span class="muted">${d.signedOut || (d.sync && d.sync.at) ? 'Not there at the last sync' : 'Not there yet'}</span></div>
           <span data-tip="Shows the steps first. Nothing is uploaded until you do it on claude.ai." data-tip-wide><button type="button" class="btn ghost" data-act="skills-upload-ask" data-id="${esc(s.key)}" aria-label="Upload to claude.ai">${icon('cloud', 'xs')}Upload</button></span>`
         : '';
     return `
@@ -691,6 +691,19 @@
         ${cloud ? `<div class="sk-at">${cloud}</div>` : ''}
       </section>`;
   }
+
+  /** Sync now, or that it is syncing. '' when Claude Code can't sync this account. */
+  function syncBtn(d, icon, cls) {
+    if (!d.sync) return '';
+    return `<button type="button" class="${cls}" data-act="skills-sync"${d.sync.busy ? ' disabled' : ''} data-tip="Claude Code downloads this account's claude.ai skills. No message is sent and nothing is used from your limits." data-tip-wide>${icon(d.sync.busy ? 'spinner' : 'refresh', d.sync.busy ? 'xs spin' : 'xs')}${d.sync.busy ? 'Syncing…' : 'Sync now'}</button>`;
+  }
+  /** Next to the count: when claude.ai skills were last synced, and Sync now. */
+  const syncLine = (v) => {
+    const o = v.data.sync;
+    if (!o) return '';
+    const when = !o.at ? 'claude.ai not synced yet' : `claude.ai synced ${dayStart(o.at) === dayStart(Date.now()) ? 'today' : date(o.at, Date.now())}, ${clock(o.at)}`;
+    return ` · <span class="sk-sync">${v.esc(when)} ${syncBtn(v.data, v.icon, 'link')}</span>`;
+  };
 
   /** Upload to claude.ai: what to fix first, the steps, or where the ZIP is (data.uploading, from the host). */
   function uploadBlock(s, d, esc, icon) {
@@ -709,8 +722,8 @@
     }
     if (u.zip) {
       return block(`${u.zip} is ready`, `<p>It's in ${esc(u.folder)}. On claude.ai, signed in as ${esc(view.account.label)}, choose ${steps} and pick it.</p>
-        <p class="muted">The skill shows as uploaded here the next time Claude Code syncs.</p>
-        <div class="btns"><button type="button" class="btn" data-act="skills-upload-show">${icon('folder', 'xs')}Show ZIP</button><button type="button" class="btn ghost" data-act="skills-uploads">${icon('open-external', 'xs')}Open claude.ai</button>${close('Done')}</div>`);
+        <p class="muted">${d.sync ? 'After that, click Sync now to see it here.' : 'The skill shows as uploaded here the next time Claude Code syncs.'}</p>
+        <div class="btns"><button type="button" class="btn" data-act="skills-upload-show">${icon('folder', 'xs')}Show ZIP</button><button type="button" class="btn ghost" data-act="skills-uploads">${icon('open-external', 'xs')}Open claude.ai</button>${syncBtn(d, icon, 'btn ghost')}${close('Done')}</div>`);
     }
     const files = `${u.files === 1 ? 'Only SKILL.md goes' : `All ${count(u.files)} files go`} in the ZIP.${u.skipped ? ` ${count(u.skipped)} link${u.skipped === 1 ? '' : 's'} to other places ${u.skipped === 1 ? 'is' : 'are'} left out.` : ''}`;
     return block(`Upload /${s.name} to claude.ai?`, `${u.failed ? warn("The ZIP couldn't be made", 'Check that your Downloads folder can be written to, then try again.') : ''}
@@ -793,7 +806,7 @@
         <p><b>No skills for ${esc(v.account.label)} yet.</b></p>
         <p>A skill is a folder with a SKILL.md file that teaches Claude a task. Put one in <code>${esc(d.personalFolder)}</code> for this account, or in <code>.claude/skills</code> in a project to share it with everyone who opens the project.</p>
         ${d.hasWorkspace ? '' : '<p>Open a folder to see its project skills here too.</p>'}
-        <div class="btns">${newSkillBtn(esc, icon)}<button type="button" class="btn ghost" data-act="skills-docs">${icon('book', 'xs')}What are skills?</button></div>
+        <div class="btns">${newSkillBtn(esc, icon)}${syncBtn(d, icon, 'btn ghost')}<button type="button" class="btn ghost" data-act="skills-docs">${icon('book', 'xs')}What are skills?</button></div>
       </div>`;
   }
 
@@ -804,7 +817,7 @@
     const sel = list.find((s) => s.key === ui.selected) || null;
     const shown = list.length === v.data.skills.length ? `${count(list.length)} skills` : `${count(list.length)} of ${count(v.data.skills.length)} skills`;
     return {
-      list: `<div class="sk-count" role="status">${esc0(shown)}${allGroups(list)}${signedOut(v)}</div>${bulkBar(list, v.esc)}<div class="sk-table-wrap" data-scroll="skills-table">${rows(list, v.data, v.esc, v.icon)}</div>`,
+      list: `<div class="sk-count" role="status">${esc0(shown)}${allGroups(list)}${signedOut(v)}${syncLine(v)}</div>${bulkBar(list, v.esc)}<div class="sk-table-wrap" data-scroll="skills-table">${rows(list, v.data, v.esc, v.icon)}</div>`,
       details: details(sel, v.data, v.esc, v.icon),
     };
   }
@@ -1115,6 +1128,7 @@
       return redrawAll('[data-act="skills-source"][data-id="personal"]');
     }
     if (act === 'skills-docs') return view.post({ type: 'skills:docs' });
+    if (act === 'skills-sync') return view.post({ type: 'skills:sync' });
     if (act === 'skills-uploads') return view.post({ type: 'skills:uploads' });
     if (act === 'skills-seg') {
       const s = view.data.skills.find((x) => x.key === ui.selected);

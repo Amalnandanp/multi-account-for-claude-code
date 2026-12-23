@@ -393,7 +393,7 @@ function stopChild(child) {
 }
 
 /** Runs `claude <args>` for one account. Resolves { code, stdout, stderr }, or undefined without a CLI. */
-function runClaude(acc, args, bin = findClaude(), { cwd, timeout = 20000, maxBuffer = 4 * 1024 * 1024 } = {}) {
+function runClaude(acc, args, bin = findClaude(), { cwd, timeout = 20000, maxBuffer = 4 * 1024 * 1024, env = {} } = {}) {
   if (!bin) return Promise.resolve(undefined);
   const { file, shell } = launchSpec(bin);
   return new Promise((resolve) => {
@@ -402,7 +402,7 @@ function runClaude(acc, args, bin = findClaude(), { cwd, timeout = 20000, maxBuf
     const child = execFile(
       file,
       args,
-      { env: claudeEnv(acc), cwd, shell, windowsHide: true, maxBuffer },
+      { env: { ...claudeEnv(acc), ...env }, cwd, shell, windowsHide: true, maxBuffer },
       (error, stdout, stderr) => {
         clearTimeout(timer);
         if (error && error.code === 'ENOENT') return resolve(undefined);
@@ -431,14 +431,20 @@ function emptyFolder() {
 /**
  * Runs `claude mcp …` for the dashboard's Connectors and `claude -p /context` for its Skills, in a new empty folder: Claude Code doesn't trust it, so no local
  * program starts and no project's connectors are read. A connector's name is checked (SAFE_NAME) before it gets here.
+ * `settings` is passed as a file for --settings.
  */
-async function runInEmptyFolder(acc, args, { timeout = 30000, maxBuffer } = {}) {
+async function runInEmptyFolder(acc, args, { timeout = 30000, maxBuffer, settings, env } = {}) {
   const bin = findClaude();
   if (!bin) return undefined;
   const { shell } = launchSpec(bin);
   const folder = emptyFolder();
   try {
-    return await runClaude(acc, shell ? args.map((a) => (/\s/.test(a) ? `"${a}"` : a)) : args, bin, { cwd: folder.dir, timeout, maxBuffer });
+    if (settings) {
+      const file = path.join(folder.dir, 'account-hub-settings.json');
+      fs.writeFileSync(file, JSON.stringify(settings), { mode: 0o600 });
+      args = [...args, '--settings', file];
+    }
+    return await runClaude(acc, shell ? args.map((a) => (/\s/.test(a) ? `"${a}"` : a)) : args, bin, { cwd: folder.dir, timeout, maxBuffer, env });
   } finally {
     folder.remove();
   }
@@ -2662,6 +2668,11 @@ function activate(context) {
       switchTo: async (id) => {
         const a = getAccounts().find((x) => x.id === id);
         if (a && a !== activeAccount()) await useAccount(a);
+      },
+      // Sync now: `claude` for one account, in a new empty folder (src/skill-sync.js).
+      syncRun: async (acc, args, opts) => {
+        const full = getAccounts().find((a) => a.id === acc.id);
+        return full ? runInEmptyFolder(full, args, opts) : undefined;
       },
       openGitHub: (url) => gitHubUrl(url) && vscode.env.openExternal(vscode.Uri.parse(url, true)),
       state: context.globalState,

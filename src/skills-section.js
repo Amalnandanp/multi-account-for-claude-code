@@ -22,6 +22,7 @@ const { createContextSizes } = require('./context-size');
 const { createDiscover } = require('./discover');
 const { planRemove, removeSkill } = require('./skill-remove');
 const { checkUpload, makeZip } = require('./skill-upload');
+const skillSync = require('./skill-sync');
 const { SCOPES: PLUGIN_SCOPES, PLUGIN_ID } = require('./plugins');
 
 /** The two pages the Skills view opens in the browser (they also pass safeUrl()). */
@@ -250,6 +251,13 @@ function toRow(s, byKey, home, found = { problems: [], safety: [] }) {
   };
 }
 
+/** Why Sync now didn't work. */
+const SYNC_FAIL = {
+  'no-claude': "Couldn't sync: Claude Code wasn't found on this computer.",
+  failed: "Couldn't sync with claude.ai. Check that you're online, then try again.",
+  'not-synced': "Claude Code didn't sync with claude.ai. Update Claude Code, and check that syncClaudeAiSkills isn't turned off in its settings.",
+};
+
 /** Why a copy didn't happen, as the note after Copy here says it. */
 const COPY_FAIL = {
   exists: 'it is already there. Look again and choose Replace to use this copy instead.',
@@ -431,6 +439,7 @@ function changeNote(check, result, home) {
  *   trash?(path)                            moves a folder to the Trash; without it there is no Delete
  *   trusted?()                              is the open workspace trusted (needed for a project's plugins)
  *   switchTo?(accountId)                    makes that account the active one (Use in chat for another account's skill)
+ *   syncRun?(account, args, opts)           runs `claude` for that account in an empty folder (src/skill-sync.js)
  *   openGitHub?(url)                        opens a page on github.com
  *   state?                                  a Memento (globalState) that keeps the picked context window size
  * }
@@ -464,6 +473,8 @@ function createSkillsSection({ host, cache = skills.createCache(), usageCache = 
     uploading = null;
     using = null;
   };
+  /** Accounts whose claude.ai skills are being synced now. */
+  const syncing = new Set();
   /** The note after a skill was removed, or a plugin was turned off, on or uninstalled. */
   let pluginNote = null;
   // Installing changes the list, so it is read again (`fresh`).
@@ -493,6 +504,40 @@ function createSkillsSection({ host, cache = skills.createCache(), usageCache = 
     if (host.managedDir !== undefined) o.managedDir = host.managedDir;
     return o;
   };
+
+  const syncWhere = (acc) => ({ configDir: acc.configDir || '', accountUuid: acc.accountUuid || '', ...(host.home ? { home: host.home } : {}) });
+  const canSync = (acc) => typeof host.syncRun === 'function' && !(host.context && !host.context.signedIn(acc));
+
+  /** Sync now: Claude Code downloads the shown account's claude.ai skills; the note says what is new or gone. */
+  async function syncNow(acc, dash) {
+    if (syncing.has(acc.id) || !canSync(acc)) return;
+    const redraw = (force) => (dash && typeof dash.load === 'function' ? dash.load('skills', force) : undefined);
+    const names = async () => {
+      const r = await cache.get(optsFor(acc));
+      return new Set(r.skills.filter((s) => s.source === 'claudeai' || s.source === 'plugin').map((s) => (s.plugin && s.plugin.uploaded ? s.folderName : s.name)));
+    };
+    syncing.add(acc.id);
+    let why = 'failed';
+    let text = '';
+    try {
+      const before = await names();
+      await redraw();
+      why = await skillSync.sync((args, opts) => host.syncRun(acc, args, opts), syncWhere(acc));
+      cache.invalidate(optsFor(acc));
+      const after = await names();
+      const list = (a) => `${a.slice(0, 3).map((n) => `/${n}`).join(', ')}${a.length > 3 ? ` and ${a.length - 3} more` : ''}`;
+      const added = [...after].filter((n) => !before.has(n));
+      const gone = [...before].filter((n) => !after.has(n));
+      text = `Synced with claude.ai. ${added.length || gone.length ? [added.length ? `New: ${list(added)}.` : '', gone.length ? `Removed: ${list(gone)}.` : ''].filter(Boolean).join(' ') : 'Nothing changed.'}`;
+    } catch {
+      why = why || 'failed';
+    } finally {
+      syncing.delete(acc.id);
+    }
+    acrossView.invalidate();
+    pluginNote = { accountId: acc.id, note: { id: `sync-${++noteSeq}`, tone: why ? 'error' : 'ok', text: why ? SYNC_FAIL[why] : text } };
+    return redraw(true);
+  }
 
   /** Why Use in chat can't start a skill, or ''. */
   function chatBlock(s) {
@@ -796,6 +841,7 @@ function createSkillsSection({ host, cache = skills.createCache(), usageCache = 
       if (using && using.accountId === acc.id) data.using = { key: using.key, label: using.label, state: using.state, canSwitch: typeof host.switchTo === 'function' };
       // Claude Code loads no claude.ai skills for a signed-out account; the files from the last sync are still listed.
       data.signedOut = host.context && !host.context.signedIn(acc) ? { syncedAt: await syncedAt(result) } : null;
+      data.sync = canSync(acc) ? { at: await skillSync.lastSync(syncWhere(acc)), busy: syncing.has(acc.id) } : null;
       data.newPlaces = newPlaces(acc);
       data.canRemove = typeof host.trash === 'function';
       if (removing && removing.accountId === acc.id) data.removing = { key: removing.key, labels: removing.plan.labels, here: removing.plan.here, stays: !removing.plan.original };
@@ -830,6 +876,7 @@ function createSkillsSection({ host, cache = skills.createCache(), usageCache = 
     },
     async onMessage(m, acc, dash) {
       if (m.type === 'skills:docs') return host.openUrl(DOCS_URL);
+      if (m.type === 'skills:sync') return syncNow(acc, dash);
       if (m.type === 'skills:uploads') return host.openUrl(UPLOADS_URL);
       if (m.type === 'skills:set' || m.type === 'skills:copy-to') {
         const run = queue.then(() => (m.type === 'skills:set' ? setState(m, acc, dash) : copyTo(m, acc, dash)));
