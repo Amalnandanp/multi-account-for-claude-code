@@ -1,0 +1,307 @@
+// Skills › Discover skills: one search over Claude Code's own plugins and, when ticked, skills.sh; a details panel to
+// read a result first; and the install pop-up. Data is `data.discover` from src/discover.js. Messages name a result by
+// its id and a place by 'account' | 'project' | 'local', never a path or an address: discover:search { q },
+// discover:web { on }, discover:pick | review | github | enable { id }, discover:install { id, place }, discover:again.
+(function () {
+  'use strict';
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  /** What the person has typed and opened; kept while the tab is open. */
+  const ui = { q: null, install: '', place: 'account', closed: 0 };
+  let view = null;
+
+  const count = (n) => Number(n || 0).toLocaleString('en-US');
+  const plural = (n, one) => `${count(n)} ${one}${n === 1 ? '' : 's'}`;
+  /** 41,300 as "41.3K", for the Stars column. */
+  const short = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(n >= 1e5 ? 0 : 1)}K` : String(n)).replace('.0', '');
+  /** "14 Nov 2026 · 5 weeks ago" */
+  function updated(at, now = Date.now()) {
+    if (!at) return '';
+    const d = new Date(at);
+    const days = Math.max(0, Math.floor((now - at) / 86400000));
+    const ago = days === 0 ? 'today' : days < 14 ? `${plural(days, 'day')} ago` : days < 60 ? `${Math.floor(days / 7)} weeks ago` : days < 730 ? `${Math.floor(days / 30.44)} months ago` : `${Math.floor(days / 365.25)} years ago`;
+    return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()} · ${ago}`;
+  }
+  const nameOf = (r) => (r.kind === 'skill' ? `/${r.name}` : r.name);
+
+  function action(r, d, { esc, icon }) {
+    if (d.busy === r.id) return `<span class="dc-state">${icon('spinner', 'xs')}Working…</span>`;
+    if (r.state === 'installed') return `<span class="dc-state ok"${r.kind === 'skill' ? ` data-tip="${esc(`This account already has a skill named /${r.name}.`)}" data-tip-wide` : ''}>${icon('check', 'xs')}Installed</span>`;
+    if (r.state === 'gone') return '<span class="dc-state">Not on GitHub</span>';
+    const off = d.busy ? ' disabled' : '';
+    if (r.state === 'off') return `<button type="button" class="sx-btn" data-act="discover-enable" data-id="${esc(r.id)}"${off}>Turn on</button>`;
+    return `<button type="button" class="sx-btn" data-act="discover-install" data-id="${esc(r.id)}" aria-label="Install ${esc(nameOf(r))}"${off}>${icon('add', 'xs')}Install</button>`;
+  }
+
+  function group(title, hint, g, d, v, fail) {
+    const { esc, icon } = v;
+    const cols = d.web ? 5 : 4;
+    const n = g.state === 'ok' ? ` <span class="sk-chip-n">${g.total > g.rows.length ? `${count(g.rows.length)} of ${count(g.total)}` : count(g.total)}</span>` : '';
+    const line = (html) => `<tr><td class="dc-line" colspan="${cols}">${html}</td></tr>`;
+    const body =
+      g.state === 'loading'
+        ? line(`<span class="dc-wait">${icon('spinner', 'xs')}Searching…</span>`)
+        : g.state === 'error'
+          ? line(`<span class="dc-fail">${icon('alert', 'xs')}<span>${esc(fail)}</span><button type="button" class="sx-btn" data-act="discover-again">${icon('refresh', 'xs')}Try again</button></span>`)
+          : g.rows.length
+            ? g.rows
+                .map((r) => {
+                  const on = !!d.picked && d.picked.id === r.id;
+                  return `
+          <tr class="dc-row${on ? ' on' : ''}" data-id="${esc(r.id)}">
+            <td class="dc-name"><button type="button" class="sk-name" data-act="discover-pick" data-id="${esc(r.id)}" aria-current="${on}">${esc(nameOf(r))}</button>${r.description ? `<div class="sk-desc">${esc(r.description)}</div>` : ''}</td>
+            <td class="dc-by"><span data-tip-trunc>${esc(r.by)}</span></td>
+            <td class="dc-n">${r.installs == null ? '<span class="faint">–</span>' : count(r.installs)}</td>
+            ${d.web ? `<td class="dc-n">${r.stars == null ? '<span class="faint">–</span>' : `<span class="dc-stars">${icon('star-outline', 'xs')}${esc(short(r.stars))}</span>`}</td>` : ''}
+            <td class="dc-act">${action(r, d, v)}</td>
+          </tr>`;
+                })
+                .join('')
+            : line('<span class="muted">Nothing found here.</span>');
+    return `<tbody><tr><th class="dc-group" scope="rowgroup" colspan="${cols}">${esc(title)}${n}<span class="muted">${esc(hint)}</span></th></tr>${body}</tbody>`;
+  }
+
+  function results(d, v) {
+    const { esc } = v;
+    if (!d.q) return '';
+    if (d.q.length < 2) return '<div class="sk-none"><p>Type at least two letters.</p></div>';
+    const gs = [d.plugins, d.skills].filter(Boolean);
+    if (gs.every((g) => g.state === 'ok' && !g.rows.length)) {
+      return `<div class="sk-none"><p><b>No skills found for “${esc(d.q)}”.</b></p><p>Check the spelling or try fewer words.${d.web ? '' : ' Tick Also search skills.sh to look at more skills.'}</p></div>`;
+    }
+    const webFail = "Couldn't reach skills.sh. The results above are from Claude Code's own list.";
+    const total = gs.reduce((n, g) => n + (g.total || 0), 0);
+    const line = gs.some((g) => g.state === 'loading') ? 'Searching…' : `${plural(total, 'result')} for “${d.q}”`;
+    return `<div class="sk-count" role="status">${esc(line)}</div><div class="dc-wrap" data-scroll="discover-list"><table class="dc-table">
+      <thead><tr><th scope="col">Name</th><th scope="col">Made by</th><th scope="col" class="dc-n">Installs</th>${d.web ? '<th scope="col" class="dc-n">Stars</th>' : ''}<th scope="col"><span class="sr-only">Install</span></th></tr></thead>
+      ${d.plugins ? group('Claude Code plugins', 'A plugin can hold several skills', d.plugins, d, v, "Claude Code's plugin list couldn't be read.") : ''}
+      ${d.skills ? group('skills.sh', 'Single skills', d.skills, d, v, d.plugins && d.plugins.state === 'ok' ? webFail : "Couldn't reach skills.sh.") : ''}
+    </table></div>`;
+  }
+
+  /** "3 skills and 1 agent" */
+  function holds(h) {
+    const parts = [h.skills && plural(h.skills, 'skill'), h.agents && plural(h.agents, 'agent'), h.hooks && 'hooks', h.connectors && 'connectors'].filter(Boolean);
+    return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0] || '';
+  }
+  /** What to know before installing: [text]. */
+  function warnings(p) {
+    const out = [];
+    if (p.skill) {
+      const n = p.skill.scripts.length;
+      if (n) out.push(`Has ${n === 1 ? 'a file' : `${count(n)} files`} Claude can run: ${p.skill.scripts.slice(0, 4).join(', ')}${n > 4 ? ` and ${n - 4} more` : ''}`);
+      for (const s of p.skill.safety) out.push(`${s.label}. ${s.text}`);
+      if (p.skill.skipped) out.push(`${plural(p.skill.skipped, 'link')} to other places will be left out.`);
+    }
+    if (p.holds && p.holds.hooks) out.push('Has hooks: commands that run by themselves while you use Claude Code.');
+    if (p.holds && p.holds.connectors) out.push('Adds connectors: programs or services Claude can use.');
+    return out;
+  }
+
+  function details(d, v) {
+    const { esc, icon } = v;
+    const p = d.picked;
+    if (!p) return '';
+    const row = (k, val) => (val ? `<dt>${esc(k)}</dt><dd>${val}</dd>` : '');
+    const k = p.skill;
+    const desc = k ? k.description : p.description;
+    const warn = warnings(p).map((t) => `<p class="sk-callout warn">${icon('alert', 'xs')}<span>${esc(t)}</span></p>`).join('');
+    const can = !p.loading && !p.error && !d.busy;
+    const main =
+      p.state === 'installed' || p.state === 'gone' || (p.error && p.error.gone)
+        ? ''
+        : p.state === 'off'
+          ? `<button type="button" class="btn" data-act="discover-enable" data-id="${esc(p.id)}"${d.busy ? ' disabled' : ''}>Turn on</button>`
+          : `<button type="button" class="btn" data-act="discover-install" data-id="${esc(p.id)}"${can ? '' : ' disabled'}>${icon('add', 'xs')}Install</button>`;
+    return `
+      <aside class="sk-details" aria-label="Details for ${esc(nameOf(p))}">
+        <h2>${esc(nameOf(p))}</h2>
+        ${desc ? `<p class="sk-full">${esc(desc)}</p>` : p.loading ? '' : '<p class="sk-full faint">No description.</p>'}
+        <dl class="sk-dl">
+          ${row('Made by', esc(p.by))}
+          ${row('From', p.kind === 'plugin' ? esc(p.marketplace) : 'skills.sh')}
+          ${row('Installs', p.installs == null ? '' : count(p.installs))}
+          ${row('GitHub stars', p.stars == null ? '' : count(p.stars))}
+          ${row('Last updated', esc(updated((k && k.updated) || (p.holds && p.holds.updated))))}
+          ${row('Size', k ? `${esc(plural(k.lines, 'line'))}, ${esc(plural(k.files, 'file'))}` : '')}
+          ${row('Holds', p.holds ? esc(holds(p.holds)) : '')}
+          ${p.state === 'installed' || p.state === 'off' ? row('State', p.state === 'off' ? 'Installed, turned off' : 'Installed') : ''}
+        </dl>
+        ${p.loading ? `<p class="dc-wait">${icon('spinner', 'xs')}Reading it from GitHub…</p>` : ''}
+        ${p.error ? `<p class="sk-callout error">${icon('alert', 'xs')}<span>${esc(p.error.text)}</span></p>` : ''}
+        ${p.kind === 'plugin' && !p.holds && !p.loading ? `<p class="sk-callout">${icon('info', 'xs')}<span>${p.github ? 'Open it on GitHub to see what it holds before you install it.' : 'Claude Code downloads it when you install it.'}</span></p>` : ''}
+        ${warn ? `<h3 class="dc-h">Look at this first</h3>${warn}` : ''}
+        ${k ? `<h3 class="dc-h">SKILL.md</h3><pre class="dc-text" data-scroll="discover-text" tabindex="0">${esc(k.text)}</pre>` : ''}
+        <div class="btns">
+          ${p.error && p.error.again ? `<button type="button" class="btn" data-act="discover-pick" data-id="${esc(p.id)}">${icon('refresh', 'xs')}Try again</button>` : main}
+          ${k ? `<span data-tip="Opens a Claude chat that reviews this skill before you install it. Nothing is sent until you send it." data-tip-wide><button type="button" class="btn ghost" data-act="discover-review" data-id="${esc(p.id)}">${icon('book', 'xs')}Review</button></span>` : ''}
+          ${p.github ? `<button type="button" class="btn ghost" data-act="discover-github" data-id="${esc(p.id)}">${icon('open-external', 'xs')}Open on GitHub</button>` : ''}
+        </div>
+      </aside>`;
+  }
+
+  function dialog(d, v) {
+    const { esc, icon } = v;
+    const p = d.picked;
+    if (!ui.install || !p || p.id !== ui.install) return '';
+    const plugin = p.kind === 'plugin';
+    const pl = d.places;
+    const place = (id, title, where, off) => `
+      <label class="sk-place${ui.place === id ? ' on' : ''}${off ? ' off' : ''}">
+        <input type="radio" name="dc-place" data-act="discover-place" data-id="${id}" value="${id}"${ui.place === id ? ' checked' : ''}${off ? ' disabled' : ''}>
+        <span><span class="sk-place-h"><b>${title}</b></span><span class="sk-place-where">${esc(where)}</span></span>
+      </label>`;
+    const project = pl.project;
+    const noProject = !project || (plugin && !project.trusted);
+    const ready = !p.loading && !p.error;
+    const warn = warnings(p).map((t) => `<p class="sk-callout warn">${icon('alert', 'xs')}<span>${esc(t)}</span></p>`).join('');
+    return `
+      <dialog class="sk-dialog" data-own="discover" aria-labelledby="dc-title">
+        <h2 id="dc-title">Install ${plugin ? `the ${esc(p.name)} plugin` : esc(nameOf(p))}</h2>
+        ${plugin && p.holds && holds(p.holds) ? `<p class="muted">${esc(holds(p.holds))}. They are added together.</p>` : ''}
+        <div class="sk-places" role="radiogroup" aria-label="Where to install">
+          ${place('account', 'Account', `${pl.account.label} only`, false)}
+          ${place('project', 'Project', !project ? 'Open a folder first' : plugin && !project.trusted ? 'Trust this project in VS Code first' : `${project.label} only`, noProject)}
+          ${plugin ? '' : place('local', 'Local', `One copy for ${pl.local.count > 1 ? `all ${pl.local.count} of your accounts` : 'your accounts'} on this computer`, false)}
+        </div>
+        ${p.loading ? `<p class="dc-wait">${icon('spinner', 'xs')}Reading it from GitHub…</p>` : ''}
+        ${p.error ? `<p class="sk-callout error">${icon('alert', 'xs')}<span>${esc(p.error.text)}</span></p>` : ''}
+        ${warn}
+        ${plugin ? `<p class="sk-callout">${icon('info', 'xs')}<span>Claude Code installs it, the same as /plugin.</span></p>` : ''}
+        <div class="btns sk-dialog-btns">
+          <button type="button" class="btn ghost" data-act="discover-cancel">Cancel</button>
+          <button type="button" class="btn" data-act="discover-go"${ready ? '' : ' disabled'}>Install</button>
+        </div>
+      </dialog>`;
+  }
+
+  function noteBar(d, { esc, icon }) {
+    const n = d.note;
+    if (!n || n.id === ui.closed) return '<div class="sk-note-bar" role="status" aria-live="polite"></div>';
+    return `
+      <div class="sk-note-bar" role="status" aria-live="polite">
+        <p class="sk-change sk-change-${esc(n.tone)}">${icon(n.tone === 'error' ? 'alert' : n.tone === 'warn' ? 'info' : 'check', 'xs')}<span>${esc(n.text)}
+          ${n.key ? `<button type="button" class="link" data-act="skills-goto" data-id="${esc(n.key)}">Show it</button><button type="button" class="link" data-act="skills-review" data-id="${esc(n.key)}">Review</button>` : ''}</span>
+          <button type="button" class="icon-btn" data-act="discover-note-close" aria-label="Close note">${icon('close', 'xs')}</button></p>
+      </div>`;
+  }
+
+  function render(v) {
+    view = v;
+    const { esc, icon } = v;
+    const d = v.data.discover;
+    if (!d) return `<div class="dash-empty" aria-busy="true"><span class="spin">${icon('spinner')}</span><p>Opening Discover skills…</p></div>`;
+    if (ui.q === null) ui.q = d.q;
+    const side = details(d, v);
+    return `
+      <div class="dc">
+        <form class="dc-search" role="search">
+          <input type="search" class="sk-search" data-act="discover-q" placeholder="What should the skill do? For example: changelog" aria-label="Search for skills to install" value="${esc(ui.q)}" maxlength="100" spellcheck="false">
+          <button type="button" class="btn" data-act="discover-search">Search</button>
+        </form>
+        <label class="dc-web"><input type="checkbox" data-act="discover-web"${d.web ? ' checked' : ''}><span>Also search skills.sh</span>
+          <span class="muted">Sends your search words to skills.sh and gets stars and files from GitHub. ${d.web ? 'Anyone can publish there, so read a skill before you install it.' : 'Off until you tick it.'}</span></label>
+        ${noteBar(d, v)}
+        <div class="sk-split dc-split${side ? '' : ' no-details'}">
+          <div class="sk-list">${results(d, v)}</div>
+          <div class="sk-side" data-scroll="discover-side">${side}</div>
+        </div>
+        ${dialog(d, v)}
+      </div>`;
+  }
+
+  function redraw(focus) {
+    const el = document.querySelector('.dash-body .dc');
+    if (!el || !view) return;
+    el.outerHTML = render(view);
+    mounted(document.querySelector('.dash-body'));
+    const f = focus && document.querySelector(focus);
+    if (f) f.focus();
+  }
+
+  function close() {
+    const id = ui.install;
+    ui.install = '';
+    redraw(`[data-act="discover-pick"][data-id="${CSS.escape(id)}"]`);
+  }
+
+  /** Opens the install pop-up as a modal, after every draw. */
+  function mounted(root) {
+    const el = root && root.querySelector && root.querySelector('.sk-dialog[data-own="discover"]');
+    if (!el || el.open) return;
+    el.showModal();
+    el.addEventListener('cancel', (e) => {
+      e.preventDefault(); // Escape
+      close();
+    });
+    el.addEventListener('mousedown', (e) => {
+      const b = el.getBoundingClientRect();
+      if (e.target === el && (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom)) close();
+    });
+  }
+
+  const search = () => view.post({ type: 'discover:search', q: ui.q || '' });
+  const live = () => view && view.data && view.data.discover;
+
+  document.addEventListener('submit', (e) => {
+    if (e.target && e.target.classList && e.target.classList.contains('dc-search')) e.preventDefault();
+  });
+
+  document.addEventListener('click', (e) => {
+    if (!live()) return;
+    const el = e.target.closest('[data-act^="discover-"]');
+    if (!el) {
+      const row = e.target.closest('.dc-row');
+      if (row && !e.target.closest('a, button, input')) view.post({ type: 'discover:pick', id: row.dataset.id });
+      return;
+    }
+    const act = el.dataset.act;
+    const id = el.dataset.id;
+    if (act === 'discover-search') return search();
+    if (act === 'discover-again') return view.post({ type: 'discover:again' });
+    if (act === 'discover-pick') return view.post({ type: 'discover:pick', id });
+    if (act === 'discover-review') return view.post({ type: 'discover:review', id });
+    if (act === 'discover-github') return view.post({ type: 'discover:github', id });
+    if (act === 'discover-enable') return view.post({ type: 'discover:enable', id });
+    if (act === 'discover-install') {
+      ui.install = id;
+      ui.place = 'account';
+      const p = view.data.discover.picked;
+      // Its files are read before the pop-up's Install button works, so it can say what it holds.
+      if (!p || p.id !== id) return view.post({ type: 'discover:pick', id });
+      return redraw('[data-act="discover-place"]:checked');
+    }
+    if (act === 'discover-cancel') return close();
+    if (act === 'discover-go') {
+      const to = ui.install;
+      ui.install = '';
+      view.post({ type: 'discover:install', id: to, place: ui.place });
+      return redraw();
+    }
+    if (act === 'discover-note-close') {
+      ui.closed = view.data.discover.note ? view.data.discover.note.id : 0;
+      return redraw();
+    }
+  });
+
+  document.addEventListener('input', (e) => {
+    if (e.target && e.target.dataset && e.target.dataset.act === 'discover-q') ui.q = e.target.value;
+  });
+
+  document.addEventListener('change', (e) => {
+    const el = e.target;
+    if (!live() || !el || !el.dataset) return;
+    if (el.dataset.act === 'discover-web') return view.post({ type: 'discover:web', on: !!el.checked });
+    if (el.dataset.act === 'discover-place') {
+      ui.place = el.value;
+      return redraw('[data-act="discover-place"]:checked');
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (!live() || !e.target || !e.target.dataset || e.target.dataset.act !== 'discover-q' || e.key !== 'Enter' || e.isComposing) return;
+    e.preventDefault();
+    search();
+  });
+
+  window.SkillsDiscover = { render, mounted };
+})();

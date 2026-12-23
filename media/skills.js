@@ -5,7 +5,7 @@
 // problems, skills that run commands or skip prompts, and how full the skill list is (src/skills-checks.js). Search,
 // filters, sort, the tab, the selected skill, the ticked skills and the scope picked live here, so typing redraws only
 // the table and details. Three tabs: All skills, Checks (both in this file) and Share skills (media/skills-across.js,
-// window.SkillsAcross).
+// window.SkillsAcross), plus Discover skills (media/skills-discover.js, window.SkillsDiscover).
 (function () {
   'use strict';
   const SOURCE = {
@@ -35,7 +35,7 @@
   const SOURCE_ORDER = ['project', 'enterprise', 'claudeai', 'plugin', 'personal'];
 
   /** What the person has picked; kept while the tab is open. */
-  const ui = { q: '', source: 'all', state: 'all', sort: 'source', open: {}, found: {}, foundFor: '', selected: '', scope: 'account', scopeFor: {}, checked: new Set(), note: null, noteId: 0, tab: '', context: '', models: {}, newPlace: '' };
+  const ui = { q: '', source: 'all', state: 'all', sort: 'source', open: {}, found: {}, foundFor: '', selected: '', scope: 'account', scopeFor: {}, checked: new Set(), note: null, noteId: 0, tab: '', context: '', models: {}, newPlace: '', uninstall: '', pluginBusy: '' };
   const CONTEXT_LABEL = { '200k': '200k tokens', '400k': '400k tokens', '1m': '1M tokens' };
   /** "1M tokens", "200k tokens". */
   const tokens = (n) => `${n >= 1e6 ? `${Math.round(n / 1e4) / 100}M` : `${Math.round(n / 100) / 10}k`} tokens`;
@@ -475,7 +475,7 @@
   function tabs(d, esc) {
     const tab = (id, label, n) =>
       `<button type="button" class="sk-tab${ui.tab === id ? ' on' : ''}" role="tab" data-act="skills-tab" data-id="${esc(id)}" aria-selected="${ui.tab === id}">${esc(label)}${n ? `<span class="sk-tab-count">${esc(count(n))}</span>` : ''}</button>`;
-    return `<div class="sk-tabs" role="tablist" aria-label="Skills views">${tab('all', 'All skills', d.skills.length)}${tab('checks', 'Checks', d.checks ? d.checks.count : 0)}${tab('across', 'Share skills')}</div>`;
+    return `<div class="sk-tabs" role="tablist" aria-label="Skills views">${tab('all', 'All skills', d.skills.length)}${tab('checks', 'Checks', d.checks ? d.checks.count : 0)}${tab('across', 'Share skills')}${d.canPlugins ? tab('discover', 'Discover skills') : ''}</div>`;
   }
 
   /** The Skill runs cell: uses in the window and when it last ran; who started it in the tooltip. */
@@ -585,6 +585,52 @@
       </section>`;
   }
 
+  /** What a plugin skill's plugin can do here: turn off, uninstall (asks first, naming everything that goes), or who to ask. */
+  function pluginBlock(s, d, esc, icon) {
+    if (!d.canPlugins || !s.pluginControl) return '';
+    if (s.pluginControl !== 'yes') {
+      const text = s.pluginControl === 'company' ? "Your company added this plugin, so it can't be removed here." : 'This plugin comes from claude.ai. Turn it off in your claude.ai settings.';
+      return `<p class="sk-callout">${icon('info', 'xs')}<span>${esc(text)}</span></p>`;
+    }
+    const all = d.skills.filter((x) => x.source === 'plugin' && x.plugin === s.plugin);
+    const name = s.pluginLabel || s.plugin;
+    const busy = ui.pluginBusy ? ' disabled' : '';
+    if (ui.uninstall === s.key) {
+      const short = all.map((x) => x.name.split(':').pop());
+      const p = s.pluginParts || {};
+      const more = [p.agents ? `${count(p.agents)} agent${p.agents === 1 ? '' : 's'}` : '', p.hooks ? 'its hooks' : '', p.connectors ? 'its connectors' : ''].filter(Boolean);
+      return `
+      <section class="sk-plugin" role="alertdialog" aria-labelledby="sk-un-t">
+        <h3 id="sk-un-t">Uninstall the ${esc(name)} plugin from ${s.pluginHere === 'project' ? 'this project' : esc(view.account.label)}?</h3>
+        <p>This removes everything that came with it:</p>
+        <ul><li>${count(all.length)} skill${all.length === 1 ? '' : 's'}: ${esc(short.slice(0, 5).join(', '))}${short.length > 5 ? ` and ${count(short.length - 5)} more` : ''}</li>${more.map((m) => `<li>${esc(m)}</li>`).join('')}</ul>
+        <p class="muted">${s.pluginHere === 'project' ? "It is also taken out of the project's settings." : 'Other accounts keep it.'} Its saved data is kept. You can install it again in Discover skills.</p>
+        <div class="btns">
+          <button type="button" class="btn" data-act="skills-plugin" data-do="uninstall" data-id="${esc(s.key)}"${busy}>Uninstall</button>
+          <button type="button" class="btn ghost" data-act="skills-plugin" data-do="disable" data-id="${esc(s.key)}"${busy}>Turn off instead</button>
+          <button type="button" class="btn ghost" data-act="skills-plugin-cancel">Cancel</button>
+        </div>
+      </section>`;
+    }
+    return `
+      <section class="sk-plugin" aria-label="${esc(name)} plugin">
+        <h3>${esc(name)} plugin</h3>
+        <p class="muted">A plugin's skills are turned off or removed together.</p>
+        <div class="btns">
+          <button type="button" class="btn ghost" data-act="skills-plugin" data-do="disable" data-id="${esc(s.key)}"${busy}>${ui.pluginBusy ? 'Working…' : 'Turn off plugin'}</button>
+          <button type="button" class="btn ghost" data-act="skills-plugin-ask" data-id="${esc(s.key)}"${busy}>${icon('trash', 'xs')}Uninstall plugin</button>
+        </div>
+      </section>`;
+  }
+
+  /** Installed plugins that are turned off have no skills in the list: named here, with a way back. */
+  function pluginsOff(d, esc) {
+    if (!d.pluginsOff || !d.pluginsOff.length) return '';
+    return `<p class="sk-off-plugins"><span class="muted">Turned off:</span> ${d.pluginsOff
+      .map((p) => `<span>${esc(p.label)} plugin <button type="button" class="link" data-act="skills-plugin" data-do="enable" data-id="${esc(p.id)}" aria-label="Turn on the ${esc(p.label)} plugin"${ui.pluginBusy ? ' disabled' : ''}>Turn on</button></span>`)
+      .join('')}</p>`;
+  }
+
   function lastUsed(s, d, esc) {
     if (!d.usage || !d.usage.available || !d.usage.ready || !s.usage) return '';
     const u = s.usage;
@@ -625,7 +671,7 @@
           ${lastUsed(s, d, esc)}
           ${row('Size', esc(size))}
         </dl>
-        ${stateBlock(s, esc, icon, why)}
+        ${s.source === 'plugin' && d.canPlugins && s.pluginControl ? pluginBlock(s, d, esc, icon) : stateBlock(s, esc, icon, why)}
         ${notes.map((n) => `<p class="sk-callout">${icon('info', 'xs')}<span>${n}</span></p>`).join('')}
         ${problems}${safety}
         ${s.review === 'report' ? `<p class="sk-callout">${icon('info', 'xs')}<span>${s.uploaded ? 'Review gives a report only. Change this skill on claude.ai.' : "Review gives a report only. It doesn't change a plugin's files."}</span></p>` : ''}
@@ -684,7 +730,10 @@
     const d = v.data;
     // Another account may not have the plugin whose filter is on.
 
-    if (!ui.tab) ui.tab = d.tab === 'across' ? 'across' : 'all';
+    if (!ui.tab) ui.tab = d.tab === 'across' || (d.tab === 'discover' && d.canPlugins) ? d.tab : 'all';
+    // A new answer from the host ends a plugin change in progress.
+    if (ui.pluginBusy && d.note && String(d.note.id).startsWith('plugin-')) ui.pluginBusy = '';
+    if (ui.tab === 'discover') return `<div class="sk sk-on-discover">${tabs(d, esc)}${window.SkillsDiscover ? window.SkillsDiscover.render(v) : ''}</div>`;
     if (ui.tab === 'across') {
       const across = window.SkillsAcross ? window.SkillsAcross.render(v) : '';
       return `<div class="sk sk-on-across">${tabs(d, esc)}${across}</div>`;
@@ -697,7 +746,7 @@
     // Ticks only stay on skills that are still listed and can still change.
     const can = new Set(d.skills.filter(canSet).map((s) => s.key));
     for (const k of [...ui.checked]) if (!can.has(k)) ui.checked.delete(k);
-    if (!d.skills.length) return `<div class="sk sk-no-skills">${tabs(d, esc)}${empty(d, v)}${newDialog(d, esc, icon)}</div>`;
+    if (!d.skills.length) return `<div class="sk sk-no-skills">${tabs(d, esc)}${noteBar(esc, icon)}${pluginsOff(d, esc)}${empty(d, v)}${newDialog(d, esc, icon)}</div>`;
     const parts = listAndDetails(v);
     const problems = d.errorCount
       ? `<p class="sk-problems" data-tip="${esc(d.errors.join('; '))}" data-tip-wide>${icon('alert', 'xs')}${count(d.errorCount)} file${d.errorCount === 1 ? '' : 's'} could not be read</p>`
@@ -718,6 +767,7 @@
         ${summary(d, esc, icon)}
         ${toolbar(d, esc, icon)}
         ${noteBar(esc, icon)}
+        ${pluginsOff(d, esc)}
         ${problems}
         <div class="sk-split${parts.details ? '' : ' no-details'}" role="tabpanel" aria-label="All skills">
           <div class="sk-list">${parts.list}</div>
@@ -812,7 +862,8 @@
   function mounted(root) {
     if (!root || !root.querySelectorAll) return;
     fitIcons(root);
-    const dialog = root.querySelector && root.querySelector('.sk-dialog');
+    if (window.SkillsDiscover && window.SkillsDiscover.mounted) window.SkillsDiscover.mounted(root);
+    const dialog = root.querySelector && root.querySelector('.sk-dialog:not([data-own])');
     if (dialog && !dialog.open) {
       dialog.showModal();
       dialog.addEventListener('cancel', (e) => {
@@ -869,9 +920,10 @@
     }
     if (act === 'skills-tab') {
       if (key === 'list') key = 'all'; // the host's name for the list tabs
-      if (ui.tab === key || (key !== 'all' && key !== 'checks' && key !== 'across')) return;
+      if (ui.tab === key || !['all', 'checks', 'across', 'discover'].includes(key)) return;
       // The host reads the other accounts only while Share skills shows; All skills and Checks share its list data.
-      if (key === 'across' || ui.tab === 'across') view.post({ type: 'skills:tab', tab: key === 'across' ? 'across' : 'list' });
+      const hostTab = (t) => (t === 'across' || t === 'discover' ? t : 'list');
+      if (hostTab(key) !== hostTab(ui.tab)) view.post({ type: 'skills:tab', tab: hostTab(key) });
       ui.tab = key;
       return redrawAll(`[data-act="skills-tab"][data-id="${ui.tab}"]`);
     }
@@ -884,6 +936,7 @@
         ui.source = 'all';
         ui.state = 'all';
       }
+      if (ui.tab === 'across' || ui.tab === 'discover') view.post({ type: 'skills:tab', tab: 'list' });
       ui.tab = 'all';
       ui.selected = key;
       openMap()[groupId(s)] = true;
@@ -954,6 +1007,22 @@
     if (act === 'skills-uncheck') {
       ui.checked.clear();
       return update();
+    }
+    if (act === 'skills-plugin-ask' || act === 'skills-plugin-cancel') {
+      ui.uninstall = act === 'skills-plugin-ask' ? key : '';
+      update();
+      const b = document.querySelector(`.dash-body [data-act="${ui.uninstall ? 'skills-plugin-cancel' : 'skills-plugin-ask'}"]`);
+      if (b) b.focus();
+      return;
+    }
+    if (act === 'skills-plugin') {
+      const doing = el.dataset.do;
+      if (ui.pluginBusy || !['disable', 'enable', 'uninstall'].includes(doing)) return;
+      ui.pluginBusy = key;
+      ui.uninstall = '';
+      ui.note = null;
+      view.post(doing === 'enable' ? { type: 'skills:plugin', action: doing, id: key } : { type: 'skills:plugin', action: doing, key });
+      return redrawAll();
     }
     if (act === 'skills-open') return view.post({ type: 'skills:open', key });
     if (act === 'skills-reveal') return view.post({ type: 'skills:reveal', key });

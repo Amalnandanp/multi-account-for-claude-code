@@ -18,6 +18,8 @@ const skillUsage = require('./skill-usage');
 const { dataUri } = require('./skill-icons');
 const across = require('./skills-across');
 const { createContextSizes } = require('./context-size');
+const { createDiscover } = require('./discover');
+const { SCOPES: PLUGIN_SCOPES, PLUGIN_ID } = require('./plugins');
 
 /** The one page the Skills view opens in the browser (it also passes safeUrl()). */
 const DOCS_URL = 'https://code.claude.com/docs/en/skills';
@@ -107,6 +109,14 @@ const reviewPrompt = (file, kind) =>
 
 const isContext = (v) => typeof v === 'string' && Object.prototype.hasOwnProperty.call(checks.CONTEXTS, v);
 
+/** Can this plugin be turned off or uninstalled here: 'yes', or who it belongs to ('company', 'claudeai')? '' for anything else. */
+function pluginControl(p) {
+  if (!p || p.uploaded) return '';
+  if (p.scope === 'claudeai') return 'claudeai';
+  if (p.scope === 'managed' || p.from === 'managed') return 'company';
+  return PLUGIN_SCOPES.has(p.scope) && PLUGIN_ID.test(p.id) ? 'yes' : '';
+}
+
 /** What each settings file is called in the details panel. */
 const SCOPE_LABEL = {
   user: "this account's settings",
@@ -117,7 +127,7 @@ const SCOPE_LABEL = {
 
 /** Why a skill's state can't be changed here, as the view shows it. */
 const LOCK_TEXT = {
-  plugin: "Plugin skills are turned on or off with their plugin, in Claude Code's /plugin, or in your claude.ai settings for a plugin that comes from there.",
+  plugin: 'Plugin skills are turned on or off together, with their plugin.',
   enterprise: 'Set up by your organization, so it can only be changed there.',
   managed: "Your organization's settings set its state, so it can only be changed there.",
   claudeai: 'claude.ai skills are turned on or off in your claude.ai settings.',
@@ -203,6 +213,9 @@ function toRow(s, byKey, home, found = { problems: [], safety: [] }) {
     nested: s.nested || '',
     plugin: s.plugin ? s.plugin.name : '',
     uploaded: !!(s.plugin && s.plugin.uploaded),
+    pluginControl: pluginControl(s.plugin),
+    pluginHere: s.plugin && s.plugin.scope !== 'user' ? 'project' : 'account',
+    pluginParts: (s.plugin && s.plugin.parts) || null,
     pluginLabel: s.plugin ? s.plugin.label || s.plugin.name : '',
     readOnly: !!s.readOnly,
     review: reviewKind(s),
@@ -397,12 +410,16 @@ function changeNote(check, result, home) {
  *   managedDir?                             tests pass null to skip company skills
  *   context?                                { run(account, args), signedIn(account) } for reading the account's model and
  *                                           its context size with `claude` (src/context-size.js); without it the size is picked
+ *   run?(account, args, opts)               runs `claude` for the account (src/plugins.js); without it there is no Discover
+ *                                           skills tab and plugins can't be turned off here
+ *   trusted?()                              is the open workspace trusted (needed for a project's plugins)
+ *   openGitHub?(url)                        opens a page on github.com
  *   state?                                  a Memento (globalState) that keeps the picked context window size
  * }
  * cache: a skills.createCache() (tests pass their own); usageCache: a skill-usage createUsageCache(); onChange(): called
  * when watched files change or a usage read finishes.
  */
-function createSkillsSection({ host, cache = skills.createCache(), usageCache = skillUsage.createUsageCache(), onChange = () => {}, acrossView = across.createAcross({ home: host.home }) }) {
+function createSkillsSection({ host, cache = skills.createCache(), usageCache = skillUsage.createUsageCache(), onChange = () => {}, acrossView = across.createAcross({ home: host.home }), discoverParts = {} }) {
   /** Last scan per account id, for looking up a key the webview names. */
   const last = new Map();
   /** The last change, checked against the next scan of that account to say what happened. */
@@ -417,6 +434,21 @@ function createSkillsSection({ host, cache = skills.createCache(), usageCache = 
   /** The last across-accounts view, for checking a copy against what was shown; and the note after a copy. */
   let lastAcross = null;
   let acrossNote = null;
+  /** The note after a plugin was turned off, on or uninstalled. */
+  let pluginNote = null;
+  // Installing changes the list, so it is read again (`fresh`).
+  const discover = host.run
+    ? createDiscover({
+        host,
+        reviewPrompt,
+        places: (acc) => installPlaces(acc),
+        changed: (fresh) => {
+          if (fresh) cache.invalidate();
+          if (tab === 'discover') onChange();
+        },
+        ...discoverParts,
+      })
+    : null;
   const sizes = host.context ? createContextSizes(host.context) : null;
   /** Accounts whose Other models list was opened: only those are read. */
   const othersOpen = new Set();
@@ -455,6 +487,38 @@ function createSkillsSection({ host, cache = skills.createCache(), usageCache = 
       project: root ? { label: path.basename(root), folder: show(root, '.claude', 'skills') } : null,
       local: { folder: show(home, LOCAL_SKILLS), links: [...new Set(all.map(folderFor))] },
     };
+  }
+
+  /** Where Discover skills can put a skill, as real folders: `dir` gets the skill's folder and must stay inside `base`. */
+  function installPlaces(acc) {
+    const home = optsFor(acc).home || os.homedir();
+    const r = last.get(acc.id);
+    const root = r && projectRootOf(r);
+    const all = accountList(acc);
+    const own = all.find((a) => a.id === acc.id) || acc;
+    const folderFor = (a) => path.resolve(a.folder || skills.folderOf(a, home));
+    return {
+      account: { label: own.label || 'this account', base: folderFor(own), dir: path.join(folderFor(own), 'skills') },
+      project: root ? { label: path.basename(root), base: root, dir: path.join(root, '.claude', 'skills') } : null,
+      local: { label: 'this computer', base: home, dir: path.join(home, LOCAL_SKILLS), links: [...new Set(all.map((a) => path.join(folderFor(a), 'skills')))] },
+    };
+  }
+
+  /**
+   * { type: 'skills:plugin', action: 'disable' | 'uninstall', key } for the plugin a listed skill comes from, or
+   * { action: 'enable', id } for one that is turned off. The plugin is looked up in the last scan.
+   */
+  async function changePlugin(m, acc, dash) {
+    if (!discover) return;
+    const r = last.get(acc.id);
+    let p = null;
+    if (m.action === 'enable') p = r && (r.pluginsOff || []).find((x) => x.id === m.id);
+    else if (m.action === 'disable' || m.action === 'uninstall') p = (find(acc, m.key) || {}).plugin;
+    if (!p || pluginControl(p) !== 'yes') return;
+    const note = await discover.change(acc, m.action, { id: p.id, name: p.label || p.name, scope: p.scope, cwd: p.projectPath });
+    cache.invalidate(optsFor(acc));
+    pluginNote = { accountId: acc.id, note: { id: `plugin-${++noteSeq}`, tone: note.tone, text: note.text } };
+    if (dash && typeof dash.load === 'function') return dash.load('skills', true);
   }
 
   /** Watches the shown account's folders only; a new account or workspace moves the watch. */
@@ -578,7 +642,18 @@ function createSkillsSection({ host, cache = skills.createCache(), usageCache = 
       // Claude Code loads no claude.ai skills for a signed-out account; the files from the last sync are still listed.
       data.signedOut = host.context && !host.context.signedIn(acc) ? { syncedAt: await syncedAt(result) } : null;
       data.newPlaces = newPlaces(acc);
+      data.canPlugins = !!discover;
+      data.pluginsOff = discover ? (result.pluginsOff || []).filter((p) => pluginControl(p) === 'yes').map((p) => ({ id: p.id, label: p.label })) : [];
+      if (pluginNote && pluginNote.accountId === acc.id) data.note = pluginNote.note;
+      pluginNote = null;
       data.tab = tab;
+      if (tab === 'discover' && discover) {
+        const live = result.skills.filter((s) => !s.hiddenBy);
+        data.discover = discover.view(acc, {
+          have: (name) => live.some((s) => (s.source === 'personal' || s.source === 'project') && s.kind === 'skill' && s.folderName === name),
+          keyAt: (dir) => (result.skills.find((s) => s.dir === dir) || { key: '' }).key,
+        });
+      }
       if (tab === 'across') {
         try {
           lastAcross = await acrossView.view(accountList(acc), acc.id, { force });
@@ -610,8 +685,10 @@ function createSkillsSection({ host, cache = skills.createCache(), usageCache = 
         else othersOpen.delete(acc.id);
         return m.open === true && dash && typeof dash.load === 'function' ? dash.load('skills') : undefined;
       }
+      if (typeof m.type === 'string' && m.type.startsWith('discover:')) return discover ? discover.onMessage(m, acc) : undefined;
+      if (m.type === 'skills:plugin') return changePlugin(m, acc, dash);
       if (m.type === 'skills:tab') {
-        const next = m.tab === 'across' ? 'across' : 'list';
+        const next = m.tab === 'across' || (m.tab === 'discover' && discover) ? m.tab : 'list';
         if (next === tab) return;
         tab = next;
         if (dash && typeof dash.load === 'function') return dash.load('skills');

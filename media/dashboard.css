@@ -553,6 +553,52 @@ body.vscode-high-contrast .sk-tab.on, body.vscode-high-contrast-light .sk-tab.on
   .sx-wrap, .sx-confirm { margin: 0 16px; }
 }
 
+/* ---------- Skills › Discover skills (media/skills-discover.js) ---------- */
+.dc { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.dc-search { display: flex; gap: 8px; align-items: center; margin: 0; padding: 0 24px; }
+.dc-search .sk-search { flex: 1; min-width: 0; width: auto; max-width: none; }
+.dc-web { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; padding: 0 24px; font-size: 12px; line-height: 16px; cursor: pointer; }
+.dc-web input { width: 13px; height: 13px; margin: 0; accent-color: var(--lilac); }
+.dc-web .muted { font-size: 11px; }
+.dc-wrap { overflow-x: auto; }
+.dc-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.dc-table th, .dc-table td { padding: 8px 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
+.dc-table th:first-child, .dc-table td:first-child { padding-left: 24px; }
+.dc-table tr > :last-child { padding-right: 16px; }
+.dc-table thead th { color: var(--muted); font-size: 11px; font-weight: 500; }
+.dc-table th.dc-group { background: color-mix(in srgb, var(--soft) 45%, transparent); font-weight: 600; }
+.dc-group .muted { margin-left: 8px; font-size: 11px; font-weight: 400; }
+.dc-row { cursor: pointer; }
+.dc-row:hover { background: var(--soft); }
+.dc-row.on { background: var(--active-card); }
+.dc-name { position: relative; min-width: 150px; }
+.dc-by { max-width: 150px; color: var(--muted); }
+.dc-by span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.dc-table .dc-n, .dc-table .dc-act { text-align: right; white-space: nowrap; }
+.dc-stars { display: inline-flex; align-items: center; gap: 4px; }
+.dc-stars .i { color: var(--muted); }
+.dc-state { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 11px; }
+.dc-state.ok .i { color: var(--ok-bg); }
+body.vscode-light .dc-state.ok .i, body.vscode-high-contrast-light .dc-state.ok .i { color: var(--ok-fg); }
+.dc .sx-btn { gap: 6px; margin-left: 0; }
+.dc-wait, .dc-fail { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--muted); }
+.dc-fail { color: var(--ink); }
+.dc-fail .sx-btn { margin-left: auto; }
+.dc .sk-change .link { margin-left: 8px; }
+.dc-h { margin: 4px 0 0; font-size: 12px; font-weight: 600; }
+.dc-text { max-height: 260px; margin: 0; padding: 8px 10px; overflow: auto; border-radius: 4px; background: var(--soft); font-family: var(--vscode-editor-font-family, monospace); font-size: 11px; line-height: 16px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.dc-text:focus-visible { outline: 1px solid var(--vscode-focusBorder, var(--lilac)); }
+.sk-dialog .sk-callout, .sk-dialog p { margin: 0; }
+.sk-plugin { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: 6px; }
+.sk-plugin h3 { margin: 0; font-size: 12px; font-weight: 600; }
+.sk-plugin p { margin: 0; font-size: 11px; line-height: 16px; }
+.sk-plugin ul { margin: 0; padding-left: 16px; font-size: 11px; line-height: 16px; }
+.sk-off-plugins { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0; padding: 0 24px; font-size: 11px; line-height: 16px; }
+@media (max-width: 720px) {
+  .dc-search, .dc-web, .dc .sk-note-bar, .dc .sk-count, .sk-off-plugins { padding: 0 16px; }
+  .dc-table th:first-child, .dc-table td:first-child { padding-left: 16px; }
+}
+
 /* ---------- Connectors section (media/connectors.js) ---------- */
 .cn { display: grid; gap: 14px; max-width: 880px; padding: 0 24px 24px; }
 .cn-count { display: flex; align-items: center; gap: 4px; margin: 0; color: var(--muted); font-size: 11px; line-height: 16px; }

@@ -391,7 +391,7 @@ function settingsFiles(configDir, projectRoots, managed) {
  * `disableBundledSkills` and `syncClaudeAiSkills`; deny rules and enabled plugins are collected from all of them.
  */
 async function readSettings(files) {
-  const out = { overrides: {}, overrideFrom: {}, deny: [], enabledPlugins: {}, disableBundledSkills: false, syncClaudeAiSkills: true, disableSkillShellExecution: false, listingBudgetFraction: undefined, listingMaxDescChars: undefined, listingCharBudget: undefined, errors: [] };
+  const out = { overrides: {}, overrideFrom: {}, deny: [], enabledPlugins: {}, pluginFrom: {}, disableBundledSkills: false, syncClaudeAiSkills: true, disableSkillShellExecution: false, listingBudgetFraction: undefined, listingMaxDescChars: undefined, listingCharBudget: undefined, errors: [] };
   for (const { scope, file } of files) {
     const { value, error } = await readJson(file);
     if (error) out.errors.push({ file, error });
@@ -408,7 +408,10 @@ async function readSettings(files) {
     const deny = value.permissions && Array.isArray(value.permissions.deny) ? value.permissions.deny : [];
     for (const rule of deny) if (typeof rule === 'string' && /^Skill(\(|$)/.test(rule.trim())) out.deny.push({ rule: rule.trim(), scope });
     if (value.enabledPlugins && typeof value.enabledPlugins === 'object') {
-      for (const [id, on] of Object.entries(value.enabledPlugins)) out.enabledPlugins[id] = on === true;
+      for (const [id, on] of Object.entries(value.enabledPlugins)) {
+        out.enabledPlugins[id] = on === true;
+        out.pluginFrom[id] = scope;
+      }
     }
     if (typeof value.disableBundledSkills === 'boolean') out.disableBundledSkills = value.disableBundledSkills;
     if (typeof value.syncClaudeAiSkills === 'boolean') out.syncClaudeAiSkills = value.syncClaudeAiSkills;
@@ -689,7 +692,10 @@ async function nestedSkillFolders(folder, ctx) {
   return found;
 }
 
-/** Installed plugins for this config folder that apply here (user scope, or a project/local scope for an open folder). */
+/**
+ * Installed plugins for this config folder that apply here (user scope, or a project/local scope for an open folder).
+ * Each has `enabled`, and `from`: the settings file that says so ('managed' is the company's).
+ */
 async function installedPlugins(configDir, settings, projectRoots, errors) {
   const file = path.join(configDir, 'plugins', 'installed_plugins.json');
   const { value, error } = await readJson(file);
@@ -698,11 +704,10 @@ async function installedPlugins(configDir, settings, projectRoots, errors) {
   const roots = new Set(projectRoots.map((r) => path.resolve(r)));
   const out = [];
   for (const [id, raw] of Object.entries(value.plugins)) {
-    if (settings.enabledPlugins[id] !== true) continue;
     const installs = Array.isArray(raw) ? raw : raw && typeof raw === 'object' ? [raw] : [];
     const use = installs.find((x) => x && typeof x.installPath === 'string' && (!x.projectPath || roots.has(path.resolve(x.projectPath))));
     if (!use) continue;
-    out.push({ id, installPath: path.resolve(expand(use.installPath)), scope: use.scope || 'user' });
+    out.push({ id, installPath: path.resolve(expand(use.installPath)), scope: use.scope || 'user', projectPath: use.projectPath ? path.resolve(use.projectPath) : '', enabled: settings.enabledPlugins[id] === true, from: settings.pluginFrom[id] || '' });
   }
   return out;
 }
@@ -769,6 +774,13 @@ async function pluginInfo(p) {
   return { name, label, folders: [...new Set(folders)], commands: path.join(p.installPath, 'commands') };
 }
 
+/** What else a plugin brings besides skills, so removing it can say everything that goes. */
+async function pluginParts(installPath) {
+  const agents = (await readDir(path.join(installPath, 'agents'))).filter((e) => e.isFile() && e.name.endsWith('.md')).length;
+  const has = (rel) => fsp.stat(path.join(installPath, rel)).then((s) => s.isFile(), () => false);
+  return { agents, hooks: await has(path.join('hooks', 'hooks.json')), connectors: await has('.mcp.json') };
+}
+
 const RANK = { enterprise: 0, personal: 1, project: 2 };
 
 /**
@@ -799,7 +811,7 @@ function markClashes(skills) {
  *   home?, managedDir?, platform?  (tests point these at temp folders; managedDir null skips enterprise skills)
  * }
  *
- * Returns { accountId, configDir, skills: [Skill], icons: { 'plugin:<name>': data URI }, settings, errors, scannedAt }. Each Skill:
+ * Returns { accountId, configDir, skills: [Skill], icons: { 'plugin:<name>': data URI }, pluginsOff: [installed plugins that are turned off], settings, errors, scannedAt }. Each Skill:
  *   key (unique), name (what you type after /), displayName, folderName, kind ('skill' | 'command'),
  *   source ('personal' | 'project' | 'plugin' | 'enterprise' | 'claudeai'), nested ('apps/web' for nested project
  *   skills), plugin ({ id, name, label } for plugin skills), readOnly, overridable (skillOverrides apply), dir, path,
@@ -858,15 +870,20 @@ async function scan(opts = {}) {
   }
 
   const pluginNames = new Set();
+  const pluginsOff = [];
   const icons = {};
   for (const p of [...(await installedPlugins(configDir, settings, roots, errors)), ...(await syncedPlugins(configDir, accountUuid))]) {
     const info = await pluginInfo(p);
+    if (p.enabled === false) {
+      pluginsOff.push({ id: p.id, name: info.name, label: info.label, scope: p.scope, projectPath: p.projectPath, from: p.from });
+      continue;
+    }
     // A plugin both installed here and synced from claude.ai counts once.
     if (p.scope === 'claudeai' && pluginNames.has(info.name)) continue;
     pluginNames.add(info.name);
     const icon = await pluginIcon(p.installPath);
     if (icon) icons[`plugin:${info.name}`] = icon;
-    const base = { source: 'plugin', readOnly: true, overridable: false, plugin: { id: p.id, name: info.name, label: info.label, scope: p.scope, uploaded: !!p.uploaded } };
+    const base = { source: 'plugin', readOnly: true, overridable: false, plugin: { id: p.id, name: info.name, label: info.label, scope: p.scope, projectPath: p.projectPath || '', from: p.from || '', uploaded: !!p.uploaded, parts: await pluginParts(p.installPath) } };
     for (const folder of info.folders) add(await scanSkillsFolder(folder, base, (n) => `${info.name}:${n}`, ctx));
     add(await scanCommands(info.commands, base, info.name, ctx));
   }
@@ -885,6 +902,7 @@ async function scan(opts = {}) {
     configDir,
     skills,
     icons,
+    pluginsOff,
     settings: {
       overrides: settings.overrides,
       deny: settings.deny.map((d) => d.rule),

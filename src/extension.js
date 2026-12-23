@@ -393,7 +393,7 @@ function stopChild(child) {
 }
 
 /** Runs `claude <args>` for one account. Resolves { code, stdout, stderr }, or undefined without a CLI. */
-function runClaude(acc, args, bin = findClaude(), { cwd, timeout = 20000 } = {}) {
+function runClaude(acc, args, bin = findClaude(), { cwd, timeout = 20000, maxBuffer = 4 * 1024 * 1024 } = {}) {
   if (!bin) return Promise.resolve(undefined);
   const { file, shell } = launchSpec(bin);
   return new Promise((resolve) => {
@@ -402,7 +402,7 @@ function runClaude(acc, args, bin = findClaude(), { cwd, timeout = 20000 } = {})
     const child = execFile(
       file,
       args,
-      { env: claudeEnv(acc), cwd, shell, windowsHide: true, maxBuffer: 4 * 1024 * 1024 },
+      { env: claudeEnv(acc), cwd, shell, windowsHide: true, maxBuffer },
       (error, stdout, stderr) => {
         clearTimeout(timer);
         if (error && error.code === 'ENOENT') return resolve(undefined);
@@ -432,13 +432,13 @@ function emptyFolder() {
  * Runs `claude mcp …` for the dashboard's Connectors and `claude -p /context` for its Skills, in a new empty folder: Claude Code doesn't trust it, so no local
  * program starts and no project's connectors are read. A connector's name is checked (SAFE_NAME) before it gets here.
  */
-async function runInEmptyFolder(acc, args, { timeout = 30000 } = {}) {
+async function runInEmptyFolder(acc, args, { timeout = 30000, maxBuffer } = {}) {
   const bin = findClaude();
   if (!bin) return undefined;
   const { shell } = launchSpec(bin);
   const folder = emptyFolder();
   try {
-    return await runClaude(acc, shell ? args.map((a) => (/\s/.test(a) ? `"${a}"` : a)) : args, bin, { cwd: folder.dir, timeout });
+    return await runClaude(acc, shell ? args.map((a) => (/\s/.test(a) ? `"${a}"` : a)) : args, bin, { cwd: folder.dir, timeout, maxBuffer });
   } finally {
     folder.remove();
   }
@@ -857,6 +857,15 @@ function setNotice(id, kind, text, extra) {
 }
 
 /** Only Anthropic's own sign-in pages are shown, opened or copied. */
+/** A repository page on GitHub (Open on GitHub in Discover skills). */
+const gitHubUrl = (u) => {
+  try {
+    const x = new URL(u);
+    return x.protocol === 'https:' && x.host === 'github.com' && !x.username && !x.password && /^\/[A-Za-z0-9-]+\/[A-Za-z0-9._-]+(\/|$)/.test(x.pathname);
+  } catch {
+    return false;
+  }
+};
 const SIGN_IN_HOSTS = ['claude.ai', 'claude.com', 'anthropic.com'];
 const safeUrl = (u) => {
   try {
@@ -2641,6 +2650,15 @@ function activate(context) {
       reveal: (file) => vscode.commands.executeCommand('revealFileInOS', vscode.Uri.file(file)),
       openUrl: (url) => safeUrl(url) && vscode.env.openExternal(vscode.Uri.parse(url, true)),
       openChat: openClaudeChat,
+      // `claude plugin …` for Discover skills and plugins: in an empty folder, or in the project for a project's plugins.
+      run: async (acc, args, { cwd, ...opts } = {}) => {
+        const full = getAccounts().find((a) => a.id === acc.id);
+        if (!full) return undefined;
+        if (cwd && vscode.workspace.isTrusted !== true) return undefined;
+        return cwd ? runClaude(full, args, findClaude(), { cwd, ...opts }) : runInEmptyFolder(full, args, opts);
+      },
+      trusted: () => vscode.workspace.isTrusted === true,
+      openGitHub: (url) => gitHubUrl(url) && vscode.env.openExternal(vscode.Uri.parse(url, true)),
       state: context.globalState,
       // claude.ai skills show the Claude icon Claude Code's own extension ships; without it, the view draws a cloud.
       claudeIcon: () => {
@@ -2670,7 +2688,7 @@ function activate(context) {
   });
   context.subscriptions.push(
     skillsSection,
-    dashboard.registerSection('skills', skillsSection, ['skills.js', 'skills-across.js']),
+    dashboard.registerSection('skills', skillsSection, ['skills.js', 'skills-across.js', 'skills-discover.js']),
     vscode.workspace.onDidChangeWorkspaceFolders(() => {
       skillsSection.invalidate();
       dashboard.load('skills');

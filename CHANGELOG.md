@@ -2,6 +2,18 @@
 
 All notable changes to Account Hub for Claude Code (formerly Account Hub for Claude, and Account Switcher for Claude). Each release groups its changes under **New features**, **Design and usability**, **Fixes**, **Security and privacy** and **Under the hood**.
 
+## 2.16.0 — 2026-12-23
+
+### New features
+- **Discover skills.** A new tab in Skills to find and install skills. Type what the skill should do and click **Search**: it looks through Claude Code's own plugins, and through skills.sh when you tick **Also search skills.sh**. The list shows who made each one, its installs and its GitHub stars. If one of the two can't be reached, you still get the other's results.
+- **Read it before you install it.** Pick a skill to see its description, stars, when it was last updated, its size and the whole SKILL.md. **Look at this first** names files Claude can run and other things worth checking. **Review** has Claude read it in a chat, and **Open on GitHub** shows the source.
+- **Install** puts a skill in this **Account**, this **Project** or **Local** (one copy for all your accounts). Plugins go to the account or the project, and Claude Code installs them, the same as /plugin. A skill that is already there is never replaced.
+- **Turn off or uninstall a plugin.** Pick any of its skills in **All skills**. **Uninstall plugin** first lists everything that goes with it. Plugins that are turned off are named above the list, with **Turn on**.
+
+### Security and privacy
+- Account Hub now uses the internet itself, only in **Discover skills** and only after you tick **Also search skills.sh** (off by default). It sends your search words to skills.sh, and asks GitHub for stars, dates and the files of a skill you open. No account details are sent.
+- Each file is checked against GitHub's own list before it is saved, so what you install is what you were shown.
+
 ## 2.15.0 — 2026-12-23
 
 ### New features
