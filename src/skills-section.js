@@ -23,8 +23,10 @@ const { createDiscover } = require('./discover');
 const { planRemove, removeSkill } = require('./skill-remove');
 const { SCOPES: PLUGIN_SCOPES, PLUGIN_ID } = require('./plugins');
 
-/** The one page the Skills view opens in the browser (it also passes safeUrl()). */
+/** The two pages the Skills view opens in the browser (they also pass safeUrl()). */
 const DOCS_URL = 'https://code.claude.com/docs/en/skills';
+/** Your skills on claude.ai (the address Claude Code itself gives for them): the only place an upload can be deleted. */
+const UPLOADS_URL = 'https://claude.ai/customize/skills';
 /** Header fields shown in the details panel, in this order, with their labels. */
 const DETAIL_FIELDS = [
   ['argumentHint', 'Arguments'],
@@ -297,8 +299,11 @@ function viewData(result, { hasWorkspace = false, home = os.homedir(), contextWi
   // Uses per skill once the session files are read. A hidden copy never runs: its runs belong to the copy used.
   // A project skill counts only sessions that ran in its project.
   const ran = [...new Set((runs || []).map((r) => r.name))];
+  const uploads = new Set(result.skills.filter((s) => s.plugin && s.plugin.uploaded).map((s) => s.folderName));
   const rows = result.skills.map((s) => {
     const row = toRow(s, byKey, home, found.byKey.get(s.key));
+    // On claude.ai too: the upload itself, or a personal skill with an upload of the same name.
+    row.onClaude = row.uploaded || (row.canRemove && uploads.has(s.folderName));
     row.usage = runs && !s.hiddenBy ? skillUsage.usageOf(runs, runNames(s, live, ran), { root: s.source === 'project' ? s.projectRoot || '' : '', personal: s.source === 'personal', now }) : null;
     return row;
   });
@@ -719,6 +724,7 @@ function createSkillsSection({ host, cache = skills.createCache(), usageCache = 
     },
     async onMessage(m, acc, dash) {
       if (m.type === 'skills:docs') return host.openUrl(DOCS_URL);
+      if (m.type === 'skills:uploads') return host.openUrl(UPLOADS_URL);
       if (m.type === 'skills:set' || m.type === 'skills:copy-to') {
         const run = queue.then(() => (m.type === 'skills:set' ? setState(m, acc, dash) : copyTo(m, acc, dash)));
         queue = run.catch(() => {});
@@ -767,4 +773,4 @@ function createSkillsSection({ host, cache = skills.createCache(), usageCache = 
   };
 }
 
-module.exports = { createSkillsSection, viewData, reasonsText, shownFolder, runNames, tilde, changeNote, copyNote, overrideScope, newSkillPrompt, reviewKind, reviewPrompt, DOCS_URL };
+module.exports = { createSkillsSection, viewData, reasonsText, shownFolder, runNames, tilde, changeNote, copyNote, overrideScope, newSkillPrompt, reviewKind, reviewPrompt, DOCS_URL, UPLOADS_URL };

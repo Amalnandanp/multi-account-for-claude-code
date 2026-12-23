@@ -116,7 +116,7 @@ Click **Open Dashboard** under your accounts to open Account Hub in an editor ta
 - **Checks:** Shows which copy Claude Code uses when two skills share a name, skill files it can't read or load, skills that run commands, and how much of the room for the skill list is used.
 - **Share skills:** Shows your personal skills against every account. **Copy here** copies a skill to an account that doesn't have it. A different copy is replaced only after you confirm, and the old one is kept in a folder beside it.
 - **Discover skills:** Search Claude Code's plugins, and skills.sh if you tick it. See who made a skill, its installs, stars and last update, read its SKILL.md, then install it for the account, the project or all your accounts.
-- **Delete:** Move a personal skill to the Trash, after a question. If several accounts use one copy, choose this account only or all of them.
+- **Delete:** Move a personal skill to the Trash, after a question. If several accounts use one copy, choose this account only or all of them. For a skill you uploaded to claude.ai, **Delete from claude.ai** opens your skills there.
 - **Turn off or uninstall a plugin:** Pick one of its skills in All skills. Uninstalling first lists everything that goes with it.
 
 ### Manage alerts

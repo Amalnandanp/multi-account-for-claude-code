@@ -1,6 +1,6 @@
 // Skills section of the dashboard: summary numbers, search, filters, sort, the skills table and the details panel.
 // Data comes from src/skills-section.js (each row's `usage`, once the session files are read); buttons send
-// { type: 'skills:open' | 'skills:reveal' | 'skills:use', key }, { type: 'skills:docs' }, { type: 'skills:new', place }, { type: 'skills:set', keys,
+// { type: 'skills:open' | 'skills:reveal' | 'skills:use', key }, { type: 'skills:docs' | 'skills:uploads' }, { type: 'skills:new', place }, { type: 'skills:set', keys,
 // state, scope }, { type: 'skills:context', value } or { type: 'skills:models', open } and never a path. The Checks tab lists same-name copies, SKILL.md
 // problems, skills that run commands or skip prompts, and how full the skill list is (src/skills-checks.js). Search,
 // filters, sort, the tab, the selected skill, the ticked skills and the scope picked live here, so typing redraws only
@@ -634,7 +634,7 @@
       <section class="sk-plugin" role="alertdialog" aria-labelledby="sk-rm-t">
         <h3 id="sk-rm-t">Delete /${esc(s.name)}${many ? '' : ` from ${esc(view.account.label)}`}?</h3>
         ${many ? `<p>${count(r.labels.length)} accounts use this one copy: ${esc(r.labels.join(', '))}.${r.here ? '' : ' Deleting it takes it out of all of them.'}</p>` : ''}
-        <p class="muted">${r.here ? `Only ${esc(view.account.label)}: the other accounts keep it. All accounts: ${what.charAt(0).toLowerCase()}${what.slice(1)}` : what}</p>
+        <p class="muted">${r.here ? `Only ${esc(view.account.label)}: the other accounts keep it. All accounts: ${what.charAt(0).toLowerCase()}${what.slice(1)}` : what}${s.onClaude ? ' The copy on claude.ai stays.' : ''}</p>
         <div class="btns">
           ${r.here ? btn(false, `Only ${view.account.label}`, true) + btn(true, 'All accounts') : btn(true, many ? 'Delete from all' : 'Delete', true)}
           ${canSet(s) && s.state !== 'off' ? `<button type="button" class="btn ghost" data-act="skills-remove-off" data-id="${esc(s.key)}">Turn off instead</button>` : ''}
@@ -701,7 +701,8 @@
           <button type="button" class="btn ghost" data-act="skills-reveal" data-id="${esc(s.key)}">${icon('folder', 'xs')}Reveal folder</button>
           <span data-tip="${esc(s.chatBlock || `Opens a Claude chat with /${s.name} typed in. Nothing is sent until you send it.`)}" data-tip-wide><button type="button" class="btn ghost" data-act="skills-use" data-id="${esc(s.key)}"${s.chatBlock ? ' disabled' : ''}>${icon('sparkle', 'xs')}Use in chat</button></span>
           ${s.review ? `<span data-tip="${esc(`Opens a Claude chat that reviews this skill: problems, what's missing and what can go. ${s.review === 'edit' ? 'It changes only what you pick.' : ''} Nothing is sent until you send it.`.replace('  ', ' '))}" data-tip-wide><button type="button" class="btn ghost" data-act="skills-review" data-id="${esc(s.key)}">${icon('book', 'xs')}Review</button></span>` : ''}
-          ${s.canRemove && d.canRemove && !(d.removing && d.removing.key === s.key) ? `<button type="button" class="btn ghost sk-delete" data-act="skills-remove-ask" data-id="${esc(s.key)}">${icon('trash', 'xs')}Delete</button>` : ''}
+          ${s.canRemove && d.canRemove && !(d.removing && d.removing.key === s.key) ? `<button type="button" class="btn ghost sk-delete" data-act="skills-remove-ask" data-id="${esc(s.key)}">${icon('trash', 'xs')}${s.onClaude ? 'Delete locally' : 'Delete'}</button>` : ''}
+          ${s.onClaude ? `<span data-tip="${esc(`Opens your skills on claude.ai in the browser. Sign in there as ${view.account.label}, open the menu of ${s.name.split(':').pop()} and choose Delete. ${s.uploaded ? 'It leaves this list the next time Claude Code syncs.' : 'The copy on this computer stays.'}`)}" data-tip-wide><button type="button" class="btn ghost sk-delete" data-act="skills-uploads">${icon('open-external', 'xs')}Delete from claude.ai</button></span>` : ''}
         </div>
       </aside>`;
   }
@@ -1022,6 +1023,7 @@
       return redrawAll('[data-act="skills-source"][data-id="personal"]');
     }
     if (act === 'skills-docs') return view.post({ type: 'skills:docs' });
+    if (act === 'skills-uploads') return view.post({ type: 'skills:uploads' });
     if (act === 'skills-seg') {
       const s = view.data.skills.find((x) => x.key === ui.selected);
       if (s && canSet(s) && key !== s.state) setState([s.key], key, scopeOf(s));

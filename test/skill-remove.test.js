@@ -3,7 +3,7 @@
 'use strict';
 const fs = require('fs'), path = require('path'), os = require('os'), vm = require('vm'), assert = require('assert');
 const ROOT = path.join(__dirname, '..');
-const { createSkillsSection } = require(path.join(ROOT, 'src', 'skills-section.js'));
+const { createSkillsSection, viewData, UPLOADS_URL } = require(path.join(ROOT, 'src', 'skills-section.js'));
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'remove-')));
 const home = path.join(tmp, 'home');
 const skill = (dir) => {
@@ -37,7 +37,7 @@ link(at(work, 'lent'), at(side, 'lent'));
   const bin = path.join(tmp, 'trash');
   fs.mkdirSync(bin);
   let broken = false;
-  const trashed = [];
+  const trashed = [], opened = [];
   const host = {
     home, managedDir: null, workspaceFolders: () => [project], accounts: () => [work, side],
     trash: async (p) => {
@@ -45,7 +45,7 @@ link(at(work, 'lent'), at(side, 'lent'));
       trashed.push(p);
       fs.renameSync(p, path.join(bin, path.basename(p) + trashed.length));
     },
-    openFile() {}, reveal() {}, openUrl() {}, openChat() {},
+    openFile() {}, reveal() {}, openUrl: (u) => opened.push(u), openChat() {},
   };
   const section = createSkillsSection({ host, onChange() {} });
   let d;
@@ -105,6 +105,18 @@ link(at(work, 'lent'), at(side, 'lent'));
   assert(!has(at(work, 'outside')) && has(path.join(tmp, 'repo', 'outside', 'SKILL.md')) && trashed.length === n);
   console.log('PASS Delete: asks first, uses the Trash, keeps or clears linked copies, never touches a folder outside');
 
+  // Which skills are on claude.ai too, and the one page that opens.
+  {
+    const bare = { fields: {}, kind: 'skill', source: 'personal', state: 'on', invokedBy: 'both', folder: '/x', dir: '/x' };
+    const mk = (name, more) => ({ ...bare, key: name, name, folderName: name.split(':').pop(), ...more });
+    const up = (name, uploaded) => mk(`${name}:${name}`, { source: 'plugin', readOnly: true, plugin: { name, id: name, scope: 'claudeai', uploaded } });
+    const rows = viewData({ configDir: '/c', skills: [mk('both'), mk('mine'), mk('catalog'), up('both', true), up('only', true), up('catalog', false)] }, { home: '/h' }).skills;
+    assert.deepStrictEqual(rows.filter((r) => r.onClaude).map((r) => r.key), ['both', 'both:both', 'only:only']);
+    await send({ type: 'skills:uploads', url: 'https://example.com' });
+    assert.deepStrictEqual(opened, [UPLOADS_URL]);
+    assert.strictEqual(UPLOADS_URL, 'https://claude.ai/customize/skills');
+  }
+
   // The view.
   const handlers = {}, posted = [];
   const sandbox = { window: { ICONS: {} }, document: { addEventListener: (t, f) => (handlers[t] = handlers[t] || []).push(f), querySelector: () => null, querySelectorAll: () => [] }, CSS: { escape: (x) => x }, setTimeout: () => 0, clearTimeout() {} };
@@ -127,6 +139,16 @@ link(at(work, 'lent'), at(side, 'lent'));
   click({ act: 'skills-remove-off', id: k });
   assert.deepStrictEqual(posted.splice(-2).map((m) => m.type), ['skills:remove-ask', 'skills:set']);
   assert(!draw({ ...page, canRemove: false }).includes('skills-remove'));
+  // On claude.ai too: a button for each copy; an upload with no local copy has only the claude.ai one.
+  const as = (over, more) => draw({ ...page, removing: undefined, ...more, skills: page.skills.map((s) => (s.key === k ? { ...s, ...over } : s)) });
+  assert(!as({}).includes('claude.ai</button>') && as({}).includes('>Delete</button>'));
+  html = as({ onClaude: true });
+  assert(html.includes('>Delete locally</button>') && html.includes('>Delete from claude.ai</button>') && html.includes('Sign in there as Wo&lt;rk'));
+  assert(as({ onClaude: true }, { removing: page.removing }).includes('The copy on claude.ai stays.'));
+  html = as({ onClaude: true, uploaded: true, canRemove: false });
+  assert(!html.includes('skills-remove-ask') && html.includes('>Delete from claude.ai</button>') && html.includes('the next time Claude Code syncs'));
+  click({ act: 'skills-uploads' });
+  assert.deepStrictEqual(posted.pop(), { type: 'skills:uploads' });
   console.log('PASS the view: the button, the question for one or several accounts, Turn off instead');
   section.dispose();
   fs.rmSync(tmp, { recursive: true, force: true });
