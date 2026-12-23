@@ -2,7 +2,7 @@
 
 All notable changes to Account Hub for Claude Code (formerly Account Hub for Claude, and Account Switcher for Claude). Each release groups its changes under **New features**, **Design and usability**, **Fixes**, **Security and privacy** and **Under the hood**.
 
-## 2.16.0 — 2026-12-23
+## 2.16.0 — 2026-12-24
 
 ### New features
 - **Discover skills.** A new tab in Skills to find and install skills. Type what the skill should do and click **Search**. **Show results from** picks where to look: **Claude Code plugins**, **skills.sh** or both. The list shows what each one does, who made it, its installs and its GitHub stars, and a tag when its maker or the plugin list gives one. Skills that can't be installed are left out. If one of the two can't be reached, you still get the other's results.
