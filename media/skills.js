@@ -628,10 +628,12 @@
         ${stateBlock(s, esc, icon, why)}
         ${notes.map((n) => `<p class="sk-callout">${icon('info', 'xs')}<span>${n}</span></p>`).join('')}
         ${problems}${safety}
+        ${s.review === 'report' ? `<p class="sk-callout">${icon('info', 'xs')}<span>${s.uploaded ? 'Review gives a report only. Change this skill on claude.ai.' : "Review gives a report only. It doesn't change a plugin's files."}</span></p>` : ''}
         <div class="btns">
           <button type="button" class="btn" data-act="skills-open" data-id="${esc(s.key)}">${icon('open-external', 'xs')}${esc(file)}</button>
           <button type="button" class="btn ghost" data-act="skills-reveal" data-id="${esc(s.key)}">${icon('folder', 'xs')}Reveal folder</button>
           <span data-tip="${esc(s.chatBlock || `Opens a Claude chat with /${s.name} typed in. Nothing is sent until you send it.`)}" data-tip-wide><button type="button" class="btn ghost" data-act="skills-use" data-id="${esc(s.key)}"${s.chatBlock ? ' disabled' : ''}>${icon('sparkle', 'xs')}Use in chat</button></span>
+          ${s.review ? `<span data-tip="${esc(`Opens a Claude chat that reviews this skill: problems, what's missing and what can go. ${s.review === 'edit' ? 'It changes only what you pick.' : ''} Nothing is sent until you send it.`.replace('  ', ' '))}" data-tip-wide><button type="button" class="btn ghost" data-act="skills-review" data-id="${esc(s.key)}">${icon('book', 'xs')}Review</button></span>` : ''}
         </div>
       </aside>`;
   }
@@ -956,6 +958,7 @@
     if (act === 'skills-open') return view.post({ type: 'skills:open', key });
     if (act === 'skills-reveal') return view.post({ type: 'skills:reveal', key });
     if (act === 'skills-use') return view.post({ type: 'skills:use', key });
+    if (act === 'skills-review') return view.post({ type: 'skills:review', key });
   });
 
   document.addEventListener('input', (e) => {

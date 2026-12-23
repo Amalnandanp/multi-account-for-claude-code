@@ -2,6 +2,15 @@
 
 All notable changes to Account Hub for Claude Code (formerly Account Hub for Claude, and Account Switcher for Claude). Each release groups its changes under **New features**, **Design and usability**, **Fixes**, **Security and privacy** and **Under the hood**.
 
+## 2.15.0 — 2026-12-23
+
+### New features
+- **Review a skill.** **Review** in a skill's details opens a Claude chat with the request filled in. Claude lists what to improve under **Problems** (the lines, what is wrong and the text it suggests), **Missing** and **Can be removed**, then asks what to do: **Apply all**, **Let me pick** (one question for each finding) or **Change nothing**. No file changes before you answer, and a skill with nothing to fix gets just that answer. It works for your personal and project skills. Plugin skills and skills you uploaded to claude.ai get a report only. Nothing is sent until you send it.
+
+### Design and usability
+- **New skill** now also asks Claude to keep the skill short, has a line for how you will **Check** the result, and has Claude offer to try the skill on one small example when it's written. No tests run unless you say yes.
+- In **Share skills**, **Has it**, **Copy here** and **Different copy** line up with the account's name above them.
+
 ## 2.14.0 — 2026-12-22
 
 ### New features

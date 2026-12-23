@@ -112,6 +112,7 @@ Click **Open Dashboard** under your accounts to open Account Hub in an editor ta
 - **All skills:** Every skill the account can use in the open project: personal, project, plugin, company and claude.ai skills, and older slash commands. Search, filter and sort them, and pick one to see its full description, folder, allowed tools and state. **Runs** shows how many times each skill ran in the last 30 days.
 - **Turn skills on or off:** Set a skill to **On**, **Name only**, **You only** or **Off**, for **This account** or **This project**. Tick several to set them all at once. Skills that can't be changed here say why.
 - **New skill:** Choose **Account**, **Project** or **Local** (one copy for all your accounts), then **Open chat**. A Claude chat opens with the request filled in; nothing is sent until you send it.
+- **Review:** Claude lists a skill's problems, what's missing and what can be removed, then changes only what you pick. Plugin skills get a report only.
 - **Checks:** Shows which copy Claude Code uses when two skills share a name, skill files it can't read or load, skills that run commands, and how much of the room for the skill list is used.
 - **Share skills:** Shows your personal skills against every account. **Copy here** copies a skill to an account that doesn't have it. A different copy is replaced only after you confirm, and the old one is kept in a folder beside it.
 
