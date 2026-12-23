@@ -243,6 +243,7 @@ const last = (p, type) => [...p.sent].reverse().find((m) => m.type === type);
   {
     const vm = require('vm');
     const posted = [];
+    const timers = [];
     const plain = (x) => JSON.parse(JSON.stringify(x));
     let saved = null;
     const handlers = { window: {}, document: {} };
@@ -257,6 +258,8 @@ const last = (p, type) => [...p.sent].reverse().find((m) => m.type === type);
       window: win,
       document: { getElementById: () => app, addEventListener: on('document'), activeElement: null },
       CSS: { escape: (x) => x },
+      setTimeout: (f, ms) => timers.push({ f, ms }),
+      clearTimeout: () => (timers.length = 0),
       acquireVsCodeApi: () => ({ postMessage: (m) => posted.push(m), setState: (x) => (saved = x) }),
     };
     vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'media', 'dashboard.js'), 'utf8'), sandbox);
@@ -294,6 +297,27 @@ const last = (p, type) => [...p.sent].reverse().find((m) => m.type === type);
     assert(!app.innerHTML.includes('role="menu"'), 'and closes after a pick');
     click(target({ act: 'refresh' }));
     assert.deepStrictEqual(plain(posted.pop()), { type: 'refresh' });
+    // It spins, ignores more clicks, then says it is done, and goes back to normal.
+    const tick = () => timers.pop().f();
+    assert(app.innerHTML.includes('Refreshing…') && app.innerHTML.includes('sm spin') && app.innerHTML.includes('aria-busy="true"'));
+    click(target({ act: 'refresh' }));
+    assert.strictEqual(posted.length, 0, 'one refresh at a time');
+    send({ type: 'section', id: 'skills', accountId: 'a', loading: true });
+    assert.strictEqual(timers[0].ms, 30000, 'still waiting for the answer');
+    send({ type: 'section', id: 'skills', accountId: 'a', data: { n: 1 }, loading: false });
+    assert(app.innerHTML.includes('sm spin') && timers.length === 1 && timers[0].ms <= 600, 'a quick answer still spins long enough to be seen');
+    tick();
+    assert(app.innerHTML.includes('Updated just now') && !app.innerHTML.includes('sm spin'));
+    tick();
+    assert(!app.innerHTML.includes('Updated just now') && !timers.length);
+    send({ type: 'section', id: 'skills', accountId: 'a', data: { n: 1 }, loading: false });
+    assert(!timers.length, 'a change the watcher saw says nothing');
+    click(target({ act: 'refresh' }));
+    posted.pop();
+    send({ type: 'section', id: 'skills', accountId: 'a', data: null, error: 'no', loading: false });
+    tick();
+    assert(app.innerHTML.includes("Couldn't refresh"));
+    tick();
     click(target({ act: 'nav', id: 'skills' }));
     assert.deepStrictEqual(plain(posted.pop()), { type: 'nav', id: 'skills' });
     send({ ...state, accounts: [] , accountId: '' });

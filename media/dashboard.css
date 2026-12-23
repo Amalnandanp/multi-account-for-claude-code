@@ -53,6 +53,10 @@ body.vscode-high-contrast .nav-item.on, body.vscode-high-contrast-light .nav-ite
 .dash-head { display: flex; align-items: center; gap: 12px; padding: 18px 24px 12px; }
 .dash-head h1 { margin: 0; font-size: 20px; font-weight: 600; line-height: 24px; white-space: nowrap; }
 .dash-spacer { flex: 1; }
+.dash-refreshed { color: var(--muted); font-size: 11px; white-space: nowrap; }
+.dash-head .icon-btn[aria-busy] { color: var(--lilac); }
+.dash-refreshed.bad { color: var(--error); }
+.dash-head .icon-btn.done { color: var(--ink); }
 
 .dash-picker { position: relative; min-width: 0; }
 .dash-pick {
