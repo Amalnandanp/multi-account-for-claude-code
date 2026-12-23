@@ -1,7 +1,7 @@
 // Skills › Discover skills: one search over the ticked sources, Claude Code's plugins and skills.sh; a details panel to
 // read a result first; and the install pop-up. Data is `data.discover` from src/discover.js. Messages name a result by
 // its id and a place by 'account' | 'project' | 'local', never a path or an address: discover:search { q },
-// discover:source { source, on }, discover:see { ids } (rows on screen without a description), discover:pick | review | github | enable { id }, discover:install { id, place }, discover:again.
+// discover:source { source, on }, discover:see { ids } (rows on screen without a description), discover:pick | review | github | enable { id }, discover:install { id, place }, discover:again { source } (the list that failed).
 (function () {
   'use strict';
   const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -53,7 +53,7 @@
       g.state === 'loading'
         ? line(`<span class="dc-wait">${icon('spinner', 'xs')}Searching…</span>`)
         : g.state === 'error'
-          ? line(`<span class="dc-fail">${icon('alert', 'xs')}<span>${esc(fail)}</span><button type="button" class="sx-btn" data-act="discover-again">${icon('refresh', 'xs')}Try again</button></span>`)
+          ? line(`<span class="dc-fail">${icon('alert', 'xs')}<span>${esc(fail)}</span><button type="button" class="sx-btn" data-act="discover-again" data-id="${g === d.plugins ? 'plugins' : 'web'}">${icon('refresh', 'xs')}Try again</button></span>`)
           : g.rows.length
             ? g.rows
                 .map((r) => {
@@ -358,7 +358,7 @@
     const act = el.dataset.act;
     const id = el.dataset.id;
     if (act === 'discover-search') return search();
-    if (act === 'discover-again') return view.post({ type: 'discover:again' });
+    if (act === 'discover-again') return view.post({ type: 'discover:again', source: id });
     if (act === 'discover-pick') return view.post({ type: 'discover:pick', id });
     if (act === 'discover-review') return view.post({ type: 'discover:review', id });
     if (act === 'discover-github') return view.post({ type: 'discover:github', id });

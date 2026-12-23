@@ -200,14 +200,29 @@ const available = [
 
   // One source failing never hides the other.
   web.down.add('skills.sh');
+  web.calls.length = 0;
   d = await send({ type: 'discover:search', q: 'changelog' });
   assert.deepStrictEqual([d.plugins.state, d.plugins.rows.length, d.skills.state], ['ok', 2, 'error']);
+  assert.strictEqual(web.calls.filter((u) => u.startsWith('https://skills.sh/')).length, 2, 'skills.sh is tried twice before it counts as failed');
+  // Try again loads only the list that failed.
   web.down.clear();
+  runs.length = web.calls.length = 0;
+  d = await send({ type: 'discover:again', source: 'plugins' });
+  assert.deepStrictEqual([runs.length, web.calls.length, d.skills.state], [0, 0, 'error'], 'a list that did not fail is left alone');
+  await send({ type: 'discover:pick', id: 'plugin:git-helper@official' });
+  d = await send({ type: 'discover:again', source: 'web' });
+  assert.deepStrictEqual([d.plugins.state, d.skills.state, d.skills.rows.length, runs.length, d.picked.name], ['ok', 'ok', 4, 0, 'git-helper'], 'the plugins are not read again and the open details stay');
   failList = true;
-  d = await send({ type: 'discover:again' });
-  assert.deepStrictEqual([d.plugins.state, d.skills.state, d.skills.rows.length], ['error', 'ok', 4]);
+  // Another account starts without a saved plugin list.
+  await section.onMessage({ type: 'discover:search', q: 'changelog' }, side, dash);
+  let other = (await section.load(side)).discover;
+  assert.deepStrictEqual([other.plugins.state, other.skills.state, other.skills.rows.length], ['error', 'ok', 4]);
   failList = false;
-  d = await send({ type: 'discover:again' });
+  web.calls.length = 0;
+  await section.onMessage({ type: 'discover:again', source: 'plugins' }, side, dash);
+  other = (await section.load(side)).discover;
+  assert.deepStrictEqual([other.plugins.state, other.skills.rows.length, web.calls.filter((u) => u.includes('skills.sh')).length], ['ok', 4, 0], 'skills.sh is not asked again');
+  d = await send({ type: 'discover:search', q: 'changelog' });
   console.log('PASS search: nothing sent before Search or without the tick, both lists, one failing keeps the other');
 
   // Descriptions of the rows on screen, and skills that can't be installed.
@@ -383,7 +398,7 @@ const available = [
     html = view.render(v(none));
     assert(html.includes('No skills found for “zzz”.') && html.includes('Tick skills.sh to look at more skills.') && html.includes('Keep at least one ticked') && !html.includes('Anyone can publish') && !html.includes('avatars.'));
     html = view.render(v({ ...last, discover: { ...d, skills: { state: 'error', total: 0, rows: [] } } }));
-    assert(html.includes("Couldn&#39;t reach skills.sh. The results below are from Claude Code&#39;s own list.") && html.includes('Try again') && html.includes('release-tools'));
+    assert(html.includes("Couldn&#39;t reach skills.sh. The results below are from Claude Code&#39;s own list.") && html.includes('data-act="discover-again" data-id="web"') && html.includes('release-tools'));
     // The name's click area stays inside its cell: without a positioned cell it covers the whole page.
     const css = fs.readFileSync(path.join(ROOT, 'media', 'dashboard.css'), 'utf8');
     assert(/\.dc-table \.dc-name \{ position: relative;/.test(css));

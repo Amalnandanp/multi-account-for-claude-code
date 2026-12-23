@@ -109,8 +109,8 @@ function createStore({ fetch = get, now = Date.now } = {}) {
   /** GitHub requests left this hour, as its last answer said. */
   let remaining = Infinity;
 
-  async function json(url) {
-    const r = await fetch(url);
+  async function json(url, options) {
+    const r = await fetch(url, options);
     const left = (r.headers || {})['x-ratelimit-remaining'];
     if (left !== undefined && url.startsWith('https://api.github.com/repos/')) remaining = Number(left);
     if (r.status === 404 || r.status === 409 || r.status === 451) throw new StoreError('gone');
@@ -125,7 +125,12 @@ function createStore({ fetch = get, now = Date.now } = {}) {
 
   /** skills.sh results: { rows: [{ id, name, repo, installs }] }. `repo` is '' when it isn't a GitHub repository. */
   async function search(q) {
-    const v = await json(`https://skills.sh/api/search?q=${encodeURIComponent(q)}&limit=${LIMITS.results}`);
+    const url = `https://skills.sh/api/search?q=${encodeURIComponent(q)}&limit=${LIMITS.results}`;
+    // It sometimes doesn't answer for a moment: a second try, before anyone sees an error.
+    const v = await json(url, { timeout: 5000 }).catch((e) => {
+      if (e.reason !== 'offline') throw e;
+      return json(url, { timeout: 8000 });
+    });
     if (!v || !Array.isArray(v.skills)) throw new StoreError('offline');
     const rows = [];
     const seen = new Set();

@@ -89,6 +89,24 @@ function createDiscover({ host, changed, patch = changed, places, reviewPrompt, 
     return Promise.all([own, web]).then(() => (live() && webOn() ? loadStars(live) : undefined));
   }
 
+  /** Try again: loads only the list that failed; the other one, and the details that are open, stay as they are. */
+  async function again(acc, source) {
+    const failed = (g) => !!g && g.state === 'error';
+    const mine = seq;
+    const live = () => mine === seq;
+    const loading = { state: 'loading', rows: [], total: 0 };
+    if (source === 'plugins' && failed(s.plugins)) {
+      s.plugins = loading;
+      changed();
+      await loadPlugins(acc, live, true);
+    } else if (source === 'web' && failed(s.web)) {
+      s.web = loading;
+      changed();
+      await loadWeb(live);
+    } else return;
+    if (live() && webOn()) await loadStars(live);
+  }
+
   async function loadPlugins(acc, live, force = false) {
     let next;
     try {
@@ -367,7 +385,7 @@ function createDiscover({ host, changed, patch = changed, places, reviewPrompt, 
       case 'discover:pick':
         return open(m.id);
       case 'discover:again':
-        return s.q ? search(acc, s.q, { force: true }) : undefined;
+        return again(acc, m.source);
       case 'discover:install':
         return install(acc, m.id, m.place);
       case 'discover:enable': {
