@@ -582,21 +582,35 @@ body.vscode-high-contrast .sk-tab.on, body.vscode-high-contrast-light .sk-tab.on
 .dc-src input { width: 13px; height: 13px; margin: 0; accent-color: var(--lilac); }
 .dc .sk-list { container: dc-list / inline-size; }
 .dc-wrap { overflow-x: auto; }
-/* Side by side, the page itself doesn't scroll: the results and the details each have their own scroll bar, at their own
-   right edge. A narrow or very low window has no room for that, so there the whole page scrolls. */
+/* Side by side, the page itself doesn't scroll: the list and the details each have their own scroll bar, at their own
+   right edge. A narrow or low window has no room for that, so there the whole page scrolls. All skills has more above its
+   list, so it needs a taller window. */
 @media (min-width: 901px) and (min-height: 460px) {
-  .dash:has(.sk-on-discover .dc-split) { height: 100vh; }
-  .dash:has(.sk-on-discover .dc-split) .dash-main { min-height: 0; }
-  .dash-body:has(.dc-split) { display: flex; flex-direction: column; min-height: 0; }
+  .dash:has(.sk-on-discover .sk-split) { height: 100vh; }
+  .dash:has(.sk-on-discover .sk-split) .dash-main { min-height: 0; }
+  .dash-body:has(.sk-on-discover .sk-split) { display: flex; flex-direction: column; min-height: 0; }
   .sk-on-discover { flex: 1; min-height: 0; padding-bottom: 0; }
-  .sk-on-discover > .sk-tabs, .dc > * { flex: none; }
-  .sk-on-discover .dc, .dc > .dc-split { flex: 1; min-height: 0; }
-  .dc > .dc-split { grid-template-rows: minmax(0, 1fr); }
-  .dc-split .sk-list { display: flex; flex-direction: column; min-height: 0; }
-  .dc-split .sk-count { position: relative; z-index: 3; padding-bottom: 8px; background: var(--bg); }
-  .dc-split .dc-wrap { flex: 1; min-height: 0; overflow: auto; }
-  .dc-split .dc-table thead th { position: sticky; top: 0; z-index: 2; background: var(--bg); }
-  .dc-split .sk-side { position: static; align-self: stretch; max-height: none; }
+  .sk-on-discover > *, .dc > * { flex: none; }
+  .sk-on-discover > .dc, .dc > .dc-split { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); }
+  .dc > .dc-split > .sk-list { display: flex; flex-direction: column; min-height: 0; }
+  .dc > .dc-split .sk-count { position: relative; z-index: 3; padding-bottom: 8px; background: var(--bg); }
+  .dc > .dc-split .dc-wrap { position: relative; flex: 1; min-height: 0; overflow: auto; }
+  .dc > .dc-split .dc-table thead th { position: sticky; top: 0; z-index: 2; background: var(--bg); }
+  .dc > .dc-split > .sk-side { position: static; align-self: stretch; max-height: none; }
+}
+@media (min-width: 901px) and (min-height: 620px) {
+  .dash:has(.sk-on-all .sk-split) { height: 100vh; }
+  .dash:has(.sk-on-all .sk-split) .dash-main { min-height: 0; }
+  .dash-body:has(.sk-on-all .sk-split) { display: flex; flex-direction: column; min-height: 0; }
+  .sk-on-all { flex: 1; min-height: 0; padding-bottom: 0; }
+  .sk-on-all > * { flex: none; }
+  .sk-on-all > .sk-split { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); }
+  .sk-on-all > .sk-split > .sk-list { display: flex; flex-direction: column; min-height: 0; }
+  .sk-on-all > .sk-split .sk-count { position: relative; z-index: 3; padding-bottom: 8px; background: var(--bg); }
+  .sk-on-all > .sk-split .sk-table-wrap { position: relative; flex: 1; min-height: 0; overflow: auto; }
+  .sk-on-all > .sk-split .sk-table thead th { position: sticky; top: 0; z-index: 2; background: var(--bg); box-shadow: inset 0 -1px 0 var(--line); }
+  .sk-on-all > .sk-split .sk-bulk { margin: 0 24px 6px; }
+  .sk-on-all > .sk-split > .sk-side { position: static; align-self: stretch; max-height: none; }
 }
 /* Installs, Stars and Install keep their width and stay at the right edge; the name gives way first. */
 .dc-table { width: 100%; min-width: 430px; border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: 12px; }

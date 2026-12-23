@@ -878,7 +878,7 @@
       </div>`;
     }
     return `
-      <div class="sk">
+      <div class="sk sk-on-all">
         ${tabs(d, esc)}
         ${summary(d, esc, icon)}
         ${toolbar(d, esc, icon)}
@@ -1021,7 +1021,12 @@
   function redrawAll(focusSel) {
     const body = document.querySelector('.dash-body');
     if (!body || !view) return;
+    const scrolls = [...body.querySelectorAll('[data-scroll]')].map((x) => [x.dataset.scroll, x.scrollTop]);
     body.innerHTML = render(view);
+    for (const [name, top] of scrolls) {
+      const x = body.querySelector(`[data-scroll="${name}"]`);
+      if (x) x.scrollTop = top;
+    }
     mounted(body);
     const el = focusSel && body.querySelector(focusSel);
     if (el) {
