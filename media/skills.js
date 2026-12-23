@@ -849,7 +849,7 @@
     if (!ui.tab) ui.tab = d.tab === 'across' || (d.tab === 'discover' && d.canPlugins) ? d.tab : 'all';
     // A new answer from the host ends a plugin change in progress.
     if (ui.pluginBusy && d.note && String(d.note.id).startsWith('plugin-')) ui.pluginBusy = '';
-    if (ui.tab === 'discover') return `<div class="sk sk-on-discover">${tabs(d, esc)}${window.SkillsDiscover ? window.SkillsDiscover.render(v) : ''}</div>`;
+    if (ui.tab === 'discover') return `<div class="sk sk-on-discover" data-scroll="discover-page">${tabs(d, esc)}${window.SkillsDiscover ? window.SkillsDiscover.render(v) : ''}</div>`;
     if (ui.tab === 'across') {
       const across = window.SkillsAcross ? window.SkillsAcross.render(v) : '';
       return `<div class="sk sk-on-across">${tabs(d, esc)}${across}</div>`;
@@ -878,7 +878,7 @@
       </div>`;
     }
     return `
-      <div class="sk sk-on-all">
+      <div class="sk sk-on-all" data-scroll="all-page">
         ${tabs(d, esc)}
         ${summary(d, esc, icon)}
         ${toolbar(d, esc, icon)}

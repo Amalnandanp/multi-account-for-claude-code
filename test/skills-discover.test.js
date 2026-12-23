@@ -418,6 +418,9 @@ const available = [
     assert(/\.dc-table \.dc-name \{ position: relative;/.test(css));
     // The results and the details scroll separately in a wide window.
     assert(/min-width: 901px[^@]*\.dc-split \.dc-wrap \{[^}]*overflow: auto/.test(css) && /min-width: 901px[^@]*\.sk-split \.sk-table-wrap \{[^}]*overflow: auto/.test(css) && html.includes('data-scroll="discover-list"'));
+    // Also in a low one, with a terminal under the editor.
+    for (const t of ['.sk-on-all', '.sk-on-discover']) assert(css.includes(`  ${t} { container-type: normal; height: 100%; overflow: auto; }`), t);
+    assert(html.includes('data-scroll="discover-page"'));
     // The install pop-up.
     view.render(v({ ...last, discover: { ...d, picked: { ...d.picked, id: 'skill:x', name: 'x', state: '' } } }));
     click({ act: 'discover-install', id: 'skill:x' });
