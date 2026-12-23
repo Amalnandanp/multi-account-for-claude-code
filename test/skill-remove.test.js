@@ -1,4 +1,4 @@
-// Remove for personal skills (src/skill-remove.js, the Skills section and its view): asks first, uses the Trash, and
+// Delete for personal skills (src/skill-remove.js, the Skills section and its view): asks first, uses the Trash, and
 // handles one copy that several accounts use through links. Run: npm test
 'use strict';
 const fs = require('fs'), path = require('path'), os = require('os'), vm = require('vm'), assert = require('assert');
@@ -76,7 +76,7 @@ link(at(work, 'lent'), at(side, 'lent'));
   broken = false;
   await ask('own');
   await send({ type: 'skills:remove', key: own, everywhere: true });
-  assert(!has(at(work, 'own')) && has(at(side, 'own')) && /removed from Work\. It's in the Trash/.test(d.note.text) && !key('own'));
+  assert(!has(at(work, 'own')) && has(at(side, 'own')) && /deleted from Work\. It's in the Trash/.test(d.note.text) && !key('own'));
 
   // One copy for all accounts.
   await ask('local');
@@ -86,7 +86,7 @@ link(at(work, 'lent'), at(side, 'lent'));
   await ask('everywhere');
   await send({ type: 'skills:remove', key: key('everywhere'), everywhere: true });
   for (const a of [work, side]) assert.throws(() => fs.lstatSync(at(a, 'everywhere')), 'no dead links left');
-  assert(!has(shared('everywhere')) && /removed from 2 accounts/.test(d.note.text));
+  assert(!has(shared('everywhere')) && /deleted from 2 accounts/.test(d.note.text));
 
   // The folder is this account's and another links to it: only all together.
   await ask('lent');
@@ -103,7 +103,7 @@ link(at(work, 'lent'), at(side, 'lent'));
   const n = trashed.length;
   await send({ type: 'skills:remove', key: key('outside'), everywhere: true });
   assert(!has(at(work, 'outside')) && has(path.join(tmp, 'repo', 'outside', 'SKILL.md')) && trashed.length === n);
-  console.log('PASS Remove: asks first, uses the Trash, keeps or clears linked copies, never touches a folder outside');
+  console.log('PASS Delete: asks first, uses the Trash, keeps or clears linked copies, never touches a folder outside');
 
   // The view.
   const handlers = {}, posted = [];
@@ -119,7 +119,7 @@ link(at(work, 'lent'), at(side, 'lent'));
   let html = draw({ ...page, removing: undefined });
   assert(html.includes('data-act="skills-remove-ask"') && !html.includes('alertdialog'));
   html = draw(page);
-  assert(html.includes('Remove /outside from Wo&lt;rk?') && html.includes('stays there') && html.includes('Turn off instead') && !html.includes('data-act="skills-remove-ask"'));
+  assert(html.includes('Delete /outside from Wo&lt;rk?') && html.includes('stays there') && html.includes('Turn off instead') && !html.includes('data-act="skills-remove-ask"'));
   html = draw({ ...page, removing: { key: k, labels: ['Work', 'Side'], here: true, stays: false } });
   assert(html.includes('2 accounts use this one copy: Work, Side.') && html.includes('>Only Wo&lt;rk<') && html.includes('>All accounts<'));
   click({ act: 'skills-remove', do: 'here', id: k });

@@ -3,7 +3,7 @@
 // background), and runs the view's buttons (Open SKILL.md, Reveal folder, Use in chat, What are skills?, New skill, which opens a Claude chat). Writes: a
 // skill's state (`skills:set`), through src/skill-overrides.js, into a settings file; and Copy here on the Across
 // accounts tab (`skills:copy-to`), through src/skills-across.js, which copies a personal skill folder into another
-// account's skills folder. Remove (`skills:remove`, src/skill-remove.js) moves a
+// account's skills folder. Delete (`skills:remove`, src/skill-remove.js) moves a
 // personal skill's folder to the Trash after asking.
 //
 // The webview never sends a path: buttons name a skill by its `key`, and the file is looked up in the last scan of
@@ -111,7 +111,7 @@ const reviewPrompt = (file, kind) =>
 
 const isContext = (v) => typeof v === 'string' && Object.prototype.hasOwnProperty.call(checks.CONTEXTS, v);
 
-/** Can Remove move this skill to the Trash: a personal skill folder of the account? */
+/** Can Delete move this skill to the Trash: a personal skill folder of the account? */
 const canRemove = (s) => s.source === 'personal' && s.kind === 'skill' && !s.readOnly && !s.nested && across.safeName(s.folderName);
 
 /** Can this plugin be turned off or uninstalled here: 'yes', or who it belongs to ('company', 'claudeai')? '' for anything else. */
@@ -418,7 +418,7 @@ function changeNote(check, result, home) {
  *                                           its context size with `claude` (src/context-size.js); without it the size is picked
  *   run?(account, args, opts)               runs `claude` for the account (src/plugins.js); without it there is no Discover
  *                                           skills tab and plugins can't be turned off here
- *   trash?(path)                            moves a folder to the Trash; without it there is no Remove
+ *   trash?(path)                            moves a folder to the Trash; without it there is no Delete
  *   trusted?()                              is the open workspace trusted (needed for a project's plugins)
  *   openGitHub?(url)                        opens a page on github.com
  *   state?                                  a Memento (globalState) that keeps the picked context window size
@@ -441,7 +441,7 @@ function createSkillsSection({ host, cache = skills.createCache(), usageCache = 
   /** The last across-accounts view, for checking a copy against what was shown; and the note after a copy. */
   let lastAcross = null;
   let acrossNote = null;
-  /** The skill Remove is asking about: { accountId, key, plan }. */
+  /** The skill Delete is asking about: { accountId, key, plan }. */
   let removing = null;
   /** The note after a skill was removed, or a plugin was turned off, on or uninstalled. */
   let pluginNote = null;
@@ -544,9 +544,9 @@ function createSkillsSection({ host, cache = skills.createCache(), usageCache = 
     try {
       await removeSkill(plan, everywhere, host.trash);
       const where = !everywhere ? 'Your other accounts keep it.' : plan.original ? "It's in the Trash, so you can put it back." : 'Its folder is linked from another place and stays there.';
-      note = { tone: 'ok', text: `/${s.name} removed from ${from}. ${where}` };
+      note = { tone: 'ok', text: `/${s.name} deleted from ${from}. ${where}` };
     } catch {
-      note = { tone: 'error', text: `/${s.name} could not be removed completely. Click Reveal folder to look at it.` };
+      note = { tone: 'error', text: `/${s.name} could not be deleted completely. Click Reveal folder to look at it.` };
     }
     cache.invalidate();
     pluginNote = { accountId: acc.id, note: { id: `remove-${++noteSeq}`, ...note } };

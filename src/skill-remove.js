@@ -1,4 +1,4 @@
-// Remove for a personal skill (the Skills view's details): what removing it touches, and doing it. The skill's folder
+// Delete for a personal skill (the Skills view's details): what removing it touches, and doing it. The skill's folder
 // goes to the Trash, never deleted for good. A skill can be one folder that several accounts use through links, so
 // planRemove() says which accounts have it and whether only this account can drop it. Run: npm test
 'use strict';

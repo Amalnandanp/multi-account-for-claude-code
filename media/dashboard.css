@@ -589,6 +589,9 @@ body.vscode-light .dc-state.ok .i, body.vscode-high-contrast-light .dc-state.ok 
 .dc-text { max-height: 260px; margin: 0; padding: 8px 10px; overflow: auto; border-radius: 4px; background: var(--soft); font-family: var(--vscode-editor-font-family, monospace); font-size: 11px; line-height: 16px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .dc-text:focus-visible { outline: 1px solid var(--vscode-focusBorder, var(--lilac)); }
 .sk-dialog .sk-callout, .sk-dialog p { margin: 0; }
+/* Delete a personal skill: a red outline; the button that confirms is filled (.btn.remove). */
+.btn.ghost.sk-delete { border-color: var(--error); color: var(--error); }
+.btn.ghost.sk-delete:hover { background: color-mix(in srgb, var(--error) 14%, transparent); }
 .sk-plugin { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: 6px; }
 .sk-plugin h3 { margin: 0; font-size: 12px; font-weight: 600; }
 .sk-plugin p { margin: 0; font-size: 11px; line-height: 16px; }

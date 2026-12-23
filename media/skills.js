@@ -623,20 +623,20 @@
       </section>`;
   }
 
-  /** Remove for a personal skill: asks first, naming the accounts that lose it (data.removing, from the host). */
+  /** Delete for a personal skill: asks first, naming the accounts that lose it (data.removing, from the host). */
   function removeBlock(s, d, esc) {
     const r = d.removing;
     if (!r || r.key !== s.key) return '';
     const many = r.labels.length > 1;
     const what = r.stays ? 'Its folder is linked from another place and stays there.' : 'Its folder goes to the Trash, so you can put it back.';
-    const btn = (all, label, main) => `<button type="button" class="btn${main ? '' : ' ghost'}" data-act="skills-remove" data-do="${all ? 'all' : 'here'}" data-id="${esc(s.key)}">${esc(label)}</button>`;
+    const btn = (all, label, main) => `<button type="button" class="btn ${main ? 'remove' : 'ghost sk-delete'}" data-act="skills-remove" data-do="${all ? 'all' : 'here'}" data-id="${esc(s.key)}">${esc(label)}</button>`;
     return `
       <section class="sk-plugin" role="alertdialog" aria-labelledby="sk-rm-t">
-        <h3 id="sk-rm-t">Remove /${esc(s.name)}${many ? '' : ` from ${esc(view.account.label)}`}?</h3>
-        ${many ? `<p>${count(r.labels.length)} accounts use this one copy: ${esc(r.labels.join(', '))}.${r.here ? '' : ' Removing it takes it out of all of them.'}</p>` : ''}
+        <h3 id="sk-rm-t">Delete /${esc(s.name)}${many ? '' : ` from ${esc(view.account.label)}`}?</h3>
+        ${many ? `<p>${count(r.labels.length)} accounts use this one copy: ${esc(r.labels.join(', '))}.${r.here ? '' : ' Deleting it takes it out of all of them.'}</p>` : ''}
         <p class="muted">${r.here ? `Only ${esc(view.account.label)}: the other accounts keep it. All accounts: ${what.charAt(0).toLowerCase()}${what.slice(1)}` : what}</p>
         <div class="btns">
-          ${r.here ? btn(false, `Only ${view.account.label}`, true) + btn(true, 'All accounts') : btn(true, many ? 'Remove from all' : 'Remove', true)}
+          ${r.here ? btn(false, `Only ${view.account.label}`, true) + btn(true, 'All accounts') : btn(true, many ? 'Delete from all' : 'Delete', true)}
           ${canSet(s) && s.state !== 'off' ? `<button type="button" class="btn ghost" data-act="skills-remove-off" data-id="${esc(s.key)}">Turn off instead</button>` : ''}
           <button type="button" class="btn ghost" data-act="skills-remove-cancel">Cancel</button>
         </div>
@@ -701,7 +701,7 @@
           <button type="button" class="btn ghost" data-act="skills-reveal" data-id="${esc(s.key)}">${icon('folder', 'xs')}Reveal folder</button>
           <span data-tip="${esc(s.chatBlock || `Opens a Claude chat with /${s.name} typed in. Nothing is sent until you send it.`)}" data-tip-wide><button type="button" class="btn ghost" data-act="skills-use" data-id="${esc(s.key)}"${s.chatBlock ? ' disabled' : ''}>${icon('sparkle', 'xs')}Use in chat</button></span>
           ${s.review ? `<span data-tip="${esc(`Opens a Claude chat that reviews this skill: problems, what's missing and what can go. ${s.review === 'edit' ? 'It changes only what you pick.' : ''} Nothing is sent until you send it.`.replace('  ', ' '))}" data-tip-wide><button type="button" class="btn ghost" data-act="skills-review" data-id="${esc(s.key)}">${icon('book', 'xs')}Review</button></span>` : ''}
-          ${s.canRemove && d.canRemove && !(d.removing && d.removing.key === s.key) ? `<button type="button" class="btn ghost" data-act="skills-remove-ask" data-id="${esc(s.key)}">${icon('trash', 'xs')}Remove</button>` : ''}
+          ${s.canRemove && d.canRemove && !(d.removing && d.removing.key === s.key) ? `<button type="button" class="btn ghost sk-delete" data-act="skills-remove-ask" data-id="${esc(s.key)}">${icon('trash', 'xs')}Delete</button>` : ''}
         </div>
       </aside>`;
   }
