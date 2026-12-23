@@ -300,10 +300,15 @@
   function redraw(focus) {
     const el = document.querySelector('.dash-body .dc');
     if (!el || !view) return;
+    const scrolls = [...el.querySelectorAll('[data-scroll]')].map((x) => [x.dataset.scroll, x.scrollTop]);
     el.outerHTML = render(view);
+    for (const [name, top] of scrolls) {
+      const x = document.querySelector(`.dash-body .dc [data-scroll="${name}"]`);
+      if (x) x.scrollTop = top;
+    }
     mounted(document.querySelector('.dash-body'));
     const f = focus && document.querySelector(focus);
-    if (f) f.focus();
+    if (f) f.focus({ preventScroll: true });
   }
 
   function close() {
@@ -331,7 +336,7 @@
       clearTimeout(asking);
       // Rows that only fly past while scrolling are not asked for.
       if (onScreen.size) asking = setTimeout(ask, 150);
-    }, { rootMargin: '150px 0px' });
+    }, { rootMargin: '150px 0px', scrollMargin: '150px 0px' });
     rows.forEach((el) => watcher.observe(el));
   }
 
@@ -351,7 +356,11 @@
     });
   }
 
-  const search = () => view.post({ type: 'discover:search', q: ui.q || '' });
+  function search() {
+    const list = document.querySelector('.dash-body .dc-wrap');
+    if (list) list.scrollTop = 0; // New results are read from the top.
+    view.post({ type: 'discover:search', q: ui.q || '' });
+  }
   const live = () => view && view.data && view.data.discover;
 
   if (window.addEventListener) window.addEventListener('message', ({ data }) => data && data.type === 'discover:rows' && patch(data));

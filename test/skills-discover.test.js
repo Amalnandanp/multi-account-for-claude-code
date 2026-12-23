@@ -416,6 +416,8 @@ const available = [
     // The name's click area stays inside its cell: without a positioned cell it covers the whole page.
     const css = fs.readFileSync(path.join(ROOT, 'media', 'dashboard.css'), 'utf8');
     assert(/\.dc-table \.dc-name \{ position: relative;/.test(css));
+    // The results and the details scroll separately in a wide window.
+    assert(/min-width: 901px[^@]*\.dc-split \.dc-wrap \{[^}]*overflow: auto/.test(css) && html.includes('data-scroll="discover-list"'));
     // The install pop-up.
     view.render(v({ ...last, discover: { ...d, picked: { ...d.picked, id: 'skill:x', name: 'x', state: '' } } }));
     click({ act: 'discover-install', id: 'skill:x' });

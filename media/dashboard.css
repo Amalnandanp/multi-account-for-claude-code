@@ -582,6 +582,22 @@ body.vscode-high-contrast .sk-tab.on, body.vscode-high-contrast-light .sk-tab.on
 .dc-src input { width: 13px; height: 13px; margin: 0; accent-color: var(--lilac); }
 .dc .sk-list { container: dc-list / inline-size; }
 .dc-wrap { overflow-x: auto; }
+/* Side by side, the page itself doesn't scroll: the results and the details each have their own scroll bar, at their own
+   right edge. A narrow or very low window has no room for that, so there the whole page scrolls. */
+@media (min-width: 901px) and (min-height: 460px) {
+  .dash:has(.sk-on-discover .dc-split) { height: 100vh; }
+  .dash:has(.sk-on-discover .dc-split) .dash-main { min-height: 0; }
+  .dash-body:has(.dc-split) { display: flex; flex-direction: column; min-height: 0; }
+  .sk-on-discover { flex: 1; min-height: 0; padding-bottom: 0; }
+  .sk-on-discover > .sk-tabs, .dc > * { flex: none; }
+  .sk-on-discover .dc, .dc > .dc-split { flex: 1; min-height: 0; }
+  .dc > .dc-split { grid-template-rows: minmax(0, 1fr); }
+  .dc-split .sk-list { display: flex; flex-direction: column; min-height: 0; }
+  .dc-split .sk-count { position: relative; z-index: 3; padding-bottom: 8px; background: var(--bg); }
+  .dc-split .dc-wrap { flex: 1; min-height: 0; overflow: auto; }
+  .dc-split .dc-table thead th { position: sticky; top: 0; z-index: 2; background: var(--bg); }
+  .dc-split .sk-side { position: static; align-self: stretch; max-height: none; }
+}
 /* Installs, Stars and Install keep their width and stay at the right edge; the name gives way first. */
 .dc-table { width: 100%; min-width: 430px; border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: 12px; }
 .dc-table th, .dc-table td { padding: 8px 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
@@ -614,7 +630,7 @@ body.vscode-high-contrast .sk-tab.on, body.vscode-high-contrast-light .sk-tab.on
 .dc-table .dc-star { right: 112px; width: 76px; }
 .dc-table .dc-installs { right: 188px; width: 84px; }
 .dc-table.no-stars .dc-installs { right: 112px; }
-@container dc-list (max-width: 700px) {
+@container dc-list (max-width: 860px) {
   .dc-table .dc-name { width: auto; }
   .dc-table .dc-by { width: 40px; }
   .dc-table .dc-maker-name { display: none; }
@@ -630,16 +646,18 @@ body.vscode-light .dc-state.ok .i, body.vscode-high-contrast-light .dc-state.ok 
 .dc-fail .sx-btn { margin-left: auto; }
 .dc .sk-change .link { margin-left: 8px; }
 .dc-h { margin: 4px 0 0; font-size: 12px; font-weight: 600; }
-.dc-file { min-width: 0; border-top: 1px solid var(--line); }
+.dc-file { --box: color-mix(in srgb, var(--vscode-foreground) 6%, var(--bg)); min-width: 0; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--box); }
 /* The row stays in view while the file under it scrolls, so it can be closed from anywhere. */
-.dc-read { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 6px; width: 100%; padding: 10px 0; border: 0; background: var(--bg); color: var(--ink); font: inherit; font-size: 12px; font-weight: 600; line-height: 16px; text-align: left; cursor: pointer; }
+.dc-read { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 6px; width: 100%; padding: 10px 12px; border: 0; border-radius: 7px; background: var(--box); color: var(--ink); font: inherit; font-size: 12px; font-weight: 600; line-height: 16px; text-align: left; cursor: pointer; }
 .dc-read .muted { margin-left: auto; font-size: 11px; font-weight: 400; }
 .dc-read .i { color: var(--muted); }
+.dc-read.open { border-bottom: 1px solid var(--line-strong); border-radius: 7px 7px 0 0; }
+.dc-file .sk-callout { margin: 0 12px 12px; }
 .dc-read.open .i { transform: rotate(90deg); }
 .dc-read:hover span:not(.i, .muted) { text-decoration: underline; }
 .dc-read:focus-visible { outline: 1px solid var(--vscode-focusBorder, var(--lilac)); outline-offset: -1px; }
 /* The SKILL.md preview (media/markdown.js). */
-.dc-md { padding: 4px 0 8px; font-size: 12px; line-height: 18px; overflow-wrap: anywhere; }
+.dc-md { padding: 12px; font-size: 12px; line-height: 18px; overflow-wrap: anywhere; }
 .dc-md > :first-child { margin-top: 0; }
 .dc-md > :last-child { margin-bottom: 0; }
 .dc-md p, .dc-md ul, .dc-md ol, .dc-md blockquote, .dc-md .md-code, .dc-md .md-table { margin: 0 0 10px; }
@@ -657,7 +675,7 @@ body.vscode-light .dc-state.ok .i, body.vscode-high-contrast-light .dc-state.ok 
 .dc-md hr { margin: 14px 0; border: 0; border-top: 1px solid var(--line-strong); }
 .dc-md code, .dc-md pre { font-family: var(--vscode-editor-font-family, monospace); font-size: 11px; }
 .dc-md code { padding: 1px 4px; border-radius: 3px; background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent); color: inherit; }
-.md-code { overflow-x: auto; border: 1px solid var(--line); border-radius: 4px; background: var(--soft); }
+.md-code { overflow-x: auto; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); }
 .md-code pre { margin: 0; padding: 8px 10px; line-height: 16px; white-space: pre; }
 .md-lang { display: block; padding: 6px 10px 0; color: var(--muted); font-size: 10px; line-height: 14px; }
 .md-table { overflow-x: auto; }
