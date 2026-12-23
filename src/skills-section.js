@@ -89,7 +89,7 @@ const reviewPrompt = (file, kind) =>
     '- fixed steps where the order doesn\'t matter (exact steps are right when a mistake is costly or the order counts)',
     '- no way to check the result',
     '- explanations of things you already know',
-    "Keep what works. List only what would make a real difference, not matters of taste. If there is nothing, say \"This skill looks good. Nothing to change.\" and stop.",
+    "Many skills need no changes. List a finding only if the skill would likely go wrong in normal use without it: no rare cases, extra detail or matters of taste. If there is nothing, say \"This skill looks good. Nothing to change.\" and stop.",
     '',
     'Number the findings from 1 across these headings, and leave out a heading with none:',
     '**Problems**: the line numbers, what is wrong, the text now and the text you suggest',
