@@ -282,7 +282,7 @@
     };
     return `<div class="dc-srcs" role="group" aria-label="Show results from"><span class="muted">Show results from</span>
       ${box('plugins', 'Claude Code plugins', "Claude Code's own plugin list. A plugin can hold several skills.")}
-      ${box('web', 'skills.sh', 'Sends your search words to skills.sh and gets stars, descriptions, pictures and files from GitHub. Untick it to search only Claude Code\'s own list.')}</div>`;
+      ${box('web', 'skills.sh', 'Sends your search words to skills.sh and gets stars, descriptions, pictures and files from GitHub. Anyone can publish there, so read a skill before you install it.')}</div>`;
   }
 
   function render(v) {
@@ -294,9 +294,8 @@
     const side = details(d, v);
     return `
       <div class="dc">
-        ${d.sources.web ? `<div class="sk-note-bar"><p class="sk-change sk-change-info">${icon('info', 'xs')}<span>Anyone can publish on skills.sh, so read a skill before you install it.</span></p></div>` : ''}
         <form class="dc-search" role="search">
-          <span class="sk-search-box">${icon('search', 'xs')}<input type="search" class="sk-search" data-act="discover-q" placeholder="What should the skill do? For example: changelog" aria-label="Search for skills to install" value="${esc(ui.q)}" maxlength="100" spellcheck="false"></span>
+          <span class="sk-search-box">${icon('search', 'sm')}<input type="search" class="sk-search" data-act="discover-q" placeholder="Search skills" aria-label="Search for skills to install" value="${esc(ui.q)}" maxlength="100" spellcheck="false"></span>
           <button type="button" class="btn" data-act="discover-search">Search</button>
         </form>
         ${sources(d, v)}

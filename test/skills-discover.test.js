@@ -390,7 +390,7 @@ const available = [
     d = await send({ type: 'discover:pick', id: skillId });
     html = view.render(v({ ...last, discover: { ...d, picked: { ...d.picked, description: '<script>', skill: { ...d.picked.skill, description: '<script>Writes a changelog' } } } }));
     assert(!html.includes('<script>') && html.includes('&lt;script&gt;'), 'text from the web is escaped');
-    for (const t of ['results for “changelog”', 'Claude Code plugins', 'skills.sh', '41,315', '1.8K', '1,820', '14 Nov 2026', 'Has a file Claude can run: scripts/collect.sh', 'Open on GitHub', 'Turn on', 'Writes a changelog', '>Writing<', '>Development<', 'Anyone can publish on skills.sh', 'data-icon="search"', 'src="https://avatars.githubusercontent.com/u/77?s=40"']) assert(html.includes(t), t);
+    for (const t of ['results for “changelog”', 'Claude Code plugins', 'skills.sh', '41,315', '1.8K', '1,820', '14 Nov 2026', 'Has a file Claude can run: scripts/collect.sh', 'Open on GitHub', 'Turn on', 'Writes a changelog', '>Writing<', '>Development<', 'Anyone can publish there, so read a skill', 'data-icon="search"', 'src="https://avatars.githubusercontent.com/u/77?s=40"']) assert(html.includes(t), t);
     assert(html.indexOf('Single skills') < html.indexOf('A plugin can hold several skills</span></th>'), 'skills.sh comes first');
     // A picture that can't load leaves the letter.
     const img = { tagName: 'IMG', dataset: { owner: '77' }, remove() { this.gone = true; }, classList: { add() {} } };
@@ -398,7 +398,7 @@ const available = [
     assert(img.gone && !view.render(v(last)).includes('avatars.githubusercontent.com/u/77'));
     const none = { ...last, discover: { ...d, q: 'zzz', plugins: { state: 'ok', total: 0, rows: [] }, skills: null, picked: null, sources: { plugins: true, web: false } } };
     html = view.render(v(none));
-    assert(html.includes('No skills found for “zzz”.') && html.includes('Tick skills.sh to look at more skills.') && html.includes('Keep at least one ticked') && !html.includes('Anyone can publish') && !html.includes('avatars.'));
+    assert(html.includes('No skills found for “zzz”.') && html.includes('Tick skills.sh to look at more skills.') && html.includes('Keep at least one ticked') && !html.includes('avatars.'));
     html = view.render(v({ ...last, discover: { ...d, skills: { state: 'error', total: 0, rows: [] } } }));
     assert(html.includes("Couldn&#39;t reach skills.sh. The results below are from Claude Code&#39;s own list.") && html.includes('data-act="discover-again" data-id="web"') && html.includes('release-tools'));
     // Before the first search: quick searches; a click searches for that word.

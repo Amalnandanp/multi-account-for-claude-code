@@ -358,8 +358,6 @@ body.vscode-high-contrast .sk-set-on, body.vscode-high-contrast-light .sk-set-on
 .sk-change .i { margin-top: 2px; }
 .sk-change .icon-btn { width: 18px; height: 18px; }
 .sk-change-ok { border-color: var(--toast-line); background: var(--toast-bg); color: var(--toast-fg); }
-.sk-change-info { --blue: var(--vscode-editorInfo-foreground, #3794ff); border-color: color-mix(in srgb, var(--blue) 55%, transparent); background: color-mix(in srgb, var(--blue) 12%, var(--bg)); color: var(--ink); }
-.sk-change-info > .i { color: var(--blue); }
 .sk-change-warn { border-color: var(--lilac); color: var(--lilac-text); }
 .sk-change-error { border-color: var(--error); color: var(--error); }
 
@@ -590,7 +588,10 @@ body.vscode-high-contrast .sk-tab.on, body.vscode-high-contrast-light .sk-tab.on
 .dc { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .dc-search { display: flex; gap: 8px; align-items: center; margin: 0; padding: 0 24px; }
 .dc-search .sk-search-box { flex: 1; width: auto; min-width: 0; }
-.dc-search .sk-search { max-width: none; }
+/* Searching is what this tab is for: a bigger box than the filters elsewhere. */
+.dc-search .sk-search { max-width: none; height: 38px; padding-left: 36px; border-radius: 8px; font-size: 14px; }
+.dc-search .sk-search-box > .i { left: 12px; }
+.dc-search .btn { height: 38px; padding: 0 18px; border-radius: 8px; font-size: 13px; }
 .dc-srcs { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; padding: 0 24px; font-size: 12px; line-height: 16px; }
 .dc-src, .dc-src label { display: inline-flex; align-items: center; gap: 6px; }
 .dc-src label { cursor: pointer; }
