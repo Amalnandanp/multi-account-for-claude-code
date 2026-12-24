@@ -128,4 +128,4 @@ function readable(name) {
   return { title: words(server), plugin };
 }
 
-module.exports = { parseList, readable, groupOf, stripAnsi, SAFE_NAME };
+module.exports = { parseList, readable, words, groupOf, stripAnsi, SAFE_NAME };

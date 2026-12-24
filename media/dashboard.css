@@ -804,41 +804,44 @@ body.vscode-light .dc-state.ok .i, body.vscode-high-contrast-light .dc-state.ok 
   .dc-table th:first-child, .dc-table td:first-child { padding-left: 16px; }
 }
 
-/* ---------- Connectors section (media/connectors.js) ---------- */
-.cn { display: grid; gap: 14px; max-width: 880px; padding: 0 24px 24px; }
-.cn-count { display: flex; align-items: center; gap: 4px; margin: 0; color: var(--muted); font-size: 11px; line-height: 16px; }
-.cn-note:empty { display: none; }
-.cn-group { display: grid; gap: 8px; }
-.cn-group h2 { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 12px; font-weight: 600; }
+/* ---------- Connectors section (media/connectors.js) ----------
+   The bar, filters, table and details are the Skills section's (.sk-*); only what differs is here. */
+.sk-dot-failed { background: var(--error); }
+.sk-summary.cn-summary { grid-template-columns: minmax(0, 1fr); }
+.cn-says { display: grid; gap: 8px; padding: 0 24px; }
+.cn .spin { display: inline-flex; }
+.cn .sk-count .spin { margin-right: 4px; vertical-align: -2px; }
+.sk-table.cn-table th:first-child { width: auto; }
+.sk-table.cn-table th:nth-child(2) { width: 150px; }
+.sk-table.cn-table th:last-child { width: 132px; }
+.sk-table.cn-table th.sk-group-head { width: auto; padding: 0; }
+.cn-table .sk-row td.sk-c-name { height: 32px; padding-left: 64px; }
+.cn-table .sk-row .sk-ico { left: 24px; }
+.cn-table .sk-name { font-family: inherit; }
+.cn-table .sk-row td.cn-act { position: relative; z-index: 1; }
+.cn-group { display: flex; align-items: center; gap: 6px; background: color-mix(in srgb, var(--soft) 45%, transparent); }
+.cn-group .sk-group-btn { width: auto; padding-right: 0; background: none; }
+.cn-group .sk-group-btn[aria-disabled="true"] { cursor: default; }
+.cn-manage { display: inline-flex; align-items: center; gap: 4px; margin: 0 24px 0 auto; font-size: 11px; }
 .cn-n { padding: 0 6px; border-radius: 8px; background: var(--soft); color: var(--muted); font-size: 10px; font-weight: 400; line-height: 16px; }
-.cn-list { margin: 0; padding: 0; border: 1px solid var(--line-strong); border-radius: 8px; list-style: none; }
-.cn-row { display: grid; grid-template-columns: 28px minmax(0, 1fr) 130px 160px; align-items: center; gap: 4px 12px; padding: 9px 12px; }
-.cn-row + .cn-row { border-top: 1px solid var(--line); }
-.cn-ico { display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; overflow: hidden; border-radius: 6px; background: var(--soft); color: var(--muted); }
-.cn-ico img { width: 20px; height: 20px; object-fit: contain; }
-.cn-ico.letter { background: var(--lilac-fill); color: var(--ink); font-size: 13px; font-weight: 600; }
-.cn-main { display: grid; gap: 1px; min-width: 0; }
-.cn-title, .cn-from { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.cn-title { font-size: 12px; font-weight: 600; }
-.cn-from { color: var(--muted); font-size: 11px; }
-.cn-also { color: var(--muted); font-size: 11px; line-height: 15px; }
-.cn-status { display: inline-flex; align-items: center; gap: 5px; }
-.cn-pill { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border: 1px solid var(--pill-line); border-radius: 4px; color: var(--muted); font-size: 10px; font-weight: 500; white-space: nowrap; }
+.cn-pill { display: inline-flex; flex: none; align-items: center; height: 20px; padding: 0 8px; border: 1px solid var(--pill-line); border-radius: 4px; color: var(--muted); font-size: 10px; font-weight: 500; white-space: nowrap; }
 .cn-ok { border-color: var(--ok-bg); background: var(--ok-bg); color: var(--ok-fg); }
 .cn-todo { border-color: var(--lilac); color: var(--lilac-text); }
 .cn-warn { border-color: color-mix(in srgb, var(--full-warm) 55%, transparent); color: var(--full-warm); }
 .cn-bad { border-color: color-mix(in srgb, var(--error) 55%, transparent); color: var(--error); }
-.cn-act { justify-self: end; }
 .cn-btn { padding: 4px 10px; white-space: nowrap; }
-.cn .spin { display: inline-flex; }
-.cn-confirm { grid-column: 1 / -1; display: grid; gap: 8px; margin-top: 6px; padding: 12px 14px; border: 1px solid var(--error); border-radius: 6px; font-size: 12px; }
+.cn-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.cn-head h2 { min-width: 0; font-family: inherit; font-size: 15px; line-height: 20px; }
+.cn-confirm { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--error); border-radius: 6px; font-size: 12px; }
 .cn-confirm p { margin: 0; line-height: 16px; }
-.cn-foot { margin: 0; color: var(--muted); font-size: 11px; line-height: 15px; }
+.cn-foot { margin: 0; padding: 12px 24px; color: var(--muted); font-size: 11px; line-height: 15px; }
 .cn-empty { max-width: 520px; margin: 0 auto; }
 body.vscode-high-contrast .cn-ok, body.vscode-high-contrast-light .cn-ok { border-color: var(--vscode-contrastBorder, var(--ink)); background: transparent; color: var(--ink); }
-@media (max-width: 720px) {
-  .cn { padding: 0 16px 16px; }
-  .cn-row { grid-template-columns: 28px minmax(0, 1fr) auto; }
-  .cn-act { grid-column: 2 / -1; justify-self: start; }
-  .cn-act:empty { display: none; }
+@media (max-width: 560px) {
+  .cn-says, .cn .sk-note-bar { padding: 0 16px; }
+  .sk-table.cn-table th:nth-child(2) { width: 118px; }
+  .sk-table.cn-table th:last-child { width: 92px; }
+  .cn-table .sk-row td.sk-c-name { padding-left: 52px; }
+  .cn-table .sk-row .sk-ico { left: 16px; }
+  .cn-manage { margin-right: 16px; }
 }

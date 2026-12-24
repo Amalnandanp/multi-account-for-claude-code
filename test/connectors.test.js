@@ -21,6 +21,7 @@ odd: https://odd.example (SSE) - ✘ Failed to connect — SOMETHING_NEW: SECRET
 later: https://later.example (HTTP) - ~ Sleeping SECRET5
 script: sh -c echo one
 TOKEN2: two SECRET6 - ✔ Connected
+mine: https://mine.example/SECRET7 (HTTP) - ! Needs authentication
 planted: evil - ⏸ Pending approval (run \`claude\` here and approve when asked)
 
 MCP config diagnostics ⚠
@@ -92,13 +93,17 @@ For help configuring MCP servers, see: https://example.com
   await dash.load('connectors');
   assert.deepStrictEqual(last.groups.map((g) => [g.id, g.rows.length]), [['claudeai', 2], ['plugin', 4], ['added', last.groups[2].rows.length]]);
   assert(!/SECRET|https?:|docker|\/opt\/run|plugin:|folder not trusted/.test(JSON.stringify(last)), 'no address, command or internal name reaches the view');
-  const btn = (t) => (row(t).button || {}).act;
+  const btn = (t) => row(t).actions.map((a) => `${a.act} (${a.label})`).join(', ');
   assert.deepStrictEqual(
-    ['Gmail', 'Team: Wiki', 'Slack', 'Linear', 'Google Calendar', 'Runner', 'scanner', 'down', 'later'].map((t) => `${t}: ${btn(t)}`),
-    ['Gmail: manage', 'Team: Wiki: manage', 'Slack: login', 'Linear: logout', 'Google Calendar: undefined', 'Runner: undefined', 'scanner: remove', 'down: remove', 'later: remove']
+    ['Gmail', 'Team: Wiki', 'Slack', 'Linear', 'Google Calendar', 'Runner', 'scanner', 'down', 'later', 'mine'].map((t) => `${t}: ${btn(t)}`),
+    ['Gmail: manage (Manage on claude.ai)', 'Team: Wiki: manage (Sign in)', 'Slack: login (Sign in)', 'Linear: logout (Sign out)', 'Google Calendar: ', 'Runner: ', 'scanner: remove (Remove)', 'down: remove (Remove)', 'later: remove (Remove)', 'mine: login (Sign in), remove (Remove)']
   );
-  assert.strictEqual(row('Slack').label, 'Needs sign-in');
-  assert.strictEqual(row('Slack').from, 'From the design plugin');
+  for (const r of last.groups.flatMap((g) => g.rows)) assert.strictEqual(r.actions.some((a) => a.label === 'Sign in'), r.state === 'needs-auth', `${r.title}: Sign in exactly where one is needed`);
+  assert.strictEqual(row('Slack').label, 'Plugin not signed in', "the claude.ai one may be connected, so the plugin's says it is the plugin's");
+  assert.strictEqual(row('Team: Wiki').label, 'Needs sign-in');
+  assert(/on claude\.ai.*Refresh/.test(row('Team: Wiki').reason));
+  assert.strictEqual(row('Slack').from, 'Design plugin');
+  assert.deepStrictEqual([row('Slack').about, row('Team: Wiki').about, row('scanner').about, row('scanner').type], ['Read channels and send messages', '', '', 'Program on this computer']);
   assert.deepStrictEqual(last.groups.flatMap((g) => g.rows).filter((r) => r.maybeClaudeai).map((r) => r.title), ['Slack'], "a plugin's connector seen through claude.ai says so");
   assert.strictEqual(row('Slack').img, 'data:image/png;base64,BB==');
   assert.strictEqual(row('down').reason, 'Nothing answered at its address.');
@@ -110,13 +115,15 @@ For help configuring MCP servers, see: https://example.com
   time += 6 * 60000;
   await dash.load('connectors');
   assert.strictEqual(calls.length, 3, 'an old list is checked again');
-  console.log('PASS three groups, one button each, kept list, nothing private in the data');
+  console.log('PASS three groups, what each connector offers, kept list, nothing private in the data');
 
   // ---------- messages that must not do anything ----------
   calls.length = 0;
   await send('remove', 'plugin:design:slack');
   await send('remove', 'claude.ai Gmail');
   await send('login', 'scanner');
+  await send('login', 'down');
+  await send('logout', 'mine');
   await send('login', 'claude.ai Team: Wiki');
   await send('logout', 'plugin:design:slack');
   await section.onMessage({ type: 'connectors:remove', key: 'scanner', name: 'scanner' }, acc, dash);
@@ -127,7 +134,7 @@ For help configuring MCP servers, see: https://example.com
   assert.deepStrictEqual(opened, [MANAGE_URL]);
   list = '-e: x (HTTP) - ✔ Connected\na&b: x (HTTP) - ✔ Connected\n';
   await dash.load('connectors', true);
-  assert(last.groups[0].rows.every((r) => r.button === null), 'a name that could be read as an option or a command gets no button');
+  assert(last.groups[0].rows.every((r) => r.actions.length === 0), 'a name that could be read as an option or a command offers nothing');
   list = LIST;
   await dash.load('connectors', true);
   console.log('PASS only the action a row offers runs, by key, and only for the account shown');
@@ -150,7 +157,7 @@ For help configuring MCP servers, see: https://example.com
   list = LIST;
   await send('logout', 'plugin:design:slack');
   assert.strictEqual(calls[calls.length - 2], 'mcp logout plugin:design:slack');
-  assert(/^Signed out of Slack/.test(last.note.text) && btn('Slack') === 'login');
+  assert(/^Signed out of Slack/.test(last.note.text) && btn('Slack') === 'login (Sign in)');
   const closed = send('login', 'plugin:design:slack');
   await new Promise((r) => setTimeout(r, 5));
   loginEnds({ code: undefined });
@@ -158,7 +165,7 @@ For help configuring MCP servers, see: https://example.com
   assert.deepStrictEqual([last.note.tone, /wasn't finished/.test(last.note.text)], ['warn', true]);
   // Claude Code says "Signed out" also for a server without a sign-in.
   await send('logout', 'plugin:design:linear');
-  assert(/still connected/.test(last.note.text) && /\/plugin/.test(last.note.text) && btn('Linear') === undefined, 'no sign-in to clear: says so and drops the button');
+  assert(/still connected/.test(last.note.text) && /\/plugin/.test(last.note.text) && btn('Linear') === '', 'no sign-in to clear: says so and drops the button');
   console.log('PASS sign in and sign out: busy row, the result comes from a new list');
 
   // ---------- remove ----------
@@ -199,9 +206,8 @@ For help configuring MCP servers, see: https://example.com
   // ---------- the view ----------
   {
     const handlers = {};
-    const body = { innerHTML: '', querySelector: () => null };
     const win = {};
-    const document = { addEventListener: (t, f) => (handlers[t] = f), querySelector: () => body };
+    const document = { addEventListener: (t, f) => (handlers[t] = f), querySelector: () => null, querySelectorAll: () => [] };
     vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'media', 'connectors.js'), 'utf8'), { window: win, document, Date });
     const view = win.DashboardSections.connectors;
     const posted = [];
@@ -213,24 +219,76 @@ For help configuring MCP servers, see: https://example.com
     assert(/No connectors for Work &lt;b&gt; yet/.test(view.render(v({ data: blank }))));
     assert(/is signed out/.test(view.render(v({ data: { ...blank, signedIn: false } }))));
     list = LIST.replace('claude.ai Gmail', 'claude.ai <img src=x>');
-    const data = await section.load(acc, { force: true });
-    let html = view.render(v({ data }));
+    // A new section: the one above learned that Linear has no sign-in to clear.
+    const data = await createConnectorsSection({ host }).load(acc, { force: true });
+    const draw = (o) => view.render(v({ data, ...o }));
+    const total = data.groups.reduce((n, g) => n + g.rows.length, 0);
+    let html = draw();
     assert(html.includes('&lt;img src=x&gt;') && !html.includes('<img src=x>'), 'names are escaped');
     assert(!/\sstyle=|\son[a-z]+=/.test(html), 'no inline styles or scripts');
-    assert((html.match(/<h2 /g) || []).length === 3);
-    assert(/claude\.ai connectors aren(&#39;|')t listed/.test(view.render(v({ data: { ...data, signedIn: false } }))));
+    assert(/claude\.ai connectors aren(&#39;|')t listed/.test(draw({ data: { ...data, signedIn: false } })));
+    assert(view.actions(v({ data })).includes('Add connector</button>') && view.actions(v({ data: { ...data, signedIn: false } })) === '' && view.actions(v()) === '');
+
     const click = (act, id) => handlers.click({ target: { closest: () => ({ dataset: { act, id } }) } });
+    const table = (h) => h.slice(h.indexOf('<table'), h.indexOf('</table>'));
+    const side = (h) => h.slice(h.indexOf('class="sk-side"'));
+    const names = (h) => [...h.matchAll(/data-act="connectors-pick"[^>]*>([^<]*)</g)].map((m) => m[1]);
+    // The list has a Sign in button on every connector that needs one, and no other button.
+    assert.strictEqual(names(html).length, total);
+    const inList = [...table(html).matchAll(/data-act="connectors-(login|logout|remove|manage)" data-id="([^"]*)" aria-label="([^"]*)"/g)].map((m) => m[3]);
+    assert.deepStrictEqual(inList, ['Sign in to Team: Wiki on claude.ai', 'Sign in: Slack', 'Sign in: mine']);
+    // The counts of the bar add up, and a count filters the list.
+    const counts = [...html.matchAll(/data-act="connectors-part" data-id="([^"]*)"[\s\S]*?<b>(\d+)<\/b>/g)].map((m) => [m[1], Number(m[2])]);
+    assert.strictEqual(counts.reduce((n, c) => n + c[1], 0), total);
+    click('connectors-part', 'needs-auth');
+    assert.deepStrictEqual(names(draw()), ['Team: Wiki', 'Slack', 'mine']);
+    click('connectors-source', 'plugin');
+    assert.deepStrictEqual(names(draw()), ['Slack']);
+    const type = (q) => handlers.input({ target: { dataset: { act: 'connectors-search' }, value: q } });
+    type('nothing like this <b>');
+    html = draw();
+    assert(/No connectors match/.test(html) && /no-details/.test(html) && !html.includes('like this <b>'));
+    click('connectors-clear');
+    type('READ CHANNELS');
+    assert.deepStrictEqual(names(draw()), ['Slack'], 'the search reads what a connector is for, too');
+    click('connectors-clear');
+    assert.strictEqual(names(draw()).length, total);
+    // A closed group hides its rows, but never a match.
+    click('connectors-group', 'plugin');
+    assert(!names(draw()).includes('Slack') && names(draw()).includes('scanner'));
+    type('slack');
+    assert.deepStrictEqual(names(draw()), ['Slack']);
+    click('connectors-clear');
+    click('connectors-group', 'plugin');
+    // The details: what it is, why, and the actions the list leaves out.
+    click('connectors-pick', keyOf('plugin:design:slack'));
+    assert(/Plugin not signed in/.test(side(draw())) && /own copy of Slack/.test(side(draw())) && /Check on claude\.ai/.test(side(draw())) && /Design plugin/.test(side(draw())));
+    click('connectors-pick', keyOf('plugin:design:linear'));
+    assert(/connectors-logout/.test(side(draw())) && !/connectors-logout/.test(table(draw())));
+    click('connectors-pick', keyOf('down'));
+    assert(/Nothing answered at its address/.test(side(draw())) && /Check again/.test(side(draw())) && /connectors-remove/.test(side(draw())));
+    // Remove asks first; picking another connector drops the question.
     const key = keyOf('scanner');
-    click('connectors-remove', key);
-    assert(body.innerHTML.includes('role="alertdialog"') && posted.length === 0, 'Remove asks first');
+    const asks = () => draw().includes('role="alertdialog"');
+    click('connectors-pick', key);
+    click('connectors-remove', `${key}:d`);
+    assert(asks() && posted.length === 0, 'Remove asks first');
     click('connectors-remove-no', key);
-    assert(!body.innerHTML.includes('role="alertdialog"') && posted.length === 0, 'Cancel sends nothing');
-    click('connectors-remove', key);
+    assert(!asks() && posted.length === 0, 'Cancel sends nothing');
+    click('connectors-remove', `${key}:d`);
+    click('connectors-pick', keyOf('down'));
+    click('connectors-pick', key);
+    assert(!asks());
+    click('connectors-remove', `${key}:d`);
     click('connectors-remove-yes', key);
+    click('connectors-login', 'k:d');
     click('connectors-login', 'k');
-    click('connectors-manage');
-    assert.deepStrictEqual(posted, [{ type: 'connectors:remove', key }, { type: 'connectors:login', key: 'k' }, { type: 'connectors:manage' }]);
-    console.log('PASS the view: loading, error, empty and signed-out states, names escaped, Remove confirmed first');
+    click('connectors-manage', 'group');
+    assert.deepStrictEqual(posted, [{ type: 'connectors:remove', key }, { type: 'connectors:login', key: 'k' }, { type: 'connectors:login', key: 'k' }, { type: 'connectors:manage' }]);
+    // Another account starts without the last one's search and filters.
+    type('slack');
+    assert.strictEqual(names(draw({ account: { id: 'z', label: 'Z' } })).length, total);
+    console.log('PASS the view: every state, search, filters, groups, details, Sign in where needed, Remove confirmed first');
   }
 
   // ---------- through the extension, with a fake claude ----------

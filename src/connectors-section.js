@@ -3,7 +3,8 @@
 // looked up in the last list read for that account; names, addresses and commands never come from the webview, and only
 // readable names and statuses go to it.
 //
-//   Manage on claude.ai  opens MANAGE_URL; disconnecting there removes it everywhere
+//   Manage on claude.ai  opens MANAGE_URL; disconnecting there removes it everywhere. A claude.ai connector that needs a
+//                        sign-in has the same action, called Sign in: it is connected on that page
 //   Sign in              `claude mcp login <name>`, in a terminal: Claude Code refuses to start it without one
 //   Sign out             `claude mcp logout <name>`, which clears the saved sign-in
 //   Remove               `claude mcp remove -s user <name>`, after the view asked
@@ -12,7 +13,7 @@
 // starts no local program and a project's own connectors are not part of it. Run: npm test
 'use strict';
 const crypto = require('crypto');
-const { parseList, readable, SAFE_NAME } = require('./connectors');
+const { parseList, readable, words, SAFE_NAME } = require('./connectors');
 
 /** The claude.ai page that lists your connectors (the address Claude Code itself gives for them). */
 const MANAGE_URL = 'https://claude.ai/customize/connectors';
@@ -46,15 +47,43 @@ const FAIL_TEXT = {
 
 const keyOf = (name) => crypto.createHash('sha256').update(name).digest('hex').slice(0, 16);
 
-/** The one button of a row: { act, label } or null. noSignIn: connected, and known to have no sign-in to clear. */
-function buttonOf(s, noSignIn) {
-  if (s.group === 'claudeai') return { act: 'manage', label: 'Manage on claude.ai' };
-  if (!SAFE_NAME.test(s.name)) return null;
-  if (s.group === 'added') return { act: 'remove', label: 'Remove' };
-  if (s.transport !== 'web') return null;
-  if (s.status === 'needs-auth') return { act: 'login', label: 'Sign in' };
-  if ((s.status === 'connected' || s.status === 'partial') && !noSignIn) return { act: 'logout', label: 'Sign out' };
-  return null;
+/** What people use the best-known connectors for. Claude Code gives no description, so others show where they come from. */
+const ABOUT = {
+  asana: 'Read and update tasks',
+  atlassian: 'Work with Jira and Confluence',
+  box: 'Find and read your files',
+  canva: 'Find and create designs',
+  figma: 'Read and edit designs',
+  github: 'Work with repositories, issues and pull requests',
+  gmail: 'Read, search and draft emails',
+  'google calendar': 'See and create events',
+  'google docs': 'Read and write documents',
+  'google drive': 'Find and read your files',
+  'google sheets': 'Read and edit spreadsheets',
+  'google slides': 'Read and edit presentations',
+  hubspot: 'Look up contacts and deals',
+  intercom: 'Read customer conversations',
+  linear: 'Read and update issues',
+  'monday.com': 'Read and update boards',
+  notion: 'Search and edit pages',
+  sentry: 'Look into errors',
+  slack: 'Read channels and send messages',
+  webflow: 'Edit sites and their content',
+};
+
+/**
+ * Everything a connector offers, as [{ act, label }], the one to do next first. Signing in to a claude.ai connector
+ * happens on claude.ai, so it is `manage` there. noSignIn: connected, and known to have no sign-in to clear.
+ */
+function actionsOf(s, noSignIn) {
+  const manage = { act: 'manage', label: 'Manage on claude.ai' };
+  if (s.group === 'claudeai') return s.status === 'needs-auth' ? [{ act: 'manage', label: 'Sign in' }] : [manage];
+  if (!SAFE_NAME.test(s.name)) return [];
+  const list = [];
+  if (s.transport === 'web' && s.status === 'needs-auth') list.push({ act: 'login', label: 'Sign in' });
+  if (s.group === 'plugin' && s.transport === 'web' && (s.status === 'connected' || s.status === 'partial') && !noSignIn) list.push({ act: 'logout', label: 'Sign out' });
+  if (s.group === 'added') list.push({ act: 'remove', label: 'Remove' });
+  return list;
 }
 
 /**
@@ -69,13 +98,15 @@ function toRow(s, { icons = {}, claudeIcon = '', busy = '', noSignIn = false } =
   const { title, plugin } = readable(s.name);
   const [label, tone, tip] = STATUS[s.status] || STATUS.unknown;
   let reason = s.status === 'failed' ? FAIL_TEXT[s.reason] || tip : tip;
-  // Their one button is Remove, so say where signing in is.
-  if (s.group === 'added' && s.status === 'needs-auth') reason = 'Sign in to it in Claude Code with /mcp.';
-  if (s.group === 'claudeai' && s.status === 'needs-auth') reason = 'Sign in to it on claude.ai.';
-  const from = s.group === 'claudeai' ? 'claude.ai' : s.group === 'plugin' ? `From the ${plugin} plugin` : s.transport === 'local' ? 'Program on this computer' : s.transport === 'web' ? 'Web address' : 'Added by you';
+  if (s.group === 'claudeai' && s.status === 'needs-auth') reason = 'You sign in to it on claude.ai. When you are done there, select Refresh here.';
+  const type = s.transport === 'local' ? 'Program on this computer' : s.transport === 'web' ? 'Web address' : '';
+  const from = s.group === 'claudeai' ? 'claude.ai' : s.group === 'plugin' ? `${words(plugin)} plugin` : 'Added by you';
+  // A name someone typed can be anything, so only connectors from claude.ai and plugins are described.
+  const about = s.group === 'added' ? '' : (Object.prototype.hasOwnProperty.call(ABOUT, title.toLowerCase()) && ABOUT[title.toLowerCase()]) || '';
+  const state = s.status === 'partial' ? 'connected' : Object.prototype.hasOwnProperty.call(STATUS, s.status) ? s.status : 'unknown';
   const img = s.group === 'claudeai' ? claudeIcon : s.group === 'plugin' ? icons[plugin] || '' : '';
   const symbol = s.group === 'claudeai' ? 'cloud' : s.group === 'added' ? (s.transport === 'local' ? 'terminal' : 'plug') : '';
-  return { key: keyOf(s.name), group: s.group, title, from, img, symbol, status: s.status, label, tone, reason, button: buttonOf(s, noSignIn), busy };
+  return { key: keyOf(s.name), group: s.group, title, from, about, type, img, symbol, state, label, tone, reason, actions: actionsOf(s, noSignIn), busy };
 }
 
 const oldCli = (r) => /unknown command|unknown option|too many arguments/i.test(`${r.stderr}${r.stdout}`);
@@ -224,7 +255,11 @@ function createConnectorsSection({ host, now = Date.now }) {
       );
       const listed = new Set(rows.filter((r) => r.group === 'claudeai').map((r) => r.title.toLowerCase()));
       const ever = everTitles(host.everConnected && host.everConnected(acc));
-      for (const r of rows) r.maybeClaudeai = r.group === 'plugin' && ever.has(r.title.toLowerCase()) && !listed.has(r.title.toLowerCase());
+      for (const r of rows) {
+        r.maybeClaudeai = r.group === 'plugin' && ever.has(r.title.toLowerCase()) && !listed.has(r.title.toLowerCase());
+        // The one from claude.ai can be connected while the plugin's own copy isn't, so say which one this is.
+        if (r.maybeClaudeai && r.state === 'needs-auth') r.label = 'Plugin not signed in';
+      }
       const data = {
         signedIn: !!host.signedIn(acc),
         checkedAt: list.at,
@@ -246,9 +281,8 @@ function createConnectorsSection({ host, now = Date.now }) {
       const list = lists.get(idOf(acc));
       if (!kind || !list || typeof m.key !== 'string') return;
       const s = list.servers.find((x) => keyOf(x.name) === m.key);
-      // Only the action the row offers: a stale page can't remove a plugin's connector or sign in to a claude.ai one.
-      const b = s && buttonOf(s, noSignIn.has(`${idOf(acc)}\n${s.name}`));
-      if (!b || b.act !== kind) return;
+      // Only what the connector offers: a stale page can't remove a plugin's connector or sign in to a claude.ai one.
+      if (!s || !actionsOf(s, noSignIn.has(`${idOf(acc)}\n${s.name}`)).some((a) => a.act === kind)) return;
       notes.delete(acc.id);
       return { login, logout, remove }[kind](s, acc, dash);
     },
@@ -260,4 +294,4 @@ function createConnectorsSection({ host, now = Date.now }) {
   };
 }
 
-module.exports = { createConnectorsSection, toRow, buttonOf, keyOf, MANAGE_URL };
+module.exports = { createConnectorsSection, toRow, actionsOf, keyOf, MANAGE_URL };
