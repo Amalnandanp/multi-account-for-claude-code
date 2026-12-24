@@ -400,7 +400,10 @@ const available = [
     html = view.render(v(none));
     assert(html.includes('No skills found for “zzz”.') && html.includes('Tick skills.sh to look at more skills.') && html.includes('Keep at least one ticked') && !html.includes('avatars.'));
     html = view.render(v({ ...last, discover: { ...d, skills: { state: 'error', total: 0, rows: [] } } }));
-    assert(html.includes("Couldn&#39;t reach skills.sh. The results below are from Claude Code&#39;s own list.") && html.includes('data-act="discover-again" data-id="web"') && html.includes('release-tools'));
+    assert(html.includes("Couldn&#39;t reach skills.sh. Check your internet connection and try again. The results below are from Claude Code&#39;s own list.") && html.includes('data-act="discover-again" data-id="web"') && html.includes('release-tools'));
+    // With no plugin results to point at, only the connection is mentioned.
+    html = view.render(v({ ...last, discover: { ...d, plugins: null, skills: { state: 'error', total: 0, rows: [] }, picked: null } }));
+    assert(html.includes('Couldn&#39;t reach skills.sh. Check your internet connection and try again.') && !html.includes('The results below'));
     // Before the first search: quick searches; a click searches for that word.
     html = view.render(v({ ...last, discover: { ...d, q: '', plugins: null, skills: null, picked: null } }));
     const quick = [...html.matchAll(/data-act="discover-quick" data-id="([^"]+)"/g)].map((m) => m[1]);

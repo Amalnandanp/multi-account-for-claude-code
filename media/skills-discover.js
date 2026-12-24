@@ -161,10 +161,10 @@
     if (gs.every((g) => g.state === 'ok' && !g.rows.length)) {
       return `<div class="sk-none"><p><b>No skills found for “${esc(d.q)}”.</b></p><p>Check the spelling or try fewer words.${d.sources.web ? '' : ' Tick skills.sh to look at more skills.'}</p></div>`;
     }
-    const webFail = "Couldn't reach skills.sh. The results below are from Claude Code's own list.";
+    const webFail = "Couldn't reach skills.sh. Check your internet connection and try again.";
     return `<div class="sk-count" role="status">${esc(countLine(d))}</div><div class="dc-wrap" data-scroll="discover-list"><table class="dc-table${d.sources.web ? '' : ' no-stars'}">
       <thead><tr><th scope="col" class="dc-name">Name</th><th scope="col" class="dc-by"><span class="dc-maker-name">Made by</span></th><th scope="col" class="dc-n dc-installs">Installs</th>${d.sources.web ? '<th scope="col" class="dc-n dc-star">Stars</th>' : ''}<th scope="col" class="dc-act"><span class="sr-only">Install</span></th></tr></thead>
-      ${d.skills ? group('skills.sh', 'Single skills', d.skills, d, v, d.plugins && d.plugins.state === 'ok' ? webFail : "Couldn't reach skills.sh.") : ''}
+      ${d.skills ? group('skills.sh', 'Single skills', d.skills, d, v, d.plugins && d.plugins.state === 'ok' ? `${webFail} The results below are from Claude Code's own list.` : webFail) : ''}
       ${d.plugins ? group('Claude Code plugins', 'A plugin can hold several skills', d.plugins, d, v, "Claude Code's plugin list couldn't be read.") : ''}
     </table></div>`;
   }
