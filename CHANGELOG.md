@@ -12,7 +12,7 @@ All notable changes to Account Hub for Claude Code (formerly Account Hub for Cla
 ### Design and usability
 - **New skill** and **Discover skills** are now buttons on the title line of **Skills**, on every tab, followed by refresh and the account. The third card shows how many personal and project skills there are; click a count to see only those.
 - **skills.sh** is now ticked by default in **Discover skills**. If you unticked it, it stays unticked.
-- With one account, the dashboard shows its name instead of a menu with nothing to pick.
+- With one account, the dashboard shows its name in the same box without the arrow, as there is nothing to pick.
 
 ### Fixes
 - Usage now keeps up with Claude Code. While you use Claude, the status bar, **Accounts** and **Usage** update about once a minute; before, they could be up to 15 minutes behind, or wait until the window was reloaded.

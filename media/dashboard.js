@@ -59,8 +59,8 @@
       .map((x) => `<button type="button" role="menuitemradio" aria-checked="${x.id === a.id}" data-act="pick" data-id="${esc(x.id)}">${row(x)}</button>`)
       .join('');
     const many = list.length > 1;
-    // One account: nothing to pick, so its name is plain text, not something that looks like a menu.
-    if (!many) return `<div class="dash-picker dash-one">${row(a)}</div>`;
+    // One account: nothing to pick, so the same box shows its name with no arrow and is not a button.
+    if (!many) return `<div class="dash-picker"><span class="dash-pick dash-one">${row(a)}</span></div>`;
     return `
       <div class="dash-picker">
         <button type="button" class="dash-pick" data-act="menu" aria-haspopup="menu" aria-expanded="${menuOpen}"
