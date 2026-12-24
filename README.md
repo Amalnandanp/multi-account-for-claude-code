@@ -72,7 +72,7 @@ The window reloads so Claude Code starts with the new account. Untick **Reload w
 
 ### Manage your accounts
 
-![Account cards. Work with More details open: plan Max, organization Example Studio, the 5-hour session at 62% and the weekly limit at 35%, Under pace, with reset times. Work being renamed on its card. Personal with its More actions menu open: Activate this account, Rename, Open config folder, Sign out and Remove. Personal pinned to the project.](images/readme/feature-manage.webp)
+![Account cards. Work with More details open: plan Max, organization Example Studio, the 5-hour session at 62% and the weekly limit at 35%, Under pace, with reset times. Work being renamed on its card. Personal with its More actions menu open: Activate this account, Open terminal, Rename, Open config folder, Sign out and Remove. Personal pinned to the project.](images/readme/feature-manage.webp)
 
 Each card shows the name and email. The ring around the avatar fills as the 5-hour session is used; point at the card to see the exact %. Click the card (or **More details**) for the plan, the organization, how Claude signs in (subscription, API key, Bedrock…), and both limits with when they reset. Bars and the ring turn warm from 75%, peach from 90% and pale red at 100%.
 
@@ -129,7 +129,7 @@ Click **Open Dashboard** under your accounts to open Account Hub in an editor ta
 
 ### Manage alerts
 
-![The Settings view with its Switching and Usage alerts options, surrounded by handwritten example alerts, each pointing at the setting that controls it: 80% of the 5-hour limit, a 50% nudge, the weekly limit reached, a pinned-project reminder, the 5-hour limit reached and a sign-in that expires tomorrow.](images/readme/feature-alerts.webp)
+![The Settings view with its Switching, Usage alerts and Smart alerts options, surrounded by handwritten example alerts, each pointing at the setting that controls it: 80% of the 5-hour limit, a 50% nudge, the weekly limit reached, a pinned-project reminder, your account shown in the terminal, the 5-hour limit reached and a sign-in that expires tomorrow.](images/readme/feature-alerts.webp)
 
 - **Usage alerts:** A notification when the active account reaches an alert level of its 5-hour session or its weekly limit (80% and 100% by default, 50% optional), with a button to switch to another account. Each alert shows once per limit window.
 - **Sign-in expiry alert:** A warning a day before an account's sign-in expires, with "Sign in again".
