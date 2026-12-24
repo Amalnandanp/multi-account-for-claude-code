@@ -2,6 +2,11 @@
 
 All notable changes to Account Hub for Claude Code (formerly Account Hub for Claude, and Account Switcher for Claude). Each release groups its changes under **New features**, **Design and usability**, **Fixes**, **Security and privacy** and **Under the hood**.
 
+## 2.17.1 — 2026-12-25
+
+### Design and usability
+- When **Discover skills** can't reach skills.sh, the message now asks you to check your internet connection and try again.
+
 ## 2.17.0 — 2026-12-24
 
 ### New features
