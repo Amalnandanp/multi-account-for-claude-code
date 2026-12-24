@@ -281,11 +281,24 @@ button.dash-pick:hover { border-color: var(--lilac); }
 .sk-note { display: inline-flex; align-items: center; gap: 4px; margin-top: 4px; color: var(--muted); font-size: 10px; }
 .sk-none { display: grid; justify-items: center; gap: 6px; padding: 40px 24px; color: var(--muted); font-size: 12px; }
 .sk-none p { margin: 0; }
-.dc-start { display: grid; justify-items: center; gap: 6px; padding: 56px 24px; color: var(--muted); font-size: 12px; text-align: center; }
+.dc-start { display: grid; justify-items: center; gap: 6px; padding: 36px 24px 40px; color: var(--muted); font-size: 12px; text-align: center; }
 .dc-start p { margin: 0; }
 .dc-start b { color: var(--ink); font-size: 14px; font-weight: 600; }
-.dc-start .dash-empty-icon { margin-bottom: 6px; }
-.dc-quick { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 10px; }
+.dc-art { max-width: 100%; height: auto; margin-bottom: 10px; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.dc-art .glow { fill: var(--lilac-fill); opacity: .55; }
+.dc-art .card { fill: var(--card); stroke: var(--line-strong); stroke-width: 1.25; }
+.dc-art .card.back { opacity: .8; }
+.dc-art .chip { fill: var(--soft); }
+.dc-art .chip.on { fill: var(--lilac); }
+.dc-art .spark { fill: var(--card); }
+.dc-art .line { stroke: var(--line-strong); stroke-width: 4; }
+.dc-art .line.strong { stroke: var(--muted); }
+.dc-art .lens { fill: var(--bg); stroke: var(--lilac); stroke-width: 4; }
+.dc-art .handle { stroke: var(--lilac); stroke-width: 7; }
+.dc-art .tick { stroke: var(--lilac-text); stroke-width: 3.5; }
+.dc-art .star { fill: var(--lilac); }
+.dc-quick { display: grid; gap: 8px; margin-top: 10px; }
+.dc-quick-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 
 .sk-src {
   display: inline-flex;
