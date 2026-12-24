@@ -8,7 +8,7 @@ Include the extension version, your operating system and the steps to reproduce.
 
 ## Scope
 
-This extension switches the folder Claude Code uses (`CLAUDE_CONFIG_DIR`). It runs Claude Code's own `claude auth` command to sign in and out, and `claude -p /usage` to refresh usage numbers when they are old. That refresh starts no conversation, and it runs with customizations and project settings off, in an empty private folder. The extension never reads or stores tokens and makes no network calls of its own, except in Discover skills after the person ticks **skills.sh** as a source (off by default). Then it sends the search words to skills.sh and reads public data and profile pictures from GitHub, without a sign-in. Problems in Claude Code itself should go to Anthropic.
+This extension switches the folder Claude Code uses (`CLAUDE_CONFIG_DIR`). It runs Claude Code's own `claude auth` command to sign in and out, and `claude -p /usage` to refresh usage numbers, about once a minute while Claude is used. That refresh starts no conversation, and it runs with customizations and project settings off, in an empty private folder. The extension never reads or stores tokens and makes no network calls of its own, except when the person clicks **Search** in Discover skills with **skills.sh** ticked as a source (ticked by default). Then it sends the search words to skills.sh and reads public data and profile pictures from GitHub, without a sign-in. Problems in Claude Code itself should go to Anthropic.
 
 ## Supported versions
 

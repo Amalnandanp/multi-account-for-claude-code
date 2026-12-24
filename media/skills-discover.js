@@ -270,7 +270,7 @@
     };
     return `<div class="dc-srcs" role="group" aria-label="Show results from"><span class="muted">Show results from</span>
       ${box('plugins', 'Claude Code plugins', "Claude Code's own plugin list. A plugin can hold several skills.")}
-      ${box('web', 'skills.sh', 'Sends your search words to skills.sh and gets stars, descriptions, pictures and files from GitHub. Off until you tick it.')}</div>`;
+      ${box('web', 'skills.sh', 'Sends your search words to skills.sh and gets stars, descriptions, pictures and files from GitHub. Untick it to search only Claude Code\'s own list.')}</div>`;
   }
 
   function render(v) {

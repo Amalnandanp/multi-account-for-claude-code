@@ -66,12 +66,16 @@ body.vscode-high-contrast .nav-item.on, body.vscode-high-contrast-light .nav-ite
 .dash-head .icon-btn.done { color: var(--ink); }
 
 .dash-picker { position: relative; min-width: 0; }
+.dash-one { display: inline-flex; align-items: center; gap: 8px; max-width: 280px; height: 28px; font-size: 12px; }
+.dash-one .nm { overflow: hidden; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
 .dash-pick {
+  box-sizing: border-box;
+  height: 28px;
   display: inline-flex;
   align-items: center;
   gap: 8px;
   max-width: 280px;
-  padding: 4px 10px 4px 4px;
+  padding: 0 10px 0 4px;
   border: 1px solid var(--line-strong);
   border-radius: 6px;
   background: var(--field);
@@ -79,17 +83,17 @@ body.vscode-high-contrast .nav-item.on, body.vscode-high-contrast-light .nav-ite
   font-size: 12px;
   cursor: pointer;
 }
-.dash-pick[aria-disabled="true"] { cursor: default; }
-.dash-pick:not([aria-disabled="true"]):hover { border-color: var(--lilac); }
+.dash-pick:hover { border-color: var(--lilac); }
 .dash-pick:focus-visible { outline: 1px solid var(--vscode-focusBorder, var(--lilac)); outline-offset: 1px; }
 .dash-pick .nm { overflow: hidden; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
 .dash-pick .chev { display: inline-flex; flex: none; color: var(--muted); transform: rotate(90deg); }
 .dash-picker .av {
   flex: none;
+  box-sizing: border-box;
   display: grid;
   place-items: center;
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
   border: 1px solid var(--lilac);
   border-radius: 50%;
   background: var(--av-alt-bg);
@@ -126,7 +130,8 @@ body.vscode-high-contrast .nav-item.on, body.vscode-high-contrast-light .nav-ite
 .sk .faint, .sk-empty .faint { color: var(--faint); }
 .sk-summary { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, .7fr); gap: 12px; padding: 0 24px; }
 .sk-tile { display: grid; align-content: space-between; gap: 6px; padding: 7px 12px 9px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--card); }
-.dash-head .btn { flex: none; height: 28px; padding: 0 10px; white-space: nowrap; }
+.dash-head > .icon-btn { flex: none; box-sizing: border-box; width: 28px; height: 28px; border: 1px solid var(--line-strong); border-radius: 6px; }
+.dash-head .btn { flex: none; box-sizing: border-box; border-radius: 6px; height: 28px; padding: 0 10px; white-space: nowrap; }
 .sk-new { flex: none; white-space: nowrap; }
 .btn.line { background: transparent; border-color: var(--lilac); color: var(--lilac-text); }
 .btn.line:hover { background: var(--lilac-fill); filter: none; }

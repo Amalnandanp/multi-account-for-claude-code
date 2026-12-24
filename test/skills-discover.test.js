@@ -178,8 +178,10 @@ const available = [
   await dash.load();
   assert(!last.discover && last.canPlugins, 'nothing is read before the tab opens');
   let d = await send({ type: 'skills:tab', tab: 'discover' });
-  assert.deepStrictEqual([d.q, d.sources, d.plugins, d.skills], ['', { plugins: true, web: false }, null, null]);
-  assert.strictEqual(runs.length, 0, 'opening the tab searches nothing');
+  assert.deepStrictEqual([d.q, d.sources, d.plugins, d.skills], ['', { plugins: true, web: true }, null, null], 'both sources are ticked from the start');
+  assert(runs.length === 0 && web.calls.length === 0, 'opening the tab searches nothing and sends nothing');
+  d = await send({ type: 'discover:source', source: 'web', on: false });
+  assert(!d.sources.web && state.get(WEB_KEY) === false && web.calls.length === 0, 'unticked, and remembered');
 
   d = await send({ type: 'discover:search', q: '  changelog ' });
   assert.deepStrictEqual(d.plugins.rows.map((r) => [r.name, r.by, r.state, r.tag, r.owner]), [['release-tools', 'acme', '', 'Development', 0], ['git-helper', 'official', 'off', '', 0]], 'the tag is the one the marketplace gives; no picture without the tick');

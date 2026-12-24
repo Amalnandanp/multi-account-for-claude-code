@@ -93,7 +93,7 @@ The **Usage** view charts how an account uses its limits. With two or more accou
 - **Week:** One bar per day, from one weekly reset to the next. Today is bright, and dashed bars show the forecast. The card below says where the week is heading, your average day, your busiest day and how this week compares with last week.
 - **Models:** Which models used the most tokens this week, read from Claude Code's session files on this computer.
 
-History starts when you install the extension and is kept for 10 weeks. When the numbers are more than 10 minutes old, the extension asks Claude Code to fetch fresh ones in the background (`claude -p /usage`, which starts no conversation and uses nothing from your limits).
+History starts when you install the extension and is kept for 10 weeks. While you use Claude, the numbers are updated about once a minute; otherwise when they are more than 10 minutes old. The extension asks Claude Code for them in the background (`claude -p /usage`, which starts no conversation and uses nothing from your limits).
 
 ### Status bar
 
@@ -182,7 +182,7 @@ Claude Code keeps its login, settings and history in a config folder. By default
 ## Security and privacy
 
 - **No credentials pass through this extension.** Signing in and out is done by Claude Code's own `claude auth` command. Logins stay where Claude Code keeps them (the system keychain or the account folder).
-- **The internet only when you ask.** Account Hub makes no network calls of its own, except in **Discover skills** after you tick **skills.sh** (off by default). Then it sends your search words to skills.sh, and asks GitHub for stars, dates, descriptions, the makers' profile pictures and the files of a skill you open. No account details are sent, and anyone can publish on skills.sh, so read a skill before you install it.
+- **The internet only when you search.** Account Hub makes no network calls of its own, except when you click **Search** in **Discover skills** with **skills.sh** ticked (it is ticked by default; untick it to search only Claude Code's own list). Then it sends your search words to skills.sh, and asks GitHub for stars, dates, descriptions, the makers' profile pictures and the files of a skill you open. No account details are sent, and anyone can publish on skills.sh, so read a skill before you install it.
 - **Usage comes from Claude Code.** Usage numbers are read from the copy Claude Code saves in each account folder. To refresh that copy the extension runs `claude -p /usage`, so the request is Claude Code's, with hooks, plugins, MCP servers and project settings off, in an empty private folder. The Models view reads token counts from Claude Code's session files; the text of your conversations is never read into the extension's history. The dashboard finds skill runs in the same files and keeps only the skill's name, the time, who started it, the app and the project folder. To learn a model's context size it runs `claude -p /context` in the same way, which starts no conversation. Only Anthropic sign-in links (`claude.ai`, `claude.com`, `anthropic.com`) are shown or opened.
 - **Projects can't take control.** A project's settings cannot choose which account is used or which `claude` program runs, and terminals only ever get a folder that belongs to one of your accounts.
 - **Your terminal's setup file.** It changes only if you tick **Show the account on every terminal line** and agree to the line shown. Unticking removes that line and nothing else.

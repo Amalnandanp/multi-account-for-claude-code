@@ -793,13 +793,50 @@ function usageOf(acc, info) {
       percent: s.percent,
     };
   }
-  return { fetchedAt: cache.fetchedAtMs, limits, spend, updating: usageFetch.accountId === acc.id };
+  return { fetchedAt: cache.fetchedAtMs, limits, spend, updating: usageFetch.accountId === acc.id && !usageFetch.quiet };
 }
 
 /** Usage older than this is fetched again when the window is focused, at start-up and every few minutes. */
 const USAGE_STALE_MS = 10 * 60000;
 /** accountId: the account being fetched now; tried: id -> last attempt; unsupported: the CLI lacks the flags. */
-const usageFetch = { accountId: '', tried: new Map(), unsupported: false };
+const usageFetch = { accountId: '', quiet: false, tried: new Map(), failed: new Set(), unsupported: false };
+/** While Claude is being used: Claude Code itself fetches at most once a minute, so asking sooner changes nothing. */
+const USAGE_WORK_MS = 65000;
+const USAGE_TICK_MS = 20000;
+
+const fetchedAtOf = (acc) => {
+  const cache = readConfig(acc).cachedUsageUtilization;
+  return cache && typeof cache.fetchedAtMs === 'number' ? cache.fetchedAtMs : 0;
+};
+
+/** Has Claude been used on this account since `since`? Looks only at when its session files last changed. */
+const workedSince = (acc, since) => modelSources(acc).some((src) => history.sessionFiles(src.folder, since + 1).length > 0);
+
+/** What the last usageTick() saw, to notice a copy Claude Code saved by itself. */
+let usageSeen = '';
+
+/**
+ * Runs every 20 s in the focused window. Draws the numbers Claude Code saved since the last look, and asks for fresh
+ * ones about a minute after the last fetch for an account that was used since then (the active one first; others can
+ * be at work in a terminal). An active account that isn't used is asked about once its copy is 10 minutes old.
+ */
+function usageTick() {
+  const { accounts, active, infos, duplicateOf } = snapshot();
+  const list = accounts.filter((a) => infos.get(a.id).signedIn && !duplicateOf.has(a.id));
+  const seen = list.map((a) => `${a.id}:${fetchedAtOf(a)}`).join();
+  if (seen !== usageSeen) {
+    usageSeen = seen;
+    refreshAll();
+  }
+  for (const a of [active, ...list.filter((x) => x !== active)]) {
+    if (!a || usageFetch.accountId) continue;
+    const at = fetchedAtOf(a);
+    const wait = usageFetch.failed.has(a.id) ? USAGE_STALE_MS : USAGE_WORK_MS;
+    const due = Date.now() - at >= USAGE_WORK_MS && Date.now() - (usageFetch.tried.get(a.id) || 0) >= wait;
+    if (due && workedSince(a, at)) refreshUsage(true, a, { quiet: true });
+    else if (a === active) refreshUsage();
+  }
+}
 
 /**
  * Claude Code only saves usage when it fetches it: from its own panel, `/usage`, or while you work.
@@ -811,10 +848,10 @@ const usageFetch = { accountId: '', tried: new Map(), unsupported: false };
  * The network call is Claude Code's own: this extension still never reads credentials or contacts
  * Anthropic itself.
  */
-function refreshUsage(force = false, acc = activeAccount()) {
+function refreshUsage(force = false, acc = activeAccount(), { quiet = false } = {}) {
   if (!acc || usageFetch.accountId || usageFetch.unsupported || !accountInfo(acc).signedIn) return;
-  const cache = readConfig(acc).cachedUsageUtilization;
-  const age = cache && typeof cache.fetchedAtMs === 'number' ? Date.now() - cache.fetchedAtMs : Infinity;
+  const before = fetchedAtOf(acc);
+  const age = Date.now() - before;
   const sinceTry = Date.now() - (usageFetch.tried.get(acc.id) || 0);
   // Automatic refreshes wait for the copy to go stale; the Refresh button only waits out a quick double click.
   if (force ? sinceTry < 15000 : age < USAGE_STALE_MS || sinceTry < USAGE_STALE_MS) return;
@@ -827,7 +864,9 @@ function refreshUsage(force = false, acc = activeAccount()) {
     return;
   }
   usageFetch.accountId = acc.id;
-  refreshAll();
+  // The refresh each minute while Claude is used shows no "updating" sign: only the new numbers appear.
+  usageFetch.quiet = quiet;
+  if (!quiet) refreshAll();
   const args = ['-p', '/usage', '--output-format', 'json', '--safe-mode', '--setting-sources', 'user', '--no-session-persistence'];
   runClaude(acc, args, undefined, { cwd, timeout: 45000 })
     .then((r) => {
@@ -840,6 +879,9 @@ function refreshUsage(force = false, acc = activeAccount()) {
         fs.rmSync(cwd, { recursive: true, force: true });
       } catch {}
       usageFetch.accountId = '';
+      // Nothing new came (offline, or the sign-in ended): the next automatic try waits 10 minutes.
+      if (fetchedAtOf(acc) > before) usageFetch.failed.delete(acc.id);
+      else usageFetch.failed.add(acc.id);
       refreshAll();
     });
 }
@@ -3026,14 +3068,13 @@ function activate(context) {
       refreshAll();
       probeMissing();
       checkDeps();
-      refreshUsage();
+      usageTick();
       checkSignInExpiry();
     }),
     vscode.extensions.onDidChange(() => checkDeps(true))
   );
 
-  // Keeps the status bar current through a long day without Claude: only fetches once the copy is stale.
-  const usageTimer = setInterval(() => vscode.window.state.focused && refreshUsage(), 5 * 60000);
+  const usageTimer = setInterval(() => vscode.window.state.focused && usageTick(), USAGE_TICK_MS);
   // Claude Code rewrites its usage copy while you work: look for crossed alert levels every minute.
   const alertTimer = setInterval(() => (checkLimitAlerts(), recordHistory(), checkSmartAlerts()), 60000);
   const expiryRound = setInterval(checkSignInExpiry, EXPIRY_CHECK_MS);
