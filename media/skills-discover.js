@@ -125,9 +125,21 @@
     if (chip) chip.textContent = count(d.skills.total);
   }
 
+  /** Before the first search: a few common words to start with. A click searches for that word. */
+  const QUICK = ['Architecture', 'UI design', 'Testing', 'Code review', 'Security', 'Documentation'];
+  function start({ esc, icon }) {
+    return `
+      <div class="dc-start">
+        <span class="dash-empty-icon" aria-hidden="true">${icon('sparkle', '')}</span>
+        <p><b>Find a skill for your next task</b></p>
+        <p>Type what it should do, or start with one of these.</p>
+        <div class="dc-quick" role="group" aria-label="Quick searches">${QUICK.map((w) => `<button type="button" class="sk-chip" data-act="discover-quick" data-id="${esc(w)}">${esc(w)}</button>`).join('')}</div>
+      </div>`;
+  }
+
   function results(d, v) {
     const { esc } = v;
-    if (!d.q) return '';
+    if (!d.q) return start(v);
     if (d.q.length < 2) return '<div class="sk-none"><p>Type at least two letters.</p></div>';
     const gs = [d.skills, d.plugins].filter(Boolean);
     if (gs.every((g) => g.state === 'ok' && !g.rows.length)) {
@@ -380,6 +392,12 @@
     const act = el.dataset.act;
     const id = el.dataset.id;
     if (act === 'discover-search') return search();
+    if (act === 'discover-quick') {
+      if (!QUICK.includes(id)) return;
+      ui.q = id;
+      redraw('[data-act="discover-q"]');
+      return search();
+    }
     if (act === 'discover-again') return view.post({ type: 'discover:again', source: id });
     if (act === 'discover-pick') return view.post({ type: 'discover:pick', id });
     if (act === 'discover-review') return view.post({ type: 'discover:review', id });

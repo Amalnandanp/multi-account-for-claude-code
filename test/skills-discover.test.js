@@ -401,6 +401,15 @@ const available = [
     assert(html.includes('No skills found for “zzz”.') && html.includes('Tick skills.sh to look at more skills.') && html.includes('Keep at least one ticked') && !html.includes('Anyone can publish') && !html.includes('avatars.'));
     html = view.render(v({ ...last, discover: { ...d, skills: { state: 'error', total: 0, rows: [] } } }));
     assert(html.includes("Couldn&#39;t reach skills.sh. The results below are from Claude Code&#39;s own list.") && html.includes('data-act="discover-again" data-id="web"') && html.includes('release-tools'));
+    // Before the first search: quick searches; a click searches for that word.
+    html = view.render(v({ ...last, discover: { ...d, q: '', plugins: null, skills: null, picked: null } }));
+    const quick = [...html.matchAll(/data-act="discover-quick" data-id="([^"]+)"/g)].map((m) => m[1]);
+    assert(quick.length === 6 && quick.includes('UI design') && !view.render(v(last)).includes('discover-quick'), 'six quick searches, only before a search');
+    click({ act: 'discover-quick', id: 'UI design' });
+    assert.deepStrictEqual(posted.pop(), { type: 'discover:search', q: 'UI design' });
+    const sent = posted.length;
+    click({ act: 'discover-quick', id: 'something else' });
+    assert.strictEqual(posted.length, sent, 'only the words on the page');
     // SKILL.md: a closed row; a click opens the formatted file and changes only that row.
     html = view.render(v(last));
     assert(html.includes('Read SKILL.md') && html.includes('aria-expanded="false"') && !html.includes('md-h1') && !html.includes('# Steps'));

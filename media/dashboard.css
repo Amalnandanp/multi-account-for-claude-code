@@ -281,6 +281,11 @@ button.dash-pick:hover { border-color: var(--lilac); }
 .sk-note { display: inline-flex; align-items: center; gap: 4px; margin-top: 4px; color: var(--muted); font-size: 10px; }
 .sk-none { display: grid; justify-items: center; gap: 6px; padding: 40px 24px; color: var(--muted); font-size: 12px; }
 .sk-none p { margin: 0; }
+.dc-start { display: grid; justify-items: center; gap: 6px; padding: 56px 24px; color: var(--muted); font-size: 12px; text-align: center; }
+.dc-start p { margin: 0; }
+.dc-start b { color: var(--ink); font-size: 14px; font-weight: 600; }
+.dc-start .dash-empty-icon { margin-bottom: 6px; }
+.dc-quick { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 10px; }
 
 .sk-src {
   display: inline-flex;
