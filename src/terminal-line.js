@@ -145,4 +145,34 @@ const lineVars = (label, dir) => ({
   [DIR_VAR]: dir || DEFAULT_DIR,
 });
 
-module.exports = { createTerminalLine, lineVars, shellKind, SCRIPTS, NAME_VAR, DIR_VAR };
+// Claude Code's own status line, under its input box. Handed to one `claude` with --settings, so no account's settings
+// file changes. The name is read from the terminal's environment and only printed.
+const STATUS_FILE = '.claude-multi-account-status.json';
+const STATUS_COMMAND = `printf '\\033[38;5;141m[%s]\\033[0m' "$${NAME_VAR}"`;
+const STATUS_SETTINGS = `${JSON.stringify({ statusLine: { type: 'command', command: STATUS_COMMAND } }, null, 2)}\n`;
+
+/** True unless every settings file Claude Code reads here is known to have no status line of its own. */
+function hasOwnStatusLine(files) {
+  return files.some((file) => {
+    try {
+      const text = fs.readFileSync(file, 'utf8').replace(/^\ufeff/, '');
+      return !!text.trim() && 'statusLine' in JSON.parse(text);
+    } catch (e) {
+      return e.code !== 'ENOENT' && e.code !== 'ENOTDIR';
+    }
+  });
+}
+
+/** The arguments that make `claude` show the account's name, or '' when a status line of the user's own would be hidden. */
+function statusArgs({ home, settingsFiles, platform = process.platform }) {
+  if (platform === 'win32' || hasOwnStatusLine(settingsFiles)) return '';
+  try {
+    const file = path.join(home, STATUS_FILE);
+    if (readRaw(file) !== STATUS_SETTINGS) writeRaw(file, STATUS_SETTINGS, 0o600);
+    return ` --settings ~/${STATUS_FILE}`;
+  } catch {
+    return '';
+  }
+}
+
+module.exports = { createTerminalLine, lineVars, statusArgs, shellKind, SCRIPTS, NAME_VAR, DIR_VAR };

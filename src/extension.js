@@ -15,7 +15,7 @@ const { createSkillsSection } = require('./skills-section');
 const { createConnectorsSection } = require('./connectors-section');
 const { pluginIcons } = require('./skills');
 const { dataUri } = require('./skill-icons');
-const { createTerminalLine, lineVars, NAME_VAR, DIR_VAR } = require('./terminal-line');
+const { createTerminalLine, lineVars, statusArgs, NAME_VAR, DIR_VAR } = require('./terminal-line');
 
 const ENV_KEY = 'CLAUDE_CONFIG_DIR';
 const HOME = os.homedir();
@@ -556,7 +556,10 @@ function openTerminal(acc) {
   const folder = (vscode.workspace.workspaceFolders || [])[0];
   const terminal = vscode.window.createTerminal({ name: acc.label, cwd: folder ? folder.uri : HOME, env: terminalEnvFor(acc), strictEnv: true });
   const command = claudeCommand();
-  if (command) runWhenReady(terminal, command);
+  // Claude shows the account under its input box, unless you or the project already have a status line there.
+  const settingsFiles = [path.join(folderOf(acc), 'settings.json')];
+  if (folder) for (const f of ['settings.json', 'settings.local.json']) settingsFiles.push(path.join(folder.uri.fsPath, '.claude', f));
+  if (command) runWhenReady(terminal, command + statusArgs({ home: HOME, settingsFiles }));
   terminal.show();
 }
 

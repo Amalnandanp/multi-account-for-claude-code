@@ -123,7 +123,7 @@ Click **Open Dashboard** under your accounts to open Account Hub in an editor ta
 
 ### Terminals
 
-- **Open terminal:** Click the terminal button on an account's card. A terminal opens in your project folder and starts Claude as that account, while the editor stays on the account it uses. When you close Claude, the terminal stays on that account.
+- **Open terminal:** Click the terminal button on an account's card. A terminal opens in your project folder and starts Claude as that account, while the editor stays on the account it uses. Claude shows the account's name under its input box (macOS and Linux), unless you have your own status line there. When you close Claude, the terminal stays on that account.
 - **The account on every line:** Tick **Show the account on every terminal line** in Settings to see the Git branch and the account on each line, like `billing-api (main) [Work] %`. It works with zsh and bash in VS Code's terminals, and is off by default.
 
 ### Manage alerts
