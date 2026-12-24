@@ -129,17 +129,21 @@ console.log('PASS bash: branch and account on every line');
 
 // 5. The extension: the question, and the button's terminal.
 const HOME = newHome(); process.env.HOME = HOME; process.env.VSCODE_IPC_HOOK = 'x'; process.env.ELECTRON_RUN_AS_NODE = '1'; delete process.env.ZDOTDIR; delete process.env.USER_ZDOTDIR;
-const asked = [], opened = []; let answer;
+const asked = [], opened = [], ready = new Set(), closed = new Set(), on = (set, f) => (set.add(f), { dispose: () => set.delete(f) });
+const fire = (set, e) => [...set].forEach((f) => f(e));
+const BIN = path.join(T, "it's bin"); fs.mkdirSync(BIN); fs.writeFileSync(path.join(BIN, 'claude'), '#!/bin/sh\n', { mode: 0o755 });
+const PATH0 = process.env.PATH; process.env.PATH = `${BIN}${path.delimiter}${PATH0}`;
+ let answer;
 const stub = {
   version: '1.0.0', env: { shell: '/bin/zsh' },
   workspace: { isTrusted: true, workspaceFolders: [{ uri: { fsPath: repo } }], getConfiguration: (s) => ({ get: () => undefined, inspect: (k) => (s === 'claudeCode' ? { globalValue: [{ name: 'CLAUDE_CONFIG_DIR', value: path.join(HOME, '.claude-w') }] } : s === 'terminal.integrated' && k.startsWith('env.') ? { globalValue: { MINE: '1', CLAUDE_CONFIG_DIR: '/bad' }, workspaceValue: { PROJECT: '1' } } : {}) }) },
-  window: { state: { focused: true }, showInformationMessage: (m, o, ...btn) => (asked.push([m, o, btn]), Promise.resolve(answer)), showErrorMessage: (m) => { throw new Error(m); }, createTerminal: (o) => (opened.push(o), { show: () => (o.shown = true) }) },
+  window: { state: { focused: true }, showInformationMessage: (m, o, ...btn) => (asked.push([m, o, btn]), Promise.resolve(answer)), showErrorMessage: (m) => { throw new Error(m); }, createTerminal: (o) => (opened.push(o), (o.term = { show: () => (o.shown = true), sendText: (s) => (o.typed = s) })), onDidChangeTerminalShellIntegration: (f) => on(ready, f), onDidCloseTerminal: (f) => on(closed, f) },
   extensions: { getExtension: () => undefined }, commands: { executeCommand: () => Promise.resolve() },
 };
 const load = Module._load; Module._load = function (r, ...a) { return r === 'vscode' ? stub : load.call(this, r, ...a); };
 const SRC = path.join(__dirname, '..', 'src', 'extension.js');
 const m = new Module(SRC, null); m.filename = SRC; m.paths = Module._nodeModulePaths(path.dirname(SRC));
-m._compile(fs.readFileSync(SRC, 'utf8') + '\nmodule.exports.__t = { openTerminal, setTerminalLine, terminalLine, getAccounts, setRefreshAll: (f) => { refreshAll = f; } };', SRC);
+m._compile(fs.readFileSync(SRC, 'utf8') + '\nmodule.exports.__t = { openTerminal, setTerminalLine, terminalLine, getAccounts, claudeCommand, setRefreshAll: (f) => { refreshAll = f; } };', SRC);
 const t = m.exports.__t; t.setRefreshAll(() => {});
 (async () => {
   const rc = path.join(HOME, '.zshrc'); fs.writeFileSync(rc, 'alias a=b\n');
@@ -166,6 +170,22 @@ const t = m.exports.__t; t.setRefreshAll(() => {});
   assert.ok(!('PROJECT' in o.env) && !('VSCODE_IPC_HOOK' in o.env) && !('ELECTRON_RUN_AS_NODE' in o.env) && o.env.PATH, 'a clean, complete environment');
   assert.ok(!('CLAUDE_CONFIG_DIR' in d.env), 'the default account has no folder set');
   console.log('PASS Open terminal uses the account of its card, not the active one');
+
+  // Claude starts by itself, once: when the shell is ready, or after a few seconds when VS Code can't tell.
+  let ran = [];
+  const shellIntegration = { executeCommand: (c) => ran.push(c) };
+  fire(ready, { terminal: {}, shellIntegration });
+  assert.deepStrictEqual(ran, [], 'another terminal getting ready runs nothing');
+  fire(ready, { terminal: o.term, shellIntegration }); fire(ready, { terminal: o.term, shellIntegration });
+  assert.deepStrictEqual(ran, ['claude'], 'started once');
+  t.openTerminal(acc('p')); fire(closed, opened[2].term);
+  await new Promise((r) => setTimeout(r, 3200));
+  assert.deepStrictEqual([o.typed, d.typed, opened[2].typed], [undefined, 'claude', undefined], 'typed only where the shell never reported in; nothing after closing');
+  assert.strictEqual(ready.size + closed.size, 0, 'no listener is left');
+  process.env.PATH = PATH0.split(path.delimiter).filter((x) => !fs.existsSync(path.join(x, 'claude'))).join(path.delimiter);
+  fs.mkdirSync(path.join(HOME, '.local', 'bin'), { recursive: true }); fs.copyFileSync(path.join(BIN, 'claude'), path.join(HOME, '.local', 'bin', 'claude'));
+  assert.strictEqual(t.claudeCommand(), `'${path.join(HOME, '.local', 'bin', 'claude')}'`, 'claude not on PATH: its full path');
+  console.log('PASS Open terminal starts Claude by itself, once, also when claude is not on PATH');
   fs.rmSync(T, { recursive: true, force: true });
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

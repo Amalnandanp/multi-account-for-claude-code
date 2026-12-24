@@ -167,7 +167,7 @@
   /** Always in view, last in the row. Signed out (or expired) it is greyed out and says why. */
   function terminalBtn(a) {
     const ready = a.signedIn && !a.expired;
-    const label = ready ? `Open terminal as ${a.label}` : 'Sign in first';
+    const label = ready ? `Open Claude in a terminal as ${a.label}` : 'Sign in first';
     return iconBtn(ready ? 'openTerminal' : 'none', a.id, 'terminal', label, `term${ready ? '' : ' off'}`, ready ? '' : 'aria-disabled="true"', true);
   }
 

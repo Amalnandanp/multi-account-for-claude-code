@@ -517,14 +517,47 @@ function terminalEnvFor(acc) {
   return env;
 }
 
-/** Open terminal: a normal terminal in the project folder whose `claude` runs as this account. The editor stays as it is. */
+/** What starts Claude in a terminal: plain `claude` when the terminal can find it, otherwise the program's full path. */
+function claudeCommand() {
+  const bin = findClaude();
+  if (!bin) return '';
+  const onPath = (process.env.PATH || '').split(path.delimiter).some((d) => d && path.isAbsolute(d) && sameDir(d, path.dirname(bin.path)));
+  if (bin.source === 'cli' && onPath) return 'claude';
+  if (!IS_WIN) return `'${bin.path.replace(/'/g, `'\\''`)}'`;
+  return /(powershell|pwsh)(\.exe)?$/i.test(vscode.env.shell || '') ? `& '${bin.path.replace(/'/g, "''")}'` : `"${bin.path}"`;
+}
+
+const SHELL_READY_MS = 3000;
+/** Runs one command once the shell is ready: when VS Code's shell integration reports in, or after a few seconds without it. */
+function runWhenReady(terminal, command) {
+  const subs = [];
+  let done = false;
+  const finish = (run) => {
+    if (done) return;
+    done = true;
+    clearTimeout(timer);
+    subs.forEach((s) => s.dispose());
+    if (run) run();
+  };
+  const timer = setTimeout(() => finish(() => terminal.sendText(command)), SHELL_READY_MS);
+  subs.push(
+    vscode.window.onDidChangeTerminalShellIntegration((e) => e.terminal === terminal && finish(() => e.shellIntegration.executeCommand(command))),
+    vscode.window.onDidCloseTerminal((t) => t === terminal && finish())
+  );
+}
+
+/**
+ * Open terminal: a terminal in the project folder that starts Claude as this account. The editor stays as it is, and
+ * closing Claude leaves a normal terminal for the same account.
+ */
 function openTerminal(acc) {
   const info = accountInfo(acc);
   if (!info.signedIn || isExpired(acc, info)) return;
   const folder = (vscode.workspace.workspaceFolders || [])[0];
-  vscode.window
-    .createTerminal({ name: acc.label, cwd: folder ? folder.uri : HOME, env: terminalEnvFor(acc), strictEnv: true })
-    .show();
+  const terminal = vscode.window.createTerminal({ name: acc.label, cwd: folder ? folder.uri : HOME, env: terminalEnvFor(acc), strictEnv: true });
+  const command = claudeCommand();
+  if (command) runWhenReady(terminal, command);
+  terminal.show();
 }
 
 /** Ticking "Show the account on every terminal line" asks first and shows the exact line; unticking removes it. */
