@@ -15,6 +15,7 @@ const { createSkillsSection } = require('./skills-section');
 const { createConnectorsSection } = require('./connectors-section');
 const { pluginIcons } = require('./skills');
 const { dataUri } = require('./skill-icons');
+const { createTerminalLine, lineVars, NAME_VAR, DIR_VAR } = require('./terminal-line');
 
 const ENV_KEY = 'CLAUDE_CONFIG_DIR';
 const HOME = os.homedir();
@@ -487,6 +488,65 @@ function connectorLogin(acc, name, title) {
       reject(e);
     }
   });
+}
+
+// ---------- a terminal for one account ----------
+
+const terminalLine = createTerminalLine({ home: HOME, shell: () => (vscode.env && typeof vscode.env.shell === 'string' ? vscode.env.shell : '') });
+// Variables VS Code keeps for itself: it takes them out of its own terminals too.
+const VSCODE_VARS = /^(ELECTRON_.+|VSCODE_(?!PORTABLE$|SHELL_LOGIN$).+|SNAP(_.*)?|GDK_PIXBUF_.+)$/;
+
+/**
+ * The full environment of a terminal opened from an account's card. It must be complete (strictEnv), because VS Code
+ * otherwise puts the active account's folder on top. So it is what a normal VS Code terminal gets, with this account.
+ */
+function terminalEnvFor(acc) {
+  const env = {};
+  for (const [k, v] of Object.entries(process.env)) if (!VSCODE_VARS.test(k)) env[k] = v;
+  const os_ = process.platform === 'win32' ? 'windows' : process.platform === 'darwin' ? 'osx' : 'linux';
+  // The user's own terminal variables. A project's are left out, and so are values VS Code would have to work out.
+  const own = (vscode.workspace.getConfiguration('terminal.integrated').inspect(`env.${os_}`) || {}).globalValue || {};
+  for (const [k, v] of Object.entries(own)) {
+    if (v === null) delete env[k];
+    else if (typeof v === 'string' && !v.includes('${')) env[k] = v;
+  }
+  Object.assign(env, { TERM_PROGRAM: 'vscode', TERM_PROGRAM_VERSION: vscode.version || '', COLORTERM: 'truecolor' }, lineVars(acc.label, acc.configDir && expand(acc.configDir)));
+  if (!env.LANG && process.platform !== 'win32') env.LANG = 'en_US.UTF-8';
+  if (acc.configDir) env[ENV_KEY] = expand(acc.configDir);
+  else delete env[ENV_KEY];
+  return env;
+}
+
+/** Open terminal: a normal terminal in the project folder whose `claude` runs as this account. The editor stays as it is. */
+function openTerminal(acc) {
+  const info = accountInfo(acc);
+  if (!info.signedIn || isExpired(acc, info)) return;
+  const folder = (vscode.workspace.workspaceFolders || [])[0];
+  vscode.window
+    .createTerminal({ name: acc.label, cwd: folder ? folder.uri : HOME, env: terminalEnvFor(acc), strictEnv: true })
+    .show();
+}
+
+/** Ticking "Show the account on every terminal line" asks first and shows the exact line; unticking removes it. */
+async function setTerminalLine(on) {
+  const s = terminalLine.status();
+  try {
+    if (!on) terminalLine.remove();
+    else if (s.supported && !s.on) {
+      const yes = await vscode.window.showInformationMessage(
+        `Add one line to ${s.file}?`,
+        {
+          modal: true,
+          detail: `Your terminal reads this file when it starts. The line shows the Git branch and the account on each terminal line.\n\n${s.line}\n\nIt shows in new terminals. Untick the setting to remove the line.`,
+        },
+        'Add line'
+      );
+      if (yes === 'Add line') terminalLine.add();
+    }
+  } catch (e) {
+    vscode.window.showErrorMessage(`Could not change ${s.file || 'your terminal\'s setup file'}: ${e.message}`);
+  }
+  refreshAll();
 }
 
 /** What the sidebar warns about. Checked at start-up, on focus and when extensions change. */
@@ -1969,6 +2029,8 @@ class AccountsViewProvider {
       }
       case 'remove':
         return acc && removeAccount(acc, !!m.deleteFolder);
+      case 'openTerminal':
+        return acc && openTerminal(acc);
       case 'reveal':
         return acc && vscode.commands.executeCommand('revealFileInOS', vscode.Uri.file(folderOf(acc)));
       case 'signIn': {
@@ -2220,6 +2282,7 @@ class SettingsViewProvider extends AccountsViewProvider {
       reload: c.get('reloadAfterSwitch') === 'always',
       terminal: c.get('terminalFollowsAccount') !== false,
       pinReminder: c.get('pinReminder') !== false,
+      terminalLine: terminalLine.status(),
       alerts: alertSettings(),
       version: this.version,
       updated: updatedLabel(this.released),
@@ -2230,6 +2293,10 @@ class SettingsViewProvider extends AccountsViewProvider {
     if (m.type === 'ready') return this.post();
     if (m.type === 'open') return openHelp(m.what);
     if (m.type !== 'set' || typeof m.value !== 'boolean') return;
+    if (m.key === 'terminalLine') {
+      await setTerminalLine(m.value);
+      return this.post();
+    }
     const c = vscode.workspace.getConfiguration('claudeMultiAccount');
     const G = vscode.ConfigurationTarget.Global;
     const KEYS = { terminal: 'terminalFollowsAccount', pinReminder: 'pinReminder', fiveHour: 'alerts.fiveHourLimit', weekly: 'alerts.weeklyLimit', signIn: 'alerts.signInExpiry', sessionReset: 'alerts.sessionReset', fastUse: 'alerts.fastUse' };
@@ -2794,6 +2861,10 @@ function activate(context) {
     const dir = acc && acc.configDir ? expand(acc.configDir) : '';
     if (followTerminal && dir) terminalEnv.replace(ENV_KEY, dir);
     else terminalEnv.delete(ENV_KEY);
+    // The account's name for the terminal line. Without the line, terminals get nothing extra.
+    if (followTerminal && acc && terminalLine.status().on) {
+      for (const [k, v] of Object.entries(lineVars(acc.label, dir))) terminalEnv.replace(k, v);
+    } else [NAME_VAR, DIR_VAR].forEach((k) => terminalEnv.delete(k));
     terminalEnv.description = `Claude account: ${acc ? acc.label : 'unknown'}`;
 
     vscode.commands.executeCommand('setContext', 'claudeMultiAccount.pinned', isPinned());
@@ -2882,6 +2953,7 @@ function activate(context) {
   context.subscriptions.push({ dispose: () => clearInterval(usageTimer) });
   context.subscriptions.push({ dispose: () => clearTimeout(barTick) });
 
+  terminalLine.refresh();
   refreshAll();
   probeMissing();
   checkDeps(true);

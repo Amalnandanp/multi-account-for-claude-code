@@ -121,6 +121,11 @@ Click **Open Dashboard** under your accounts to open Account Hub in an editor ta
 - **Sync now:** See when the account's claude.ai skills were last synced, and have Claude Code download them right away.
 - **Turn off or uninstall a plugin:** Pick one of its skills in All skills. Uninstalling first lists everything that goes with it.
 
+### Terminals
+
+- **Open terminal:** Click the terminal button on an account's card. A terminal opens in your project folder where `claude` runs as that account, while the editor stays on the account it uses.
+- **The account on every line:** Tick **Show the account on every terminal line** in Settings to see the Git branch and the account on each line, like `billing-api (main) [Work] %`. It works with zsh and bash in VS Code's terminals, and is off by default.
+
 ### Manage alerts
 
 ![The Settings view with its Switching and Usage alerts options, surrounded by handwritten example alerts, each pointing at the setting that controls it: 80% of the 5-hour limit, a 50% nudge, the weekly limit reached, a pinned-project reminder, the 5-hour limit reached and a sign-in that expires tomorrow.](images/readme/feature-alerts.webp)
@@ -136,7 +141,7 @@ Click **Open Dashboard** under your accounts to open Account Hub in an editor ta
 
 ### Settings
 
-All of these are in the **Settings** view; you can also set them in VS Code's settings.
+All of these are in the **Settings** view; you can also set them in VS Code's settings. **Show the account on every terminal line** is in the view only, because it asks before it changes your terminal's setup file.
 
 | Setting | Default | Description |
 | --- | --- | --- |
@@ -179,6 +184,7 @@ Claude Code keeps its login, settings and history in a config folder. By default
 - **The internet only when you ask.** Account Hub makes no network calls of its own, except in **Discover skills** after you tick **skills.sh** (off by default). Then it sends your search words to skills.sh, and asks GitHub for stars, dates, descriptions, the makers' profile pictures and the files of a skill you open. No account details are sent, and anyone can publish on skills.sh, so read a skill before you install it.
 - **Usage comes from Claude Code.** Usage numbers are read from the copy Claude Code saves in each account folder. To refresh that copy the extension runs `claude -p /usage`, so the request is Claude Code's, with hooks, plugins, MCP servers and project settings off, in an empty private folder. The Models view reads token counts from Claude Code's session files; the text of your conversations is never read into the extension's history. The dashboard finds skill runs in the same files and keeps only the skill's name, the time, who started it, the app and the project folder. To learn a model's context size it runs `claude -p /context` in the same way, which starts no conversation. Only Anthropic sign-in links (`claude.ai`, `claude.com`, `anthropic.com`) are shown or opened.
 - **Projects can't take control.** A project's settings cannot choose which account is used or which `claude` program runs, and terminals only ever get a folder that belongs to one of your accounts.
+- **Your terminal's setup file.** It changes only if you tick **Show the account on every terminal line** and agree to the line shown. Unticking removes that line and nothing else.
 - **Skill files stay yours.** Turning a skill on or off changes only Claude Code's settings file and keeps your other settings. Copying and installing write only to the skills folders of your accounts, the open project or the shared folder for all accounts, and never over a skill that is there. Delete asks first and moves a personal skill to the Trash. Plugins are installed and removed by Claude Code itself.
 - **Careful with deleting.** Only a Claude folder used by that account alone can be moved to the Trash. Your home folder, `~/.claude`, open projects and folders that hold other accounts are always kept.
 - **Your account list is protected.** The list is written atomically, and if it ever can't be read, it is saved aside before being rebuilt.
@@ -199,7 +205,10 @@ To report a security problem, see [SECURITY.md](SECURITY.md).
 Removing an account signs it out and moves its folder (settings, history and projects) to the Trash. You can choose to keep the folder instead. The default `~/.claude` folder is never deleted.
 
 **A terminal still uses the old account after switching.**
-Terminals that were already open keep their old account. Open a new terminal after switching.
+Terminals that were already open keep their old account. Open a new terminal after switching, or use the terminal button on an account's card.
+
+**The account doesn't show on my terminal lines.**
+Tick **Show the account on every terminal line** in the Settings view and open a new terminal. It works with zsh and bash, in VS Code's terminals only. While Claude Code is running it covers the line. If you uninstall the extension, untick the setting first, or delete the line with `.claude-multi-account-prompt` from your `~/.zshrc` or bash setup file.
 
 **Sign-in added the wrong account.**
 If your browser is already logged in to the other account when you sign in, log out there first or use a private window.

@@ -2,6 +2,15 @@
 
 All notable changes to Account Hub for Claude Code (formerly Account Hub for Claude, and Account Switcher for Claude). Each release groups its changes under **New features**, **Design and usability**, **Fixes**, **Security and privacy** and **Under the hood**.
 
+## 2.17.0 — 2026-12-24
+
+### New features
+- **Open terminal.** Every account card has a terminal button. It opens a terminal in your project folder where `claude` runs as that account, while the editor stays on the account it uses. The terminal is named after the account and keeps it when you switch.
+- **The account on every terminal line.** Tick **Show the account on every terminal line** in **Settings** to see the Git branch and the account on each line of VS Code's terminals, like `billing-api (main) [Work] %`. It works with zsh and bash and is off by default. Your terminal's setup file gets one line, which you see and agree to first. Untick the setting to remove it.
+
+### Security and privacy
+- The terminal line starts no program and sends nothing: it reads the branch from the project's `.git` folder. Names of branches, folders and accounts are only shown, never run.
+
 ## 2.16.0 — 2026-12-24
 
 ### New features
