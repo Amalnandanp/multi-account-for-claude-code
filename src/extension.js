@@ -15,6 +15,8 @@ const { createSkillsSection } = require('./skills-section');
 const { createConnectorsSection } = require('./connectors-section');
 const { pluginIcons } = require('./skills');
 const { dataUri } = require('./skill-icons');
+const { createClaudeName, removeFrom: removeClaudeName } = require('./claude-name');
+const { createTerminalLine, lineVars, statusArgs, NAME_VAR, DIR_VAR } = require('./terminal-line');
 
 const ENV_KEY = 'CLAUDE_CONFIG_DIR';
 const HOME = os.homedir();
@@ -489,6 +491,138 @@ function connectorLogin(acc, name, title) {
   });
 }
 
+// ---------- a terminal for one account ----------
+
+const terminalLine = createTerminalLine({ home: HOME, shell: () => (vscode.env && typeof vscode.env.shell === 'string' ? vscode.env.shell : '') });
+// Variables VS Code keeps for itself: it takes them out of its own terminals too.
+const VSCODE_VARS = /^(ELECTRON_.+|VSCODE_(?!PORTABLE$|SHELL_LOGIN$).+|SNAP(_.*)?|GDK_PIXBUF_.+)$/;
+
+/**
+ * The full environment of a terminal opened from an account's card. It must be complete (strictEnv), because VS Code
+ * otherwise puts the active account's folder on top. So it is what a normal VS Code terminal gets, with this account.
+ */
+function terminalEnvFor(acc) {
+  const env = {};
+  for (const [k, v] of Object.entries(process.env)) if (!VSCODE_VARS.test(k)) env[k] = v;
+  const os_ = process.platform === 'win32' ? 'windows' : process.platform === 'darwin' ? 'osx' : 'linux';
+  // The user's own terminal variables. A project's are left out, and so are values VS Code would have to work out.
+  const own = (vscode.workspace.getConfiguration('terminal.integrated').inspect(`env.${os_}`) || {}).globalValue || {};
+  for (const [k, v] of Object.entries(own)) {
+    if (v === null) delete env[k];
+    else if (typeof v === 'string' && !v.includes('${')) env[k] = v;
+  }
+  Object.assign(env, { TERM_PROGRAM: 'vscode', TERM_PROGRAM_VERSION: vscode.version || '', COLORTERM: 'truecolor' }, lineVars(acc.label, acc.configDir && expand(acc.configDir)));
+  if (!env.LANG && process.platform !== 'win32') env.LANG = 'en_US.UTF-8';
+  if (acc.configDir) env[ENV_KEY] = expand(acc.configDir);
+  else delete env[ENV_KEY];
+  return env;
+}
+
+/** What starts Claude in a terminal: plain `claude` when the terminal can find it, otherwise the program's full path. */
+function claudeCommand() {
+  const bin = findClaude();
+  if (!bin) return '';
+  const onPath = (process.env.PATH || '').split(path.delimiter).some((d) => d && path.isAbsolute(d) && sameDir(d, path.dirname(bin.path)));
+  if (bin.source === 'cli' && onPath) return 'claude';
+  if (!IS_WIN) return `'${bin.path.replace(/'/g, `'\\''`)}'`;
+  return /(powershell|pwsh)(\.exe)?$/i.test(vscode.env.shell || '') ? `& '${bin.path.replace(/'/g, "''")}'` : `"${bin.path}"`;
+}
+
+const SHELL_READY_MS = 3000;
+/** Runs one command once the shell is ready: when VS Code's shell integration reports in, or after a few seconds without it. */
+function runWhenReady(terminal, command) {
+  const subs = [];
+  let done = false;
+  const finish = (run) => {
+    if (done) return;
+    done = true;
+    clearTimeout(timer);
+    subs.forEach((s) => s.dispose());
+    if (run) run();
+  };
+  const timer = setTimeout(() => finish(() => terminal.sendText(command)), SHELL_READY_MS);
+  subs.push(
+    vscode.window.onDidChangeTerminalShellIntegration((e) => e.terminal === terminal && finish(() => e.shellIntegration.executeCommand(command))),
+    vscode.window.onDidCloseTerminal((t) => t === terminal && finish())
+  );
+}
+
+/**
+ * Open terminal: a terminal in the project folder that starts Claude as this account. The editor stays as it is, and
+ * closing Claude leaves a normal terminal for the same account.
+ */
+function openTerminal(acc) {
+  const info = accountInfo(acc);
+  if (!info.signedIn || isExpired(acc, info)) return;
+  const folder = (vscode.workspace.workspaceFolders || [])[0];
+  const terminal = vscode.window.createTerminal({ name: acc.label, cwd: folder ? folder.uri : HOME, env: terminalEnvFor(acc), strictEnv: true });
+  const command = claudeCommand();
+  // Claude shows the account under its input box, unless you or the project already have a status line there.
+  const settingsFiles = [path.join(folderOf(acc), 'settings.json')];
+  if (folder) for (const f of ['settings.json', 'settings.local.json']) settingsFiles.push(path.join(folder.uri.fsPath, '.claude', f));
+  if (command) runWhenReady(terminal, command + statusArgs({ home: HOME, settingsFiles }));
+  terminal.show();
+}
+
+/** Ticking "Show the account on every terminal line" asks first and shows the exact line; unticking removes it. */
+async function setTerminalLine(on) {
+  const s = terminalLine.status();
+  try {
+    if (!on) terminalLine.remove();
+    else if (s.supported && !s.on) {
+      const yes = await vscode.window.showInformationMessage(
+        `Add one line to ${s.file}?`,
+        {
+          modal: true,
+          detail: `Your terminal reads this file when it starts. The line shows the Git branch and the account on each terminal line.\n\n${s.line}\n\nIt shows in new terminals. Untick the setting to remove the line.`,
+        },
+        'Add line'
+      );
+      if (yes === 'Add line') terminalLine.add();
+    }
+  } catch (e) {
+    vscode.window.showErrorMessage(`Could not change ${s.file || 'your terminal\'s setup file'}: ${e.message}`);
+  }
+  refreshAll();
+}
+
+const claudeName = createClaudeName();
+const nameTargets = () => getAccounts().map((a) => ({ label: a.label, dir: folderOf(a), signedIn: accountInfo(a).signedIn }));
+
+/** Ticking "Show the account in every Claude terminal" asks first and names the accounts; unticking takes it out again. */
+async function setClaudeName(on) {
+  const targets = nameTargets();
+  const names = (list) => list.map((a) => a.label).join(', ');
+  let failed = [];
+  if (!on) failed = claudeName.remove(targets);
+  else if (claudeName.supported && !claudeName.isOn(targets)) {
+    const { add, own, unreadable } = claudeName.plan(targets);
+    const left = [
+      own.length ? `Left as they are, because they already have a status line: ${names(own)}.` : '',
+      unreadable.length ? `Left as they are, because their settings.json can't be read: ${names(unreadable)}.` : '',
+    ].filter(Boolean);
+    if (!add.length) {
+      vscode.window.showInformationMessage(['Nothing was changed.', ...left].join(' '));
+    } else {
+      const yes = await vscode.window.showInformationMessage(
+        "Add the account name to your accounts' Claude settings?",
+        {
+          modal: true,
+          detail: [
+            `Claude will show the name under its input box in every terminal, also outside VS Code. This adds a status line to settings.json in the folder of: ${names(add)}. Accounts you add later get it too.`,
+            ...left,
+            'Claude hides a few hints, like "? for shortcuts", while a status line shows. Untick the setting to remove it.',
+          ].join('\n\n'),
+        },
+        'Add name'
+      );
+      if (yes === 'Add name') failed = claudeName.add(targets);
+    }
+  }
+  if (failed.length) vscode.window.showErrorMessage(`Could not change the Claude settings of: ${names(failed)}.`);
+  refreshAll();
+}
+
 /** What the sidebar warns about. Checked at start-up, on focus and when extensions change. */
 const deps = { checked: false, cli: '', cliSource: '', version: '', authOk: true, loginHelp: '', extension: true };
 let depsCheckedAt = 0;
@@ -659,13 +793,50 @@ function usageOf(acc, info) {
       percent: s.percent,
     };
   }
-  return { fetchedAt: cache.fetchedAtMs, limits, spend, updating: usageFetch.accountId === acc.id };
+  return { fetchedAt: cache.fetchedAtMs, limits, spend, updating: usageFetch.accountId === acc.id && !usageFetch.quiet };
 }
 
 /** Usage older than this is fetched again when the window is focused, at start-up and every few minutes. */
 const USAGE_STALE_MS = 10 * 60000;
 /** accountId: the account being fetched now; tried: id -> last attempt; unsupported: the CLI lacks the flags. */
-const usageFetch = { accountId: '', tried: new Map(), unsupported: false };
+const usageFetch = { accountId: '', quiet: false, tried: new Map(), failed: new Set(), unsupported: false };
+/** While Claude is being used: Claude Code itself fetches at most once a minute, so asking sooner changes nothing. */
+const USAGE_WORK_MS = 65000;
+const USAGE_TICK_MS = 20000;
+
+const fetchedAtOf = (acc) => {
+  const cache = readConfig(acc).cachedUsageUtilization;
+  return cache && typeof cache.fetchedAtMs === 'number' ? cache.fetchedAtMs : 0;
+};
+
+/** Has Claude been used on this account since `since`? Looks only at when its session files last changed. */
+const workedSince = (acc, since) => modelSources(acc).some((src) => history.sessionFiles(src.folder, since + 1).length > 0);
+
+/** What the last usageTick() saw, to notice a copy Claude Code saved by itself. */
+let usageSeen = '';
+
+/**
+ * Runs every 20 s in the focused window. Draws the numbers Claude Code saved since the last look, and asks for fresh
+ * ones about a minute after the last fetch for an account that was used since then (the active one first; others can
+ * be at work in a terminal). An active account that isn't used is asked about once its copy is 10 minutes old.
+ */
+function usageTick() {
+  const { accounts, active, infos, duplicateOf } = snapshot();
+  const list = accounts.filter((a) => infos.get(a.id).signedIn && !duplicateOf.has(a.id));
+  const seen = list.map((a) => `${a.id}:${fetchedAtOf(a)}`).join();
+  if (seen !== usageSeen) {
+    usageSeen = seen;
+    refreshAll();
+  }
+  for (const a of [active, ...list.filter((x) => x !== active)]) {
+    if (!a || usageFetch.accountId) continue;
+    const at = fetchedAtOf(a);
+    const wait = usageFetch.failed.has(a.id) ? USAGE_STALE_MS : USAGE_WORK_MS;
+    const due = Date.now() - at >= USAGE_WORK_MS && Date.now() - (usageFetch.tried.get(a.id) || 0) >= wait;
+    if (due && workedSince(a, at)) refreshUsage(true, a, { quiet: true });
+    else if (a === active) refreshUsage();
+  }
+}
 
 /**
  * Claude Code only saves usage when it fetches it: from its own panel, `/usage`, or while you work.
@@ -677,10 +848,10 @@ const usageFetch = { accountId: '', tried: new Map(), unsupported: false };
  * The network call is Claude Code's own: this extension still never reads credentials or contacts
  * Anthropic itself.
  */
-function refreshUsage(force = false, acc = activeAccount()) {
+function refreshUsage(force = false, acc = activeAccount(), { quiet = false } = {}) {
   if (!acc || usageFetch.accountId || usageFetch.unsupported || !accountInfo(acc).signedIn) return;
-  const cache = readConfig(acc).cachedUsageUtilization;
-  const age = cache && typeof cache.fetchedAtMs === 'number' ? Date.now() - cache.fetchedAtMs : Infinity;
+  const before = fetchedAtOf(acc);
+  const age = Date.now() - before;
   const sinceTry = Date.now() - (usageFetch.tried.get(acc.id) || 0);
   // Automatic refreshes wait for the copy to go stale; the Refresh button only waits out a quick double click.
   if (force ? sinceTry < 15000 : age < USAGE_STALE_MS || sinceTry < USAGE_STALE_MS) return;
@@ -693,7 +864,9 @@ function refreshUsage(force = false, acc = activeAccount()) {
     return;
   }
   usageFetch.accountId = acc.id;
-  refreshAll();
+  // The refresh each minute while Claude is used shows no "updating" sign: only the new numbers appear.
+  usageFetch.quiet = quiet;
+  if (!quiet) refreshAll();
   const args = ['-p', '/usage', '--output-format', 'json', '--safe-mode', '--setting-sources', 'user', '--no-session-persistence'];
   runClaude(acc, args, undefined, { cwd, timeout: 45000 })
     .then((r) => {
@@ -706,6 +879,9 @@ function refreshUsage(force = false, acc = activeAccount()) {
         fs.rmSync(cwd, { recursive: true, force: true });
       } catch {}
       usageFetch.accountId = '';
+      // Nothing new came (offline, or the sign-in ended): the next automatic try waits 10 minutes.
+      if (fetchedAtOf(acc) > before) usageFetch.failed.delete(acc.id);
+      else usageFetch.failed.add(acc.id);
       refreshAll();
     });
 }
@@ -1292,6 +1468,13 @@ async function removeAccount(acc, deleteFolder) {
   }
   writeStore(getAccounts().filter((a) => a.id !== acc.id));
   history.forget(acc.id);
+  if (!remove && !getAccounts().some((a) => sameDir(folderOf(a), folder))) {
+    try {
+      removeClaudeName(folder);
+    } catch {
+      // the folder keeps showing the name; nothing else depends on it
+    }
+  }
   refreshAll();
 
   if (remove) {
@@ -1969,6 +2152,8 @@ class AccountsViewProvider {
       }
       case 'remove':
         return acc && removeAccount(acc, !!m.deleteFolder);
+      case 'openTerminal':
+        return acc && openTerminal(acc);
       case 'reveal':
         return acc && vscode.commands.executeCommand('revealFileInOS', vscode.Uri.file(folderOf(acc)));
       case 'signIn': {
@@ -2220,6 +2405,8 @@ class SettingsViewProvider extends AccountsViewProvider {
       reload: c.get('reloadAfterSwitch') === 'always',
       terminal: c.get('terminalFollowsAccount') !== false,
       pinReminder: c.get('pinReminder') !== false,
+      terminalLine: terminalLine.status(),
+      claudeName: { on: claudeName.isOn(nameTargets()), supported: claudeName.supported },
       alerts: alertSettings(),
       version: this.version,
       updated: updatedLabel(this.released),
@@ -2230,6 +2417,14 @@ class SettingsViewProvider extends AccountsViewProvider {
     if (m.type === 'ready') return this.post();
     if (m.type === 'open') return openHelp(m.what);
     if (m.type !== 'set' || typeof m.value !== 'boolean') return;
+    if (m.key === 'terminalLine') {
+      await setTerminalLine(m.value);
+      return this.post();
+    }
+    if (m.key === 'claudeName') {
+      await setClaudeName(m.value);
+      return this.post();
+    }
     const c = vscode.workspace.getConfiguration('claudeMultiAccount');
     const G = vscode.ConfigurationTarget.Global;
     const KEYS = { terminal: 'terminalFollowsAccount', pinReminder: 'pinReminder', fiveHour: 'alerts.fiveHourLimit', weekly: 'alerts.weeklyLimit', signIn: 'alerts.signInExpiry', sessionReset: 'alerts.sessionReset', fastUse: 'alerts.fastUse' };
@@ -2794,6 +2989,12 @@ function activate(context) {
     const dir = acc && acc.configDir ? expand(acc.configDir) : '';
     if (followTerminal && dir) terminalEnv.replace(ENV_KEY, dir);
     else terminalEnv.delete(ENV_KEY);
+    // Renamed and newly added accounts, while Claude shows the name in every terminal.
+    claudeName.sync(nameTargets());
+    // The account's name for the terminal line. Without the line, terminals get nothing extra.
+    if (followTerminal && acc && terminalLine.status().on) {
+      for (const [k, v] of Object.entries(lineVars(acc.label, dir))) terminalEnv.replace(k, v);
+    } else [NAME_VAR, DIR_VAR].forEach((k) => terminalEnv.delete(k));
     terminalEnv.description = `Claude account: ${acc ? acc.label : 'unknown'}`;
 
     vscode.commands.executeCommand('setContext', 'claudeMultiAccount.pinned', isPinned());
@@ -2867,14 +3068,13 @@ function activate(context) {
       refreshAll();
       probeMissing();
       checkDeps();
-      refreshUsage();
+      usageTick();
       checkSignInExpiry();
     }),
     vscode.extensions.onDidChange(() => checkDeps(true))
   );
 
-  // Keeps the status bar current through a long day without Claude: only fetches once the copy is stale.
-  const usageTimer = setInterval(() => vscode.window.state.focused && refreshUsage(), 5 * 60000);
+  const usageTimer = setInterval(() => vscode.window.state.focused && usageTick(), USAGE_TICK_MS);
   // Claude Code rewrites its usage copy while you work: look for crossed alert levels every minute.
   const alertTimer = setInterval(() => (checkLimitAlerts(), recordHistory(), checkSmartAlerts()), 60000);
   const expiryRound = setInterval(checkSignInExpiry, EXPIRY_CHECK_MS);
@@ -2882,6 +3082,7 @@ function activate(context) {
   context.subscriptions.push({ dispose: () => clearInterval(usageTimer) });
   context.subscriptions.push({ dispose: () => clearTimeout(barTick) });
 
+  terminalLine.refresh();
   refreshAll();
   probeMissing();
   checkDeps(true);

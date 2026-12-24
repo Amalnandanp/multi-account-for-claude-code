@@ -263,11 +263,15 @@ skill(path.join(side.configDir, 'skills', 'only-side'), 'description: Side accou
     assert(!/<script>/.test(html) && html.includes('&lt;script&gt;'), 'descriptions are escaped');
     assert.strictEqual(rowsOf(html), 6, 'every skill has a row');
     assert(html.includes('class="sk-tile-label">Skills<') && html.includes('reads the names of 4') && html.includes('<div class="sk-tile-value"><b>5</b>'), 'summary: the total, and how many Claude reads');
-    assert(/data-act="skills-personal"[^>]*><b>4<\/b><span class="sk-tile-label">Personal skills</.test(html) && html.includes('data-act="skills-new"'), 'the personal skills card, with New skill');
+    assert.deepStrictEqual([...html.matchAll(/data-act="skills-own" data-id="(\w+)".*?<b>(\d+)<\/b>/g)].map((m) => [m[1], m[2]]), [['personal', '4'], ['project', '2']], 'the card with your own and the project\'s skills');
+    fire('click', { target: target({ act: 'skills-own', id: 'project' }) });
+    assert(rowsOf(view.render(v)) === 2 && (fire('click', { target: target({ act: 'skills-source', id: 'all' }) }), rowsOf(view.render(v)) === 6), 'a count shows only those');
     {
-      const none = view.render({ ...v, data: { ...data, skills: data.skills.filter((s) => s.source !== 'personal') } });
-      assert(none.includes('Create your first skill') && none.includes('data-act="skills-new"') && !none.includes('data-act="skills-personal"'), 'no personal skill yet');
-      view.render(v);
+      const acts = (x) => [...view.actions(x).matchAll(/data-act="([^"]+)"/g)].map((m) => m[1]);
+      const on = { ...v, account: v.account || { label: 'Work' }, data: { ...data, canPlugins: true } };
+      assert.deepStrictEqual(acts(on), ['skills-new', 'skills-discover'], 'the title line: New skill, then Discover skills');
+      assert(/data-act="skills-new"[^>]* disabled/.test(view.actions({ ...on, data: null })), 'New skill waits for the list');
+      assert.deepStrictEqual([acts({ ...on, data }), view.actions({ ...on, error: 'x' })], [['skills-new'], ''], 'no plugins: no Discover; an error: none');
     }
     const parts = [...html.matchAll(/data-act="skills-by-state" data-id="(on|name-only|user-only|off)".*?<b>(\d+)<\/b>/g)].map((m) => Number(m[2]));
     assert(parts.length === 4 && parts.reduce((a, b) => a + b, 0) === 5, 'the four states add up to the total');

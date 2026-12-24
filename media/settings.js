@@ -17,6 +17,10 @@
   const TIPS = {
     reload: 'Claude Code reads the account when it starts, so the window reloads to use the new one. Unsaved files are kept.',
     terminal: 'The claude command in new terminals runs as the active account. Open terminals keep theirs.',
+    terminalLine: (s) => `Shows the Git branch and the account on each line, like (main) [Work]. Adds one line to your terminal's setup file (${s.file}), after asking. Untick to remove it.`,
+    noTerminalLine: (s) => `Works with zsh and bash.${s.shell ? ` Your terminals use ${s.shell}.` : ''}`,
+    claudeName: 'Claude shows the account under its input box, like [Work], in every terminal, also outside VS Code. Adds a status line to each account\'s Claude settings, after asking. Your own status line is kept. Untick to remove it.',
+    noClaudeName: 'Not available on Windows yet.',
     pinReminder: "When a project opens with an account other than its pinned one, a notification offers to switch. It shows only while the pinned account has limit left.",
     signIn: "A day before an account's sign-in runs out, you get a notification. From there, you can sign in again.",
     sessionReset: "When an account's 5-hour session or weekly limit runs out, you get a notification as soon as it resets, so you know you can work again.",
@@ -26,9 +30,9 @@
 
   const info = (text) =>
     `<span class="info" tabindex="0" aria-label="${esc(text)}">${icon('info')}<span class="tipbox" role="tooltip">${esc(text)}</span></span>`;
-  const check = (key, label, on, tip) => `
+  const check = (key, label, on, tip, off = false) => `
     <div class="set-row">
-      <label class="check-row"><input type="checkbox" data-key="${key}" ${on ? 'checked' : ''}> ${esc(label)}</label>
+      <label class="check-row${off ? ' off' : ''}"><input type="checkbox" data-key="${key}" ${on ? 'checked' : ''} ${off ? 'disabled' : ''}> ${esc(label)}</label>
       ${tip ? info(tip) : ''}
     </div>`;
 
@@ -62,6 +66,8 @@
   function render() {
     if (!state) return;
     const a = state.alerts;
+    const line = state.terminalLine;
+    const name = state.claudeName;
     // With both limits unticked no usage alert can show, so the levels are greyed out (their ticks are kept).
     const noLimit = !a.fiveHour && !a.weekly;
     // At least one level stays ticked: the last one is locked, so "limits on, no levels" can't happen here.
@@ -73,6 +79,8 @@
           <h3 id="set-switching">Switching</h3>
           ${check('reload', 'Reload window after switching', state.reload, TIPS.reload)}
           ${check('terminal', 'New terminals use the active account', state.terminal, TIPS.terminal)}
+          ${check('terminalLine', 'Show the account on every terminal line', line.on, line.supported ? TIPS.terminalLine(line) : TIPS.noTerminalLine(line), !line.supported && !line.on)}
+          ${check('claudeName', 'Show the account in every Claude terminal', name.on, name.supported ? TIPS.claudeName : TIPS.noClaudeName, !name.supported)}
           ${check('pinReminder', 'Remind me to use the pinned account', state.pinReminder, TIPS.pinReminder)}
         </section>
         <section aria-labelledby="set-alerts">

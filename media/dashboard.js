@@ -1,5 +1,5 @@
 // Dashboard tab: the left menu, the header with the account picker and refresh, and the open section.
-// A section draws itself through window.DashboardSections[id] = { title, render(view), mounted?(bodyElement) } where
+// A section draws itself through window.DashboardSections[id] = { title, render(view), actions?(view), mounted?(bodyElement) } where
 // view is { data, loading, error, account, post, esc, icon }; without one, the section shows a short placeholder.
 // render() returns HTML (it is drawn when loading starts only if the view has showsLoading or nothing to show yet); mounted() runs after each draw. Elements marked data-scroll="<name>" keep their scroll
 // position across redraws.
@@ -59,13 +59,15 @@
       .map((x) => `<button type="button" role="menuitemradio" aria-checked="${x.id === a.id}" data-act="pick" data-id="${esc(x.id)}">${row(x)}</button>`)
       .join('');
     const many = list.length > 1;
+    // One account: nothing to pick, so the same box shows its name with no arrow and is not a button.
+    if (!many) return `<div class="dash-picker"><span class="dash-pick dash-one">${row(a)}</span></div>`;
     return `
       <div class="dash-picker">
-        <button type="button" class="dash-pick" ${many ? `data-act="menu" aria-haspopup="menu" aria-expanded="${menuOpen}"` : 'aria-disabled="true"'}
+        <button type="button" class="dash-pick" data-act="menu" aria-haspopup="menu" aria-expanded="${menuOpen}"
           aria-label="Account: ${esc(a.label)}">
-          ${row(a)}${many ? `<span class="chev">${icon('chevron-right', 'xs')}</span>` : ''}
+          ${row(a)}<span class="chev">${icon('chevron-right', 'xs')}</span>
         </button>
-        ${menuOpen && many ? `<div class="menu dash-menu" role="menu" aria-label="Show account" data-menu>${items}</div>` : ''}
+        ${menuOpen ? `<div class="menu dash-menu" role="menu" aria-label="Show account" data-menu>${items}</div>` : ''}
       </div>`;
   }
 
@@ -77,13 +79,18 @@
       </div>`;
   }
 
-  function body(s) {
-    const view = window.DashboardSections[s.id];
+  /** What a section draws from: its data for the shown account, and whether that is still loading. */
+  function viewOf(s) {
     const account = state.accounts.find((x) => x.id === state.accountId) || null;
-    if (!account) return `<div class="dash-empty"><p>Add an account in the side panel to get started.</p></div>`;
     const mine = section && section.id === s.id && section.accountId === state.accountId ? section : null;
+    return { data: mine ? mine.data : null, loading: !mine || !!mine.loading, error: mine ? mine.error : '', account, post, esc, icon };
+  }
+
+  function body(s, v) {
+    const view = window.DashboardSections[s.id];
+    if (!v.account) return `<div class="dash-empty"><p>Add an account in the side panel to get started.</p></div>`;
     if (!view || typeof view.render !== 'function') return placeholder(s);
-    return view.render({ data: mine ? mine.data : null, loading: !mine || !!mine.loading, error: mine ? mine.error : '', account, post, esc, icon });
+    return view.render(v);
   }
 
   function render() {
@@ -91,6 +98,9 @@
     const s = state.sections.find((x) => x.id === state.section) || state.sections[0];
     const view = window.DashboardSections[s.id];
     const title = (view && view.title) || s.label;
+    const v = viewOf(s);
+    // A section's own buttons come first on the title line, then refresh and the account.
+    const actions = view && typeof view.actions === 'function' ? view.actions(v) : '';
     app.innerHTML = `
       <div class="dash">
         ${nav()}
@@ -99,10 +109,11 @@
             <h1 id="dash-title">${esc(title)}</h1>
             <span class="dash-spacer"></span>
             <span class="dash-refreshed${refreshing === 'error' ? ' bad' : ''}" role="status">${REFRESH_TEXT[refreshing] || ''}</span>
-            ${picker()}
+            ${actions}
             <button type="button" class="icon-btn${refreshing === 'done' ? ' done' : ''}" data-act="refresh" data-tip="Refresh" aria-label="Refresh"${refreshing === 'busy' ? ' aria-busy="true"' : ''}>${icon(refreshing === 'done' ? 'check' : 'refresh', refreshing === 'busy' ? 'sm spin' : 'sm')}</button>
+            ${picker()}
           </header>
-          <div class="dash-body" aria-live="polite">${body(s)}</div>
+          <div class="dash-body" aria-live="polite">${body(s, v)}</div>
         </main>
       </div>`;
     // Remember the open section for the tab VS Code restores after a reload.

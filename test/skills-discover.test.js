@@ -178,8 +178,10 @@ const available = [
   await dash.load();
   assert(!last.discover && last.canPlugins, 'nothing is read before the tab opens');
   let d = await send({ type: 'skills:tab', tab: 'discover' });
-  assert.deepStrictEqual([d.q, d.sources, d.plugins, d.skills], ['', { plugins: true, web: false }, null, null]);
-  assert.strictEqual(runs.length, 0, 'opening the tab searches nothing');
+  assert.deepStrictEqual([d.q, d.sources, d.plugins, d.skills], ['', { plugins: true, web: true }, null, null], 'both sources are ticked from the start');
+  assert(runs.length === 0 && web.calls.length === 0, 'opening the tab searches nothing and sends nothing');
+  d = await send({ type: 'discover:source', source: 'web', on: false });
+  assert(!d.sources.web && state.get(WEB_KEY) === false && web.calls.length === 0, 'unticked, and remembered');
 
   d = await send({ type: 'discover:search', q: '  changelog ' });
   assert.deepStrictEqual(d.plugins.rows.map((r) => [r.name, r.by, r.state, r.tag, r.owner]), [['release-tools', 'acme', '', 'Development', 0], ['git-helper', 'official', 'off', '', 0]], 'the tag is the one the marketplace gives; no picture without the tick');
@@ -388,7 +390,7 @@ const available = [
     d = await send({ type: 'discover:pick', id: skillId });
     html = view.render(v({ ...last, discover: { ...d, picked: { ...d.picked, description: '<script>', skill: { ...d.picked.skill, description: '<script>Writes a changelog' } } } }));
     assert(!html.includes('<script>') && html.includes('&lt;script&gt;'), 'text from the web is escaped');
-    for (const t of ['results for “changelog”', 'Claude Code plugins', 'skills.sh', '41,315', '1.8K', '1,820', '14 Nov 2026', 'Has a file Claude can run: scripts/collect.sh', 'Open on GitHub', 'Turn on', 'Writes a changelog', '>Writing<', '>Development<', 'Anyone can publish on skills.sh', 'data-icon="search"', 'src="https://avatars.githubusercontent.com/u/77?s=40"']) assert(html.includes(t), t);
+    for (const t of ['results for “changelog”', 'Claude Code plugins', 'skills.sh', '41,315', '1.8K', '1,820', '14 Nov 2026', 'Has a file Claude can run: scripts/collect.sh', 'Open on GitHub', 'Turn on', 'Writes a changelog', '>Writing<', '>Development<', 'Anyone can publish there, so read a skill', 'data-icon="search"', 'src="https://avatars.githubusercontent.com/u/77?s=40"']) assert(html.includes(t), t);
     assert(html.indexOf('Single skills') < html.indexOf('A plugin can hold several skills</span></th>'), 'skills.sh comes first');
     // A picture that can't load leaves the letter.
     const img = { tagName: 'IMG', dataset: { owner: '77' }, remove() { this.gone = true; }, classList: { add() {} } };
@@ -396,9 +398,18 @@ const available = [
     assert(img.gone && !view.render(v(last)).includes('avatars.githubusercontent.com/u/77'));
     const none = { ...last, discover: { ...d, q: 'zzz', plugins: { state: 'ok', total: 0, rows: [] }, skills: null, picked: null, sources: { plugins: true, web: false } } };
     html = view.render(v(none));
-    assert(html.includes('No skills found for “zzz”.') && html.includes('Tick skills.sh to look at more skills.') && html.includes('Keep at least one ticked') && !html.includes('Anyone can publish') && !html.includes('avatars.'));
+    assert(html.includes('No skills found for “zzz”.') && html.includes('Tick skills.sh to look at more skills.') && html.includes('Keep at least one ticked') && !html.includes('avatars.'));
     html = view.render(v({ ...last, discover: { ...d, skills: { state: 'error', total: 0, rows: [] } } }));
     assert(html.includes("Couldn&#39;t reach skills.sh. The results below are from Claude Code&#39;s own list.") && html.includes('data-act="discover-again" data-id="web"') && html.includes('release-tools'));
+    // Before the first search: quick searches; a click searches for that word.
+    html = view.render(v({ ...last, discover: { ...d, q: '', plugins: null, skills: null, picked: null } }));
+    const quick = [...html.matchAll(/data-act="discover-quick" data-id="([^"]+)"/g)].map((m) => m[1]);
+    assert(quick.length === 6 && quick.includes('UI design') && !view.render(v(last)).includes('discover-quick'), 'six quick searches, only before a search');
+    click({ act: 'discover-quick', id: 'UI design' });
+    assert.deepStrictEqual(posted.pop(), { type: 'discover:search', q: 'UI design' });
+    const sent = posted.length;
+    click({ act: 'discover-quick', id: 'something else' });
+    assert.strictEqual(posted.length, sent, 'only the words on the page');
     // SKILL.md: a closed row; a click opens the formatted file and changes only that row.
     html = view.render(v(last));
     assert(html.includes('Read SKILL.md') && html.includes('aria-expanded="false"') && !html.includes('md-h1') && !html.includes('# Steps'));

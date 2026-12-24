@@ -2,6 +2,26 @@
 
 All notable changes to Account Hub for Claude Code (formerly Account Hub for Claude, and Account Switcher for Claude). Each release groups its changes under **New features**, **Design and usability**, **Fixes**, **Security and privacy** and **Under the hood**.
 
+## 2.17.0 — 2026-12-24
+
+### New features
+- **Open terminal.** Every account card has a terminal button, and **Open terminal** is in its **More actions** menu too. It opens a terminal in your project folder and starts Claude there as that account, while the editor stays on the account it uses. The terminal is named after the account and keeps it when you switch. Claude shows the account's name under its input box (macOS and Linux), unless you already have a status line of your own there.
+- **The account on every terminal line.** Tick **Show the account on every terminal line** in **Settings** to see the Git branch and the account on each line of VS Code's terminals, like `billing-api (main) [Work] %`. It works with zsh and bash and is off by default. Your terminal's setup file gets one line, which you see and agree to first. Untick the setting to remove it.
+- **The account in every Claude terminal.** Tick **Show the account in every Claude terminal** in **Settings** and Claude shows the account's name under its input box in every terminal, also outside VS Code (macOS and Linux). It is off by default and asks first, because it adds a status line to each account's Claude settings. A status line of your own is kept. Untick the setting to remove it.
+
+### Design and usability
+- **New skill** and **Discover skills** are now buttons on the title line of **Skills**, on every tab, followed by refresh and the account. The third card shows how many personal and project skills there are; click a count to see only those.
+- **Discover skills** starts with an illustration and six quick searches, such as **UI design** and **Code review**. Click one to search for it. The search box is bigger, and the note about skills.sh moved into its ⓘ.
+- **skills.sh** is now ticked by default in **Discover skills**. If you unticked it, it stays unticked.
+- With one account, the dashboard shows its name in the same box without the arrow, as there is nothing to pick.
+
+### Fixes
+- Usage now keeps up with Claude Code. While you use Claude, the status bar, **Accounts** and **Usage** update about once a minute; before, they could be up to 15 minutes behind, or wait until the window was reloaded.
+
+### Security and privacy
+- The terminal line starts no program and sends nothing: it reads the branch from the project's `.git` folder. Names of branches, folders and accounts are only shown, never run.
+- With **skills.sh** ticked, clicking **Search** in **Discover skills** sends your search words to skills.sh and reads public data from GitHub. Nothing is sent before you search, and no account details are sent.
+
 ## 2.16.0 — 2026-12-24
 
 ### New features

@@ -277,9 +277,10 @@ const last = (p, type) => [...p.sent].reverse().find((m) => m.type === type);
     assert(page.includes('Skills for this account will show here.'), 'placeholder until the Skills view is added');
     assert.deepStrictEqual(plain(saved), { section: 'skills' }, 'the open section is saved for restore');
     // A section script draws the body from its data.
-    win.DashboardSections.skills = { title: 'Skills', render: (v) => `<p class="probe">${v.loading ? 'loading' : v.esc(v.data.n)}</p>` };
+    win.DashboardSections.skills = { title: 'Skills', actions: () => '<i data-own></i>', render: (v) => `<p class="probe">${v.loading ? 'loading' : v.esc(v.data.n)}</p>` };
     send(state);
     assert(app.innerHTML.includes('<p class="probe">loading</p>'));
+    assert.match(app.innerHTML, /dash-title[^]*data-own[^]*data-act="refresh"[^]*class="dash-picker"[^]*<\/header>/, "the title line: the section's buttons, refresh, account");
     send({ type: 'section', id: 'skills', accountId: 'a', data: { n: '<7>' }, loading: false });
     assert(app.innerHTML.includes('<p class="probe">&lt;7&gt;</p>'), 'section data reaches its renderer');
     send({ type: 'section', id: 'skills', accountId: 'c', data: { n: 'other' }, loading: false });

@@ -164,10 +164,18 @@
     return iconBtn('pin', a.id, 'pin', 'Pin to this project', '', 'aria-pressed="false"', true);
   }
 
-  /** The ⋯ menu: activate, rename, open the folder, remove. */
+  /** Always in view, last in the row. Signed out (or expired) it is greyed out and says why. */
+  function terminalBtn(a) {
+    const ready = a.signedIn && !a.expired;
+    const label = ready ? `Open Claude in a terminal as ${a.label}` : 'Sign in first';
+    return iconBtn(ready ? 'openTerminal' : 'none', a.id, 'terminal', label, `term${ready ? '' : ' off'}`, ready ? '' : 'aria-disabled="true"', true);
+  }
+
+  /** The ⋯ menu: activate, open a terminal, rename, open the folder, remove. */
   function menuList(a) {
     const list = [];
     if (!a.active && !a.duplicateOf && a.signedIn) list.push(['use', 'switch', 'Activate this account']);
+    if (a.signedIn && !a.expired) list.push(['openTerminal', 'terminal', 'Open terminal']);
     list.push(['startRename', 'rename', 'Rename']);
     list.push(['reveal', 'folder', 'Open config folder']);
     if (a.signedIn) list.push(['signOut', 'sign-out', 'Sign out']);
@@ -182,12 +190,13 @@
       .join('');
     const open = ui.menu && ui.menu.id === a.id;
     // The icons float over the end of the name row, so they take no room of their own. Sign out and Remove are in
-    // the ⋯ menu; the pin comes last and stays visible (filled) once the project is pinned.
+    // the ⋯ menu; the pin stays visible (filled) once the project is pinned, and Open terminal always is.
     return `
       <div class="tools">
         <div class="actions" role="toolbar" aria-label="Actions for ${esc(a.label)}">${buttons}</div>
         ${iconBtn('menu', a.id, 'more', 'More actions', 'more', `aria-haspopup="menu" aria-expanded="${open}"`, true)}
         ${pinBtn(a)}
+        ${terminalBtn(a)}
       </div>`;
   }
 
@@ -502,7 +511,7 @@
   }
 
   /** The New tag on Open Dashboard: true in a release that adds something to the dashboard, false in the others. */
-  const DASHBOARD_NEW = true;
+  const DASHBOARD_NEW = false;
   /** Under the accounts: opens the dashboard tab, where there is room for more. */
   function dashboardLink() {
     return `
@@ -747,6 +756,8 @@
         state.pinnedId = action === 'pin' ? id : '';
         render();
         return vscode.postMessage({ type: action, id });
+      case 'none':
+        return wasOpen && render();
       case 'toggleMore':
         return toggleMore(id);
       case 'menu': {

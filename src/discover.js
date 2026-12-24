@@ -1,5 +1,5 @@
 // Discover skills (a tab of the Skills section): one search over the ticked sources, Claude Code's own plugin list
-// (src/plugins.js, ticked by default) and skills.sh with GitHub's stars and dates (src/skill-store.js, off by default). At
+// (src/plugins.js, ticked by default) and skills.sh with GitHub's stars and dates (src/skill-store.js, ticked by default). At
 // least one stays ticked. Descriptions of skills.sh results are read when their row is on screen. The two run side by side, so one that fails never hides the other. The webview names a result by its `id`, looked up in
 // the last search, and a place by 'account' | 'project' | 'local'; it never sends a path or an address. Run: npm test
 'use strict';
@@ -7,7 +7,7 @@ const path = require('path');
 const { searchPlugins, createPlugins } = require('./plugins');
 const { createStore, installSkill, reviewCopy, NEVER, LIMITS } = require('./skill-store');
 
-/** globalState: is skills.sh ticked? Off until the person ticks it. */
+/** globalState: is skills.sh ticked? On until the person unticks it. */
 const WEB_KEY = 'discover.web';
 /** globalState: are Claude Code plugins ticked? On until the person unticks them. */
 const PLUGINS_KEY = 'discover.plugins';
@@ -60,7 +60,7 @@ function createDiscover({ host, changed, patch = changed, places, reviewPrompt, 
   function blank() {
     return { q: '', plugins: null, web: null, stars: new Map(), about: new Map(), asked: new Set(), listed: new Set(), hidden: new Set(), picked: '', detail: null, busy: '', note: null };
   }
-  const webOn = () => !!(host.state && host.state.get(WEB_KEY) === true);
+  const webOn = () => !!(host.state && host.state.get(WEB_KEY) !== false);
   const pluginsOn = () => !webOn() || host.state.get(PLUGINS_KEY) !== false;
   const allRows = () => [...((s.plugins && s.plugins.rows) || []), ...((s.web && s.web.rows) || [])];
   const find = (id) => (typeof id === 'string' ? allRows().find((r) => r.id === id) || null : null);

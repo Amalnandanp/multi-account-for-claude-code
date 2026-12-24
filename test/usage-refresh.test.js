@@ -23,6 +23,7 @@ const dir=process.env.CLAUDE_CONFIG_DIR;
 const st=fs.statSync(process.cwd());
 fs.appendFileSync(${JSON.stringify(LOG)},JSON.stringify({argv:process.argv.slice(2),cwd:process.cwd(),mode:(st.mode&0o777),empty:fs.readdirSync(process.cwd()).length===0,dir:dir||null})+'\\n');
 if (process.env.FAKE_MODE==='old') { process.stderr.write("error: unknown option '--safe-mode'\\n"); process.exit(1); }
+if (process.env.FAKE_MODE==='none') process.exit(1);
 const file=dir?path.join(dir,'.claude.json'):path.join(os.homedir(),'.claude.json');
 const d=JSON.parse(fs.readFileSync(file,'utf8'));
 d.cachedUsageUtilization={fetchedAtMs:Date.now(),accountUuid:'u1',utilization:{limits:[{kind:'session',percent:42,resets_at:new Date(Date.now()+3600e3).toISOString()}]}};
@@ -61,7 +62,7 @@ Module._load = function (req, ...rest) {
 
 // Load extension.js with test hooks appended (refreshAll is a module-level let, so it can be replaced).
 const code = fs.readFileSync(SRC, 'utf8') +
-  '\nmodule.exports.__t = { refreshUsage, usageOf, accountInfo, activeAccount, findAccount, usageFetch, setRefreshAll: (f) => { refreshAll = f; } };\n';
+  '\nmodule.exports.__t = { refreshUsage, usageTick, usageOf, accountInfo, activeAccount, findAccount, usageFetch, setRefreshAll: (f) => { refreshAll = f; } };\n';
 const m = new Module(SRC, null);
 m.filename = SRC;
 m.paths = Module._nodeModulePaths(path.dirname(SRC));
@@ -168,7 +169,49 @@ const usage = () => { const a = t.activeAccount(); return t.usageOf(a, t.account
   assert.strictEqual(calls()[5].dir, null, 'runs with the picked (default) account, not the active one');
   ok('Refresh in the Usage view updates the account picked there');
 
+  // 6d. While Claude is used, fresh numbers come about a minute after the last ones, without an "updating" sign.
+  {
+    const file = path.join(HOME, '.claude.json');
+    const at = (ms) => fs.writeFileSync(file, JSON.stringify(cfg(Date.now() - ms)));
+    vscodeStub.workspace.getConfiguration = (sec) => ({ get: () => undefined, inspect: (k) => (sec === 'claudeMultiAccount' && k === 'claudePath' ? { globalValue: FAKE } : {}) });
+    fs.writeFileSync(path.join(HOME, '.claude-multi-account.json'), JSON.stringify({ version: 1, accounts: [{ id: 'a1', label: 'Work', configDir: '' }] }));
+    const project = path.join(HOME, '.claude', 'projects', 'p');
+    fs.mkdirSync(project, { recursive: true });
+    const session = path.join(project, 's.jsonl');
+    fs.writeFileSync(session, '{}');
+    const used = (ago) => fs.utimesSync(session, new Date(Date.now() - ago), new Date(Date.now() - ago));
+    const reset = () => (t.usageFetch.tried.clear(), t.usageFetch.failed.clear());
+    const n = calls().length;
+    reset(); at(120000); used(300000);
+    t.usageTick(); await wait(200);
+    assert.strictEqual(calls().length, n, 'not used since the last fetch: a 2-minute-old copy is left alone');
+    used(5000); at(30000); t.usageTick(); await wait(200);
+    assert.strictEqual(calls().length, n, 'used, but fetched less than a minute ago');
+    at(70000); t.usageTick();
+    assert(t.usageFetch.accountId === 'a1' && usage().updating === false, 'no updating sign');
+    await until(() => t.usageFetch.accountId === '');
+    assert.strictEqual(calls().length, n + 1, 'used, and over a minute old: fetched');
+    assert.strictEqual(usage().limits[0].percent, 42);
+    // A copy Claude Code saved by itself is drawn on the next look, with no fetch.
+    t.usageTick();
+    const drawn = refreshes;
+    t.usageTick();
+    assert.strictEqual(refreshes, drawn, 'nothing new: no redraw');
+    at(1000); t.usageTick();
+    assert(refreshes === drawn + 1 && calls().length === n + 1, "Claude Code's own new numbers are drawn");
+    // Nothing new comes back: the next try waits 10 minutes.
+    process.env.FAKE_MODE = 'none'; reset(); at(70000); used(1000);
+    t.usageTick(); await until(() => t.usageFetch.accountId === '');
+    assert.strictEqual(calls().length, n + 2);
+    t.usageFetch.tried.set('a1', Date.now() - 120000); t.usageTick(); await wait(200);
+    assert.strictEqual(calls().length, n + 2, 'waits after a failed try');
+    t.usageFetch.tried.set('a1', Date.now() - 11 * 60000); t.usageTick();
+    await until(() => t.usageFetch.accountId === '' && calls().length === n + 3);
+    ok('while Claude is used the numbers follow within about a minute; new saved numbers are drawn; failures back off');
+  }
+
   // 7. Workspace-chosen claudePath is ignored (only the user's global setting counts).
+  const before7 = calls().length;
   delete process.env.FAKE_MODE;
   t.usageFetch.unsupported = false; t.usageFetch.tried.clear();
   vscodeStub.workspace.getConfiguration = (sec) => ({
@@ -177,7 +220,7 @@ const usage = () => { const a = t.activeAccount(); return t.usageOf(a, t.account
   });
   process.env.PATH = '/nonexistent';
   t.refreshUsage(true); await wait(500);
-  assert.strictEqual(calls().length, 6, 'workspace claudePath must not run');
+  assert.strictEqual(calls().length, before7, 'workspace claudePath must not run');
   ok('workspace claudePath is never run');
 
   console.log(results.join('\n'));

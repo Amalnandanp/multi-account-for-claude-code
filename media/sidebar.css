@@ -252,7 +252,10 @@ button, input, select { font: inherit; color: inherit; }
 .card:hover .tools, .card:focus-within .tools, .tools:has([aria-expanded="true"]) { visibility: visible; }
 /* A pinned project keeps its pin in view; the name row leaves room for it. */
 .tools .icon-btn.pinned { visibility: visible; color: var(--lilac-text); }
-.card.pinned:not(.editing) .top { padding-right: 24px; }
+.tools .icon-btn.term { visibility: visible; }
+.tools .icon-btn.term.off { opacity: .45; cursor: default; background: transparent; color: var(--muted); }
+.card:not(.editing) .top { padding-right: 24px; }
+.card.pinned:not(.editing) .top { padding-right: 46px; }
 @media (hover: none) { .tools { visibility: visible; } }
 /* Slim, as wide as its word, no dot: the green fill marks the active account. */
 .actions { display: flex; gap: 0; }
@@ -841,6 +844,7 @@ body.vscode-light .check-row.level-pill:has(input:checked) { background: color-m
 .check-row.level-pill input:checked::after { width: 6px; height: 3px; margin-top: -1.5px; }
 .check-row.level-pill:has(input:focus-visible) { outline: 1px solid var(--lilac); outline-offset: 1px; }
 .check-row.level-pill input:focus-visible { outline: none; }
+.check-row.off { opacity: .45; cursor: default; }
 .check-row.level-pill:has(input:disabled):not(.locked) { opacity: .45; cursor: default; }
 .check-row.level-pill.locked { cursor: default; }
 .check-row.level-pill input:disabled { cursor: default; }

@@ -125,9 +125,37 @@
     if (chip) chip.textContent = count(d.skills.total);
   }
 
+  /** Before the first search: a few common words to start with. A click searches for that word. */
+  const QUICK = ['Architecture', 'UI design', 'Testing', 'Code review', 'Security', 'Documentation'];
+  /** Three skill cards and a magnifying glass, drawn in the theme's colours (classes in dashboard.css). */
+  const ART = `
+    <svg class="dc-art" viewBox="0 0 240 150" width="240" height="150" aria-hidden="true" focusable="false">
+      <ellipse class="glow" cx="120" cy="78" rx="104" ry="64"/>
+      <g transform="rotate(-9 62 78)"><rect class="card back" x="24" y="40" width="82" height="76" rx="9"/><rect class="chip" x="34" y="51" width="18" height="18" rx="5"/><path class="line" d="M34 82h52M34 93h38"/></g>
+      <g transform="rotate(9 178 78)"><rect class="card back" x="134" y="40" width="82" height="76" rx="9"/><rect class="chip" x="188" y="51" width="18" height="18" rx="5"/><path class="line" d="M154 82h52M168 93h38"/></g>
+      <rect class="card" x="70" y="22" width="100" height="98" rx="11"/>
+      <rect class="chip on" x="83" y="35" width="26" height="26" rx="7"/>
+      <path class="spark" d="M96 40.5l2.1 5.4 5.4 2.1-5.4 2.1-2.1 5.4-2.1-5.4-5.4-2.1 5.4-2.1z"/>
+      <path class="line strong" d="M118 43h38"/><path class="line" d="M118 54h24M83 75h73M83 87h60M83 99h32"/>
+      <circle class="lens" cx="150" cy="97" r="22"/><path class="handle" d="M166.5 113.5l15 15"/>
+      <path class="tick" d="M141 97.5l6.5 6.5 12-13"/>
+      <path class="star" d="M36 18l1.9 5.1 5.1 1.9-5.1 1.9-1.9 5.1-1.9-5.1-5.1-1.9 5.1-1.9zM206 10l1.5 4 4 1.5-4 1.5-1.5 4-1.5-4-4-1.5 4-1.5z"/>
+      <circle class="star" cx="222" cy="36" r="2"/><circle class="star" cx="18" cy="44" r="2"/>
+    </svg>`;
+  function start({ esc }) {
+    const row = (words) => `<div class="dc-quick-row">${words.map((w) => `<button type="button" class="sk-chip" data-act="discover-quick" data-id="${esc(w)}">${esc(w)}</button>`).join('')}</div>`;
+    return `
+      <div class="dc-start">
+        ${ART}
+        <p><b>Find a skill for your next task</b></p>
+        <p>Type what it should do, or start with one of these.</p>
+        <div class="dc-quick" role="group" aria-label="Quick searches">${row(QUICK.slice(0, 3))}${row(QUICK.slice(3))}</div>
+      </div>`;
+  }
+
   function results(d, v) {
     const { esc } = v;
-    if (!d.q) return '';
+    if (!d.q) return start(v);
     if (d.q.length < 2) return '<div class="sk-none"><p>Type at least two letters.</p></div>';
     const gs = [d.skills, d.plugins].filter(Boolean);
     if (gs.every((g) => g.state === 'ok' && !g.rows.length)) {
@@ -270,7 +298,7 @@
     };
     return `<div class="dc-srcs" role="group" aria-label="Show results from"><span class="muted">Show results from</span>
       ${box('plugins', 'Claude Code plugins', "Claude Code's own plugin list. A plugin can hold several skills.")}
-      ${box('web', 'skills.sh', 'Sends your search words to skills.sh and gets stars, descriptions, pictures and files from GitHub. Off until you tick it.')}</div>`;
+      ${box('web', 'skills.sh', 'Sends your search words to skills.sh and gets stars, descriptions, pictures and files from GitHub. Anyone can publish there, so read a skill before you install it.')}</div>`;
   }
 
   function render(v) {
@@ -282,9 +310,8 @@
     const side = details(d, v);
     return `
       <div class="dc">
-        ${d.sources.web ? `<div class="sk-note-bar"><p class="sk-change sk-change-info">${icon('info', 'xs')}<span>Anyone can publish on skills.sh, so read a skill before you install it.</span></p></div>` : ''}
         <form class="dc-search" role="search">
-          <span class="sk-search-box">${icon('search', 'xs')}<input type="search" class="sk-search" data-act="discover-q" placeholder="What should the skill do? For example: changelog" aria-label="Search for skills to install" value="${esc(ui.q)}" maxlength="100" spellcheck="false"></span>
+          <span class="sk-search-box">${icon('search', 'sm')}<input type="search" class="sk-search" data-act="discover-q" placeholder="Search skills" aria-label="Search for skills to install" value="${esc(ui.q)}" maxlength="100" spellcheck="false"></span>
           <button type="button" class="btn" data-act="discover-search">Search</button>
         </form>
         ${sources(d, v)}
@@ -380,6 +407,12 @@
     const act = el.dataset.act;
     const id = el.dataset.id;
     if (act === 'discover-search') return search();
+    if (act === 'discover-quick') {
+      if (!QUICK.includes(id)) return;
+      ui.q = id;
+      redraw('[data-act="discover-q"]');
+      return search();
+    }
     if (act === 'discover-again') return view.post({ type: 'discover:again', source: id });
     if (act === 'discover-pick') return view.post({ type: 'discover:pick', id });
     if (act === 'discover-review') return view.post({ type: 'discover:review', id });

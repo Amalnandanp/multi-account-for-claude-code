@@ -2,7 +2,7 @@
   "name": "claude-account-manager",
   "displayName": "Account Hub for Claude Code: Account Switcher & Usage Limits",
   "description": "Switch Claude Code accounts in one click and track your 5-hour and weekly usage limits, sessions and models, right inside VS Code.",
-  "version": "2.16.0",
+  "version": "2.17.0",
   "publisher": "amalnandanp",
   "license": "MIT",
   "icon": "images/icon.png",
@@ -316,7 +316,7 @@
     "icons": "node scripts/build-icons.js",
     "package": "node -e \"require('fs').mkdirSync('dist',{recursive:true})\" && vsce package --out dist/",
     "publish": "vsce publish",
-    "test": "node test/usage-refresh.test.js && node test/process-kill.test.js && node test/quick-add.test.js && node test/tooltip.test.js && node test/rating.test.js && node test/alerts.test.js && node test/help.test.js && node test/card-usage.test.js && node test/pin.test.js && node test/card-actions.test.js && node test/history.test.js && node test/status-bar.test.js && node test/sign-in-expiry.test.js && node test/skills.test.js && node test/dashboard.test.js && node test/skills-list.test.js && node test/skill-overrides.test.js && node test/skills-checks.test.js && node test/context-size.test.js && node test/skill-usage.test.js && node test/skills-across.test.js && node test/skills-discover.test.js && node test/markdown.test.js && node test/skill-remove.test.js && node test/skill-upload.test.js && node test/skill-use.test.js && node test/skill-sync.test.js && node test/connectors.test.js",
+    "test": "node test/usage-refresh.test.js && node test/process-kill.test.js && node test/quick-add.test.js && node test/tooltip.test.js && node test/rating.test.js && node test/alerts.test.js && node test/help.test.js && node test/card-usage.test.js && node test/pin.test.js && node test/card-actions.test.js && node test/history.test.js && node test/status-bar.test.js && node test/sign-in-expiry.test.js && node test/skills.test.js && node test/dashboard.test.js && node test/skills-list.test.js && node test/skill-overrides.test.js && node test/skills-checks.test.js && node test/context-size.test.js && node test/skill-usage.test.js && node test/skills-across.test.js && node test/skills-discover.test.js && node test/markdown.test.js && node test/skill-remove.test.js && node test/skill-upload.test.js && node test/skill-use.test.js && node test/skill-sync.test.js && node test/connectors.test.js && node test/terminal-line.test.js && node test/claude-name.test.js",
     "audit": "npm audit --omit=optional"
   },
   "bugs": {
