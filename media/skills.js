@@ -210,21 +210,34 @@
         </div>
       </dialog>`;
   }
-  const PERSONAL_TIP = "Skills in this account's own folder, and your own skills uploaded to claude.ai: ones you made, downloaded or copied.";
-  /** The person's own skills, and New skill; an invitation while there are none. */
-  function personalTile(d, esc, icon) {
-    const n = d.skills.filter((s) => groupOf(s) === 'personal').length;
-    const text = n
-      ? `<div class="sk-own"><button type="button" class="sk-mine" data-act="skills-personal" aria-label="Show your ${esc(count(n))} personal skill${n === 1 ? '' : 's'}"><b>${count(n)}</b><span class="sk-tile-label">Personal skill${n === 1 ? '' : 's'}</span></button>${info(PERSONAL_TIP, esc, icon)}</div>`
-      : '<div class="sk-first"><b>Create your first skill</b><span>Teach Claude a task you do often.</span></div>';
-    return `
-      <div class="sk-tile sk-tile-new">
-        ${text}
-        ${newSkillBtn(esc, icon)}
-      </div>`;
+  /**
+   * The Skills buttons on the title line: New skill and Discover skills, on every tab. The Discover button has an
+   * action of its own, so a redraw never moves the keyboard from the Discover skills tab to it.
+   */
+  let canDiscover = false;
+  function actions(v) {
+    if (v.error || !v.account) return '';
+    if (v.data) canDiscover = !!v.data.canPlugins;
+    const { icon } = v;
+    return `<button type="button" class="btn sk-new" data-act="skills-new" aria-haspopup="dialog"${v.data ? '' : ' disabled'}>${icon('add', 'xs')}New skill</button>${
+      canDiscover ? `<button type="button" class="btn line" data-act="skills-discover">${icon('search', 'xs')}Discover skills</button>` : ''}`;
   }
 
-  /** The cards at the top: every skill split by its state (the parts add up to the total), the skill list's size, and the person's own skills. */
+  const OWN = [
+    ['personal', 'Personal', "Skills in this account's own folder, and your own skills uploaded to claude.ai: ones you made, downloaded or copied."],
+    ['project', 'Project', 'Skills in the open project, for everyone who opens it.'],
+  ];
+  /** How many skills are the person's own and the project's; a click shows only those. */
+  function ownTile(d, esc) {
+    const part = ([id, label, tip]) => {
+      const n = d.skills.filter((s) => groupOf(s) === id).length;
+      return `<button type="button" class="sk-mine" data-act="skills-own" data-id="${id}" aria-label="Show ${esc(count(n))} ${label.toLowerCase()} skill${n === 1 ? '' : 's'}" data-tip="${esc(tip)}" data-tip-wide${n ? '' : ' disabled'}><b>${count(n)}</b><span class="sk-tile-label">${label}</span></button>`;
+    };
+    return `
+      <div class="sk-tile sk-tile-own">${OWN.map(part).join('')}</div>`;
+  }
+
+  /** The cards at the top: every skill split by its state (the parts add up to the total), the skill list's size. */
   function summary(d, esc, icon) {
     const s = d.summary;
     const bySource = SOURCE_ORDER.filter((k) => s.bySource[k])
@@ -244,7 +257,7 @@
           <div class="sk-split-bar" aria-hidden="true">${SETTABLE.filter((k) => n[k]).map((k) => `<span class="sk-dot-${k}" data-grow="${Number(n[k])}"></span>`).join('')}</div>
         </div>
         ${sizeTile(d, esc, icon)}
-        ${personalTile(d, esc, icon)}
+        ${ownTile(d, esc)}
       </section>`;
   }
 
@@ -849,10 +862,10 @@
     if (!ui.tab) ui.tab = d.tab === 'across' || (d.tab === 'discover' && d.canPlugins) ? d.tab : 'all';
     // A new answer from the host ends a plugin change in progress.
     if (ui.pluginBusy && d.note && String(d.note.id).startsWith('plugin-')) ui.pluginBusy = '';
-    if (ui.tab === 'discover') return `<div class="sk sk-on-discover" data-scroll="discover-page">${tabs(d, esc)}${window.SkillsDiscover ? window.SkillsDiscover.render(v) : ''}</div>`;
+    if (ui.tab === 'discover') return `<div class="sk sk-on-discover" data-scroll="discover-page">${tabs(d, esc)}${window.SkillsDiscover ? window.SkillsDiscover.render(v) : ''}${newDialog(d, esc, icon)}</div>`;
     if (ui.tab === 'across') {
       const across = window.SkillsAcross ? window.SkillsAcross.render(v) : '';
-      return `<div class="sk sk-on-across">${tabs(d, esc)}${across}</div>`;
+      return `<div class="sk sk-on-across">${tabs(d, esc)}${across}${newDialog(d, esc, icon)}</div>`;
     }
     // A note about the last change comes once, with the list read after it.
     if (d.note && d.note.id !== ui.noteId) {
@@ -1028,7 +1041,7 @@
       if (x) x.scrollTop = top;
     }
     mounted(body);
-    const el = focusSel && body.querySelector(focusSel);
+    const el = focusSel && (body.querySelector(focusSel) || document.querySelector(focusSel));
     if (el) {
       el.focus();
       if (el.scrollIntoView) el.scrollIntoView({ block: 'nearest' });
@@ -1054,8 +1067,9 @@
       }
       return;
     }
-    const act = el.dataset.act;
+    let act = el.dataset.act;
     let key = el.dataset.id;
+    if (act === 'skills-discover') [act, key] = ['skills-tab', 'discover'];
     if (act === 'skills-pick') {
       ui.selected = key;
       return update(key);
@@ -1122,17 +1136,17 @@
       ui.newPlace = 'account';
       return redrawAll('.sk-dialog input:checked');
     }
+    if (act === 'skills-own') {
+      ui.q = '';
+      ui.source = key;
+      ui.state = 'all';
+      ui.tab = 'all';
+      return redrawAll(`[data-act="skills-source"][data-id="${key}"]`);
+    }
     if (act === 'skills-new-cancel') return closeNew();
     if (act === 'skills-new-go') {
       view.post({ type: 'skills:new', place: ui.newPlace });
       return closeNew();
-    }
-    if (act === 'skills-personal') {
-      ui.q = '';
-      ui.source = 'personal';
-      ui.state = 'all';
-      ui.tab = 'all';
-      return redrawAll('[data-act="skills-source"][data-id="personal"]');
     }
     if (act === 'skills-docs') return view.post({ type: 'skills:docs' });
     if (act === 'skills-sync') return view.post({ type: 'skills:sync' });
@@ -1304,5 +1318,5 @@
   });
 
   window.DashboardSections = window.DashboardSections || {};
-  window.DashboardSections.skills = { title: 'Skills', render, mounted, ago };
+  window.DashboardSections.skills = { title: 'Skills', render, actions, mounted, ago };
 })();

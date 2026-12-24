@@ -57,7 +57,7 @@ body.vscode-high-contrast .nav-item.on, body.vscode-high-contrast-light .nav-ite
 
 /* ---------- header ---------- */
 .dash-main { display: flex; flex-direction: column; min-width: 0; }
-.dash-head { display: flex; align-items: center; gap: 12px; padding: 18px 24px 12px; }
+.dash-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 18px 24px 12px; }
 .dash-head h1 { margin: 0; font-size: 20px; font-weight: 600; line-height: 24px; white-space: nowrap; }
 .dash-spacer { flex: 1; }
 .dash-refreshed { color: var(--muted); font-size: 11px; white-space: nowrap; }
@@ -118,21 +118,24 @@ body.vscode-high-contrast .nav-item.on, body.vscode-high-contrast-light .nav-ite
   .brand-name, .nav-label, .nav-later { display: none; }
   .brand { padding-left: 5px; }
   .nav-item { justify-content: center; padding: 7px 0; }
-  .dash-head { flex-wrap: wrap; padding: 14px 16px 10px; }
+  .dash-head { padding: 14px 16px 10px; }
 }
 
 /* ---------- Skills section (media/skills.js) ---------- */
 .sk { display: flex; flex-direction: column; gap: 14px; padding: 4px 0 24px; container: sk / inline-size; }
 .sk .faint, .sk-empty .faint { color: var(--faint); }
-.sk-summary { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1fr); gap: 12px; padding: 0 24px; }
+.sk-summary { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, .7fr); gap: 12px; padding: 0 24px; }
 .sk-tile { display: grid; align-content: space-between; gap: 6px; padding: 7px 12px 9px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--card); }
-.sk-tile-new { grid-template-columns: minmax(0, 1fr) auto; align-content: center; align-items: center; gap: 12px; }
-.sk-new { flex: none; height: 26px; padding: 0 10px; font-size: 11px; white-space: nowrap; }
-.sk-own { display: flex; align-items: flex-end; gap: 4px; min-width: 0; }
-.sk-own .info { margin-bottom: 2px; }
+.dash-head .btn { flex: none; height: 28px; padding: 0 10px; white-space: nowrap; }
+.sk-new { flex: none; white-space: nowrap; }
+.btn.line { background: transparent; border-color: var(--lilac); color: var(--lilac-text); }
+.btn.line:hover { background: var(--lilac-fill); filter: none; }
+.sk-tile-own { grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: center; gap: 0; }
+.sk-tile-own .sk-mine + .sk-mine { padding-left: 14px; border-left: 1px solid var(--line-strong); border-radius: 0; }
 .sk-mine { display: grid; justify-items: start; gap: 2px; min-width: 0; padding: 0; border: 0; border-radius: 4px; background: none; color: inherit; font: inherit; cursor: pointer; }
 .sk-mine b { font-size: 16px; font-weight: 600; line-height: 22px; }
-.sk-mine:hover .sk-tile-label { color: var(--ink); text-decoration: underline; }
+.sk-mine:disabled { cursor: default; color: var(--faint); }
+.sk-mine:hover:not(:disabled) .sk-tile-label { color: var(--ink); text-decoration: underline; }
 .sk-mine:focus-visible { outline: 1px solid var(--vscode-focusBorder, var(--lilac)); outline-offset: 2px; }
 /* New skill's pop-up. */
 .sk-dialog { box-sizing: border-box; width: min(540px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; padding: 18px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--card); color: var(--ink); font-size: 12px; box-shadow: 0 8px 28px rgba(0, 0, 0, .35); }
@@ -151,9 +154,6 @@ body.vscode-high-contrast .nav-item.on, body.vscode-high-contrast-light .nav-ite
 .sk-place-h .muted { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .sk-place-where, .sk-place .sk-path { color: var(--muted); font-size: 11px; }
 .sk-place.off { opacity: .6; cursor: default; background: none; }
-.sk-first { display: grid; gap: 2px; min-width: 0; font-size: 12px; line-height: 16px; }
-.sk-first b { font-weight: 600; }
-.sk-first span { color: var(--muted); font-size: 11px; }
 .sk-tile-label { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 11px; }
 .sk-tile-value { display: flex; align-items: center; gap: 6px; min-height: 22px; }
 .sk-tile-value b { font-size: 16px; font-weight: 600; line-height: 22px; }
