@@ -139,9 +139,12 @@ function createTerminalLine({ home, env = process.env, platform = process.platfo
   return { status, add, remove, refresh };
 }
 
+/** An account's name as one short line of text. */
+const cleanName = (label) => String(label).replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 30).trim() || 'Account';
+
 /** The variables that tell the script which account a terminal uses. */
 const lineVars = (label, dir) => ({
-  [NAME_VAR]: String(label).replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 30).trim() || 'Account',
+  [NAME_VAR]: cleanName(label),
   [DIR_VAR]: dir || DEFAULT_DIR,
 });
 
@@ -175,4 +178,4 @@ function statusArgs({ home, settingsFiles, platform = process.platform }) {
   }
 }
 
-module.exports = { createTerminalLine, lineVars, statusArgs, shellKind, SCRIPTS, NAME_VAR, DIR_VAR };
+module.exports = { createTerminalLine, lineVars, cleanName, writeRaw, statusArgs, shellKind, SCRIPTS, NAME_VAR, DIR_VAR };

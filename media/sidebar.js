@@ -171,10 +171,11 @@
     return iconBtn(ready ? 'openTerminal' : 'none', a.id, 'terminal', label, `term${ready ? '' : ' off'}`, ready ? '' : 'aria-disabled="true"', true);
   }
 
-  /** The ⋯ menu: activate, rename, open the folder, remove. */
+  /** The ⋯ menu: activate, open a terminal, rename, open the folder, remove. */
   function menuList(a) {
     const list = [];
     if (!a.active && !a.duplicateOf && a.signedIn) list.push(['use', 'switch', 'Activate this account']);
+    if (a.signedIn && !a.expired) list.push(['openTerminal', 'terminal', 'Open terminal']);
     list.push(['startRename', 'rename', 'Rename']);
     list.push(['reveal', 'folder', 'Open config folder']);
     if (a.signedIn) list.push(['signOut', 'sign-out', 'Sign out']);

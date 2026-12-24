@@ -15,6 +15,7 @@ const { createSkillsSection } = require('./skills-section');
 const { createConnectorsSection } = require('./connectors-section');
 const { pluginIcons } = require('./skills');
 const { dataUri } = require('./skill-icons');
+const { createClaudeName, removeFrom: removeClaudeName } = require('./claude-name');
 const { createTerminalLine, lineVars, statusArgs, NAME_VAR, DIR_VAR } = require('./terminal-line');
 
 const ENV_KEY = 'CLAUDE_CONFIG_DIR';
@@ -582,6 +583,43 @@ async function setTerminalLine(on) {
   } catch (e) {
     vscode.window.showErrorMessage(`Could not change ${s.file || 'your terminal\'s setup file'}: ${e.message}`);
   }
+  refreshAll();
+}
+
+const claudeName = createClaudeName();
+const nameTargets = () => getAccounts().map((a) => ({ label: a.label, dir: folderOf(a), signedIn: accountInfo(a).signedIn }));
+
+/** Ticking "Show the account in every Claude terminal" asks first and names the accounts; unticking takes it out again. */
+async function setClaudeName(on) {
+  const targets = nameTargets();
+  const names = (list) => list.map((a) => a.label).join(', ');
+  let failed = [];
+  if (!on) failed = claudeName.remove(targets);
+  else if (claudeName.supported && !claudeName.isOn(targets)) {
+    const { add, own, unreadable } = claudeName.plan(targets);
+    const left = [
+      own.length ? `Left as they are, because they already have a status line: ${names(own)}.` : '',
+      unreadable.length ? `Left as they are, because their settings.json can't be read: ${names(unreadable)}.` : '',
+    ].filter(Boolean);
+    if (!add.length) {
+      vscode.window.showInformationMessage(['Nothing was changed.', ...left].join(' '));
+    } else {
+      const yes = await vscode.window.showInformationMessage(
+        "Add the account name to your accounts' Claude settings?",
+        {
+          modal: true,
+          detail: [
+            `Claude will show the name under its input box in every terminal, also outside VS Code. This adds a status line to settings.json in the folder of: ${names(add)}. Accounts you add later get it too.`,
+            ...left,
+            'Claude hides a few hints, like "? for shortcuts", while a status line shows. Untick the setting to remove it.',
+          ].join('\n\n'),
+        },
+        'Add name'
+      );
+      if (yes === 'Add name') failed = claudeName.add(targets);
+    }
+  }
+  if (failed.length) vscode.window.showErrorMessage(`Could not change the Claude settings of: ${names(failed)}.`);
   refreshAll();
 }
 
@@ -1388,6 +1426,13 @@ async function removeAccount(acc, deleteFolder) {
   }
   writeStore(getAccounts().filter((a) => a.id !== acc.id));
   history.forget(acc.id);
+  if (!remove && !getAccounts().some((a) => sameDir(folderOf(a), folder))) {
+    try {
+      removeClaudeName(folder);
+    } catch {
+      // the folder keeps showing the name; nothing else depends on it
+    }
+  }
   refreshAll();
 
   if (remove) {
@@ -2319,6 +2364,7 @@ class SettingsViewProvider extends AccountsViewProvider {
       terminal: c.get('terminalFollowsAccount') !== false,
       pinReminder: c.get('pinReminder') !== false,
       terminalLine: terminalLine.status(),
+      claudeName: { on: claudeName.isOn(nameTargets()), supported: claudeName.supported },
       alerts: alertSettings(),
       version: this.version,
       updated: updatedLabel(this.released),
@@ -2331,6 +2377,10 @@ class SettingsViewProvider extends AccountsViewProvider {
     if (m.type !== 'set' || typeof m.value !== 'boolean') return;
     if (m.key === 'terminalLine') {
       await setTerminalLine(m.value);
+      return this.post();
+    }
+    if (m.key === 'claudeName') {
+      await setClaudeName(m.value);
       return this.post();
     }
     const c = vscode.workspace.getConfiguration('claudeMultiAccount');
@@ -2897,6 +2947,8 @@ function activate(context) {
     const dir = acc && acc.configDir ? expand(acc.configDir) : '';
     if (followTerminal && dir) terminalEnv.replace(ENV_KEY, dir);
     else terminalEnv.delete(ENV_KEY);
+    // Renamed and newly added accounts, while Claude shows the name in every terminal.
+    claudeName.sync(nameTargets());
     // The account's name for the terminal line. Without the line, terminals get nothing extra.
     if (followTerminal && acc && terminalLine.status().on) {
       for (const [k, v] of Object.entries(lineVars(acc.label, dir))) terminalEnv.replace(k, v);
