@@ -1,6 +1,6 @@
 // Skills section of the dashboard: turns the scanner's result (src/skills.js) into what the Skills view shows for the
 // picked account, keeps it current with a file watcher, adds how often each skill ran (src/skill-usage.js, read in the
-// background), and runs the view's buttons (Open SKILL.md, Reveal folder, Use in chat, What are skills?, New skill, which opens a Claude chat). Writes: a
+// background), and runs the view's buttons (Open SKILL.md, Reveal folder, Use in chat, What are skills?, Create skill, which opens a Claude chat). Writes: a
 // skill's state (`skills:set`), through src/skill-overrides.js, into a settings file; and Copy here on the Across
 // accounts tab (`skills:copy-to`), through src/skills-across.js, which copies a personal skill folder into another
 // account's skills folder. Delete (`skills:remove`, src/skill-remove.js) moves a
@@ -42,9 +42,9 @@ const DETAIL_FIELDS = [
 ];
 /** Where the context window size the person picked is kept (globalState). Used only when Claude Code doesn't say it. */
 const CONTEXT_KEY = 'skills.contextWindow';
-/** Where New skill's Local option keeps skills, in the home folder: in no project and no account's own folder. */
+/** Where Create skill's Local option keeps skills, in the home folder: in no project and no account's own folder. */
 const LOCAL_SKILLS = '.claude-shared-skills';
-/** The lines the person fills in under New skill's request, each with what it means. */
+/** The lines the person fills in under Create skill's request, each with what it means. */
 const NEW_LINES = [
   ['What', 'the task this skill should do'],
   ['Where', 'when Claude should use it, such as which requests, files or projects'],
@@ -54,7 +54,7 @@ const NEW_LINES = [
   ['Check', 'how I will know the result is right'],
 ];
 /**
- * The request New skill fills in: what to do and where to save it, then NEW_LINES, each with a blank line to write in.
+ * The request Create skill fills in: what to do and where to save it, then NEW_LINES, each with a blank line to write in.
  * Claude asks about the ones left empty. Anthropic's skill-creator is asked for in words, not as a /name: not every
  * account has it, and a /name that isn't there is an error. It can also run test chats, which use up the limits, so
  * it offers one small example and runs nothing before a yes. `links`: the accounts' skills folders a Local skill is linked into, since Claude Code has
@@ -602,7 +602,7 @@ function createSkillsSection({ host, cache = skills.createCache(), usageCache = 
     return redraw(true);
   }
 
-  /** Where New skill can put a skill: the shown account's own folder, the first open project, or this computer for every account. */
+  /** Where Create skill can put a skill: the shown account's own folder, the first open project, or this computer for every account. */
   function newPlaces(acc) {
     const home = optsFor(acc).home || os.homedir();
     const show = (...parts) => tilde(path.join(...parts), home);

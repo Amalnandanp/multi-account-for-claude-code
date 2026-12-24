@@ -183,8 +183,8 @@
   const chars = (n) => (n >= 10000 ? `${Math.round(n / 1000)}k` : n >= 1000 ? `${(n / 1000).toFixed(1).replace('.0', '')}k` : String(n));
 
   const newSkillBtn = (esc, icon) =>
-    `<button type="button" class="btn sk-new" data-act="skills-new" aria-haspopup="dialog">${icon('add', 'xs')}New skill</button>`;
-  /** New skill's pop-up: only where the skill goes. What it is for is filled in in the chat that opens. */
+    `<button type="button" class="btn sk-new" data-act="skills-new" aria-haspopup="dialog">${icon('add', 'xs')}Create skill</button>`;
+  /** Create skill's pop-up: only where the skill goes. What it is for is filled in in the chat that opens. */
   function newDialog(d, esc, icon) {
     const p = d.newPlaces;
     if (!ui.newPlace || !p) return '';
@@ -196,7 +196,7 @@
           </label>`;
     return `
       <dialog class="sk-dialog" aria-labelledby="sk-new-t">
-        <h2 id="sk-new-t">New skill</h2>
+        <h2 id="sk-new-t">Create skill</h2>
         <h3 id="sk-new-w">Where should it go?</h3>
         <div class="sk-places" role="radiogroup" aria-labelledby="sk-new-w">
           ${row('account', `<b>Account</b><span class="muted">${esc(p.account.label)}</span>`, 'In every project you open with this account', p.account.folder)}
@@ -211,7 +211,7 @@
       </dialog>`;
   }
   /**
-   * The Skills buttons on the title line: New skill and Discover skills, on every tab. The Discover button has an
+   * The Skills buttons on the title line: Create skill and Discover skills, on every tab. The Discover button has an
    * action of its own, so a redraw never moves the keyboard from the Discover skills tab to it.
    */
   let canDiscover = false;
@@ -219,7 +219,7 @@
     if (v.error || !v.account) return '';
     if (v.data) canDiscover = !!v.data.canPlugins;
     const { icon } = v;
-    return `<button type="button" class="btn sk-new" data-act="skills-new" aria-haspopup="dialog"${v.data ? '' : ' disabled'}>${icon('add', 'xs')}New skill</button>${
+    return `<button type="button" class="btn sk-new" data-act="skills-new" aria-haspopup="dialog"${v.data ? '' : ' disabled'}>${icon('add', 'xs')}Create skill</button>${
       canDiscover ? `<button type="button" class="btn line" data-act="skills-discover">${icon('search', 'xs')}Discover skills</button>` : ''}`;
   }
 

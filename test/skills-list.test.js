@@ -153,7 +153,7 @@ skill(path.join(side.configDir, 'skills', 'only-side'), 'description: Side accou
   }
   await section.onMessage({ type: 'skills:new', place: 'account', prompt: 'something else', folder: '/etc' }, work);
   const [[kind, prompt], ...rest] = opened.splice(0);
-  assert(kind === 'chat' && !rest.length && prompt.includes(`Save it as ${path.join('~', '.claude-work', 'skills')}/<skill-name>/SKILL.md`) && /\n\nWhat \([^)]+\): \n\nWhere \([^)]+\): \n\nWhy \([^)]+\): \n\nInput \([^)]+\): \n\nOutput \([^)]+\): \n\nCheck \([^)]+\): $/.test(prompt), "New skill opens a chat for the picked account's folder");
+  assert(kind === 'chat' && !rest.length && prompt.includes(`Save it as ${path.join('~', '.claude-work', 'skills')}/<skill-name>/SKILL.md`) && /\n\nWhat \([^)]+\): \n\nWhere \([^)]+\): \n\nWhy \([^)]+\): \n\nInput \([^)]+\): \n\nOutput \([^)]+\): \n\nCheck \([^)]+\): $/.test(prompt), "Create skill opens a chat for the picked account's folder");
   assert(prompt.startsWith('Use the skill-creator skill, if you have it, to create a new Claude Code skill in this folder: ') && prompt.includes("offer to try it on one small example. Don't run tests or evals unless I say yes.") && prompt.includes('Keep it short'), 'asks for skill-creator in words, a short skill, and no test runs without a yes');
   assert(!prompt.includes('something else') && !prompt.includes('/etc'), 'the webview never sets the request');
 
@@ -269,8 +269,9 @@ skill(path.join(side.configDir, 'skills', 'only-side'), 'description: Side accou
     {
       const acts = (x) => [...view.actions(x).matchAll(/data-act="([^"]+)"/g)].map((m) => m[1]);
       const on = { ...v, account: v.account || { label: 'Work' }, data: { ...data, canPlugins: true } };
-      assert.deepStrictEqual(acts(on), ['skills-new', 'skills-discover'], 'the title line: New skill, then Discover skills');
-      assert(/data-act="skills-new"[^>]* disabled/.test(view.actions({ ...on, data: null })), 'New skill waits for the list');
+      assert.deepStrictEqual(acts(on), ['skills-new', 'skills-discover'], 'the title line: Create skill, then Discover skills');
+      assert(view.actions(on).includes('Create skill</button>'), 'the button says Create skill');
+      assert(/data-act="skills-new"[^>]* disabled/.test(view.actions({ ...on, data: null })), 'Create skill waits for the list');
       assert.deepStrictEqual([acts({ ...on, data }), view.actions({ ...on, error: 'x' })], [['skills-new'], ''], 'no plugins: no Discover; an error: none');
     }
     const parts = [...html.matchAll(/data-act="skills-by-state" data-id="(on|name-only|user-only|off)".*?<b>(\d+)<\/b>/g)].map((m) => Number(m[2]));
@@ -373,7 +374,7 @@ skill(path.join(side.configDir, 'skills', 'only-side'), 'description: Side accou
     assert.deepStrictEqual(posted.pop(), { type: 'skills:docs' });
     assert(!view.render(v).includes('Signed out'));
     assert(/Signed out · claude\.ai skills last updated [A-Z][a-z]{2} \d+/.test(view.render({ ...v, data: { ...data, signedOut: { syncedAt: Date.now() - 2 * 86400000 } } })), 'the small signed-out text');
-    assert(!view.render(v).includes('<dialog'), 'no pop-up until New skill is clicked');
+    assert(!view.render(v).includes('<dialog'), 'no pop-up until Create skill is clicked');
     const places = { account: { label: '<b>Work', folder: '~/.claude-work/skills' }, project: { label: 'proj', folder: '~/proj/.claude/skills' }, local: { folder: '~/.claude-shared-skills' } };
     const pv = { ...v, data: { ...data, newPlaces: places } };
     const open = () => fire('click', { target: target({ act: 'skills-new' }) });
