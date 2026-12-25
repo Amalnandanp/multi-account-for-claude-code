@@ -39,7 +39,7 @@
     return `<span class="sk-ico${r.img || r.symbol ? '' : ' letter'}" aria-hidden="true">${inner}</span>`;
   }
 
-  const pill = (r, v) => `<span class="cn-pill cn-${v.esc(r.tone)}">${v.esc(r.label)}</span>`;
+  const status = (r, v) => `<span class="cn-state cn-${v.esc(r.tone)}">${v.esc(r.label)}</span>`;
 
   function button(r, a, v, inList) {
     const { esc, icon } = v;
@@ -99,7 +99,7 @@
     return `
       <tr class="sk-row${on ? ' on' : ''}" data-key="${esc(r.key)}" aria-selected="${on}">
         <td class="sk-c-name">${mark(r, v)}<button type="button" class="sk-name" data-act="connectors-pick" data-id="${esc(r.key)}" aria-label="${esc(`${r.title}, ${r.from}, ${r.label}`)}" aria-current="${on}">${esc(r.title)}</button>${sub ? `<span class="sk-desc">${esc(sub)}</span>` : ''}</td>
-        <td class="cn-status">${pill(r, v)}</td>
+        <td class="cn-status">${status(r, v)}</td>
         <td class="cn-act">${r.busy ? busyButton(r, v, true) : todo ? button(r, todo, v, true) : ''}</td>
       </tr>`;
   }
@@ -149,14 +149,14 @@
     const asking = ui.confirm === r.key && !r.busy && r.actions.some((a) => a.act === 'remove');
     const buttons = (l, again) => (l.length || again ? `<div class="btns">${again ? `<button type="button" class="btn ghost" data-act="refresh" data-id="details">${icon('refresh', 'xs')}Check again</button>` : ''}${l.map((a) => button(r, a, v)).join('')}</div>` : '');
     const facts = [
-      ['Source', `<span class="sk-src">${esc(r.from)}</span>`],
+      ['Source', esc(r.from)],
       ['Type', esc(r.type)],
       ['Used in', 'Every project'],
       ['Last checked', esc(clock(d.checkedAt))],
     ].filter(([, x]) => x);
     return `
       <div class="sk-details cn-details">
-        <div class="cn-head"><h2>${esc(r.title)}</h2>${pill(r, v)}</div>
+        <div class="cn-head"><h2>${esc(r.title)}</h2>${status(r, v)}</div>
         ${r.about ? `<p class="sk-full">${esc(r.about)}.</p>` : ''}
         ${r.busy ? `<div class="btns">${busyButton(r, v)}</div>` : buttons(todo)}
         ${why ? `<p class="sk-callout">${icon(r.tone === 'bad' ? 'alert' : 'info', 'xs')}<span>${esc(why)}</span></p>` : ''}

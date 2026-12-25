@@ -824,19 +824,22 @@ body.vscode-light .dc-state.ok .i, body.vscode-high-contrast-light .dc-state.ok 
 .cn-group .sk-group-btn[aria-disabled="true"] { cursor: default; }
 .cn-manage { display: inline-flex; align-items: center; gap: 4px; margin: 0 24px 0 auto; font-size: 11px; }
 .cn-n { padding: 0 6px; border-radius: 8px; background: var(--soft); color: var(--muted); font-size: 10px; font-weight: 400; line-height: 16px; }
-.cn-pill { display: inline-flex; flex: none; align-items: center; height: 20px; padding: 0 8px; border: 1px solid var(--pill-line); border-radius: 4px; color: var(--muted); font-size: 10px; font-weight: 500; white-space: nowrap; }
-.cn-ok { border-color: var(--ok-bg); background: var(--ok-bg); color: var(--ok-fg); }
-.cn-todo { border-color: var(--lilac); color: var(--lilac-text); }
-.cn-warn { border-color: color-mix(in srgb, var(--full-warm) 55%, transparent); color: var(--full-warm); }
-.cn-bad { border-color: color-mix(in srgb, var(--error) 55%, transparent); color: var(--error); }
+/* A status is only told, never clicked: a dot and plain text, so it can't be taken for a button or the Active pill. */
+.cn-state { display: inline-flex; flex: none; align-items: center; gap: 6px; color: var(--ink); font-size: 11px; line-height: 16px; white-space: nowrap; }
+.cn-state::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 2px; background: var(--faint); }
+.cn-ok::before { background: color-mix(in srgb, var(--ok-bg) 55%, var(--ok-fg)); }
+.cn-todo::before { background: var(--lilac); }
+.cn-warn::before { background: var(--full-warm); }
+.cn-bad::before { background: var(--error); }
+.cn-off { color: var(--muted); }
 .cn-btn { padding: 4px 10px; white-space: nowrap; }
 .cn-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.cn-head .cn-state { margin-top: 2px; }
 .cn-head h2 { min-width: 0; font-family: inherit; font-size: 15px; line-height: 20px; }
 .cn-confirm { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--error); border-radius: 6px; font-size: 12px; }
 .cn-confirm p { margin: 0; line-height: 16px; }
 .cn-foot { margin: 0; padding: 12px 24px; color: var(--muted); font-size: 11px; line-height: 15px; }
 .cn-empty { max-width: 520px; margin: 0 auto; }
-body.vscode-high-contrast .cn-ok, body.vscode-high-contrast-light .cn-ok { border-color: var(--vscode-contrastBorder, var(--ink)); background: transparent; color: var(--ink); }
 @media (max-width: 560px) {
   .cn-says, .cn .sk-note-bar { padding: 0 16px; }
   .sk-table.cn-table th:nth-child(2) { width: 118px; }
