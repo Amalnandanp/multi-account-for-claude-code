@@ -1,5 +1,5 @@
 // Plugins through Claude Code's own commands: the list of plugins that can be installed, and installing, turning off,
-// turning on and uninstalling one (`claude plugin …`), always for one account's folder. Nothing here writes a file or
+// turning on, updating and uninstalling one (`claude plugin …`), always for one account's folder. Nothing here writes a file or
 // uses the network itself: Claude Code does both. Run: npm test
 'use strict';
 const fs = require('fs');
@@ -39,6 +39,25 @@ function answerOf(out) {
     } catch {}
   }
   return null;
+}
+
+/**
+ * `claude plugin details`: { about, parts: { skills, agents, hooks, connectors, languages }, names: { the same: [name] },
+ * tokens }, or null when it reads differently.
+ */
+function detailsOf(text) {
+  const names = {};
+  const n = (label, key) => {
+    const m = new RegExp(`^[ \\t]*${label} \\((\\d+)\\)(.*)$`, 'm').exec(text);
+    // After the names comes a remark in brackets, such as "(harness-only …)".
+    names[key] = m ? m[2].replace(/\s+\(.*$/, '').split(',').map((x) => x.trim().slice(0, 80)).filter(Boolean).slice(0, 60) : [];
+    return m ? Number(m[1]) : null;
+  };
+  const parts = { skills: n('Skills', 'skills'), agents: n('Agents', 'agents'), hooks: n('Hooks', 'hooks'), connectors: n('MCP servers', 'connectors'), languages: n('LSP servers', 'languages') };
+  if (parts.skills === null) return null;
+  const t = /^\s*Always-on:\s*~?([\d.,]+)(k?)\s+tok/m.exec(text);
+  const about = /^[ \t]*Description:[ \t]*(\S.*)$/m.exec(text);
+  return { about: about ? about[1].trim().slice(0, 1000) : '', names, parts: Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, v || 0])), tokens: t ? Math.round(Number(t[1].replace(/,/g, '')) * (t[2] ? 1000 : 1)) : null };
 }
 
 /** Rows for a search: every word is in the name or description; names first, then the most installed. */
@@ -136,11 +155,12 @@ function createPlugins({ run, folder = () => '', now = Date.now }) {
   }
 
   /**
-   * action: 'install' | 'disable' | 'enable' | 'uninstall'. `cwd` is the project folder for the project and local
-   * scopes. Uninstalling keeps the plugin's saved data. Returns { ok, reason, message }.
+   * action: 'install' | 'update' | 'disable' | 'enable' | 'uninstall'. `cwd` is the project folder for the project and local
+   * scopes. Uninstalling keeps the plugin's saved data. Returns { ok, reason, message, updated? }:
+   * updated is Claude Code's own word after an update ('up_to_date' when there was nothing newer), with the version `to`.
    */
   async function act(acc, action, id, { scope = 'user', cwd = '' } = {}) {
-    if (!['install', 'disable', 'enable', 'uninstall'].includes(action) || typeof id !== 'string' || !PLUGIN_ID.test(id) || !SCOPES.has(scope)) return { ok: false, reason: 'refused', message: '' };
+    if (!['install', 'update', 'disable', 'enable', 'uninstall'].includes(action) || typeof id !== 'string' || !PLUGIN_ID.test(id) || !SCOPES.has(scope)) return { ok: false, reason: 'refused', message: '' };
     if (scope !== 'user' && !cwd) return { ok: false, reason: 'no-project', message: '' };
     lists.delete(acc.id);
     const args = ['plugin', action, id, '--scope', scope, ...(action === 'uninstall' ? ['--keep-data'] : []), '--json'];
@@ -149,13 +169,30 @@ function createPlugins({ run, folder = () => '', now = Date.now }) {
     if (!out) return { ok: false, reason: 'no-claude', message: '' };
     if (out.timedOut) return { ok: false, reason: 'timeout', message: '' };
     const a = answerOf(out);
-    if (a && a.outcome === 'ok') return { ok: true, reason: '', message: '' };
+    if (a && a.outcome === 'ok') return { ok: true, reason: '', message: '', ...(action === 'update' ? { updated: String(a.updateOutcome || ''), to: String(a.newVersion || '') } : {}) };
     // A plugin that runs a command of its own to install needs the person to read that command in Claude Code first.
     if (a && a.shownCommand) return { ok: false, reason: 'command', message: '' };
     return { ok: false, reason: 'failed', message: String((a && a.message) || '').replace(/\s+/g, ' ').slice(0, 300) };
   }
 
-  return { list, act, forget: (acc) => lists.delete(acc.id) };
+  /** The plugins built into Claude Code: [{ id, title, about, enabled, locked }]. They are only in Claude Code's own list. */
+  async function builtIn(acc) {
+    const out = await run(acc, ['plugin', 'list', '--json'], { timeout: 45000, maxBuffer: 16 * 1024 * 1024 });
+    const all = JSON.parse(out.stdout);
+    return (Array.isArray(all) ? all : [])
+      .filter((p) => p && PLUGIN_ID.test(p.id) && p.id.endsWith('@builtin'))
+      // Security ones are changed in Claude Code, which explains what each one protects.
+      .map((p) => ({ id: p.id, title: String(p.displayName || p.id.split('@')[0]).slice(0, 80), about: String(p.summary || p.description || '').slice(0, 300), enabled: p.enabled === true, locked: !!p.lock || p.category === 'security' }));
+  }
+
+  /** What Claude Code counts in an installed plugin (detailsOf), or null. */
+  async function details(acc, id, { cwd = '' } = {}) {
+    if (typeof id !== 'string' || !PLUGIN_ID.test(id)) return null;
+    const out = await run(acc, ['plugin', 'details', id], { timeout: 45000, ...(cwd ? { cwd } : {}) });
+    return out && out.code === 0 ? detailsOf(out.stdout) : null;
+  }
+
+  return { list, act, builtIn, details, forget: (acc) => lists.delete(acc.id) };
 }
 
-module.exports = { PLUGIN_ID, SCOPES, placeOf, answerOf, searchPlugins, createPlugins };
+module.exports = { PLUGIN_ID, SCOPES, placeOf, answerOf, detailsOf, searchPlugins, createPlugins };

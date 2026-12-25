@@ -413,6 +413,10 @@ function createDiscover({ host, changed, patch = changed, places, reviewPrompt, 
           return changed();
         }
       }
+      case 'discover:plugins': {
+        const row = find(m.id);
+        return row && row.kind === 'plugin' && typeof host.showPlugin === 'function' ? host.showPlugin(acc, row.plugin, row.name) : undefined;
+      }
       case 'discover:github': {
         const row = find(m.id);
         const repo = row && repoOf(row);
@@ -428,4 +432,4 @@ function createDiscover({ host, changed, patch = changed, places, reviewPrompt, 
   return { view, onMessage, change, search };
 }
 
-module.exports = { WEB_KEY, PLUGINS_KEY, createDiscover, byClaude };
+module.exports = { WEB_KEY, PLUGINS_KEY, PLUGIN_FAIL, createDiscover, byClaude };

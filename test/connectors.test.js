@@ -595,8 +595,9 @@ For help configuring MCP servers, see: https://example.com
     FAKE,
     `#!${process.execPath}
 const fs=require('fs');const a=process.argv.slice(2);
-if(a[0]==='mcp')fs.appendFileSync(${JSON.stringify(LOG)},JSON.stringify({a,cwd:process.cwd(),empty:!fs.readdirSync('.').length,mode:fs.statSync('.').mode&0o777,dir:process.env.CLAUDE_CONFIG_DIR||''})+'\\n');
-if(a[1]==='list')process.stdout.write(${JSON.stringify(LIST)});
+if(a[0]==='mcp'||a[0]==='plugin')fs.appendFileSync(${JSON.stringify(LOG)},JSON.stringify({a,cwd:process.cwd(),empty:!fs.readdirSync('.').length,mode:fs.statSync('.').mode&0o777,dir:process.env.CLAUDE_CONFIG_DIR||''})+'\\n');
+if(a[0]==='plugin')process.stdout.write(JSON.stringify([{id:'cc-words@builtin',displayName:'Words',enabled:true}]));
+else if(a[1]==='list')process.stdout.write(${JSON.stringify(LIST)});
 `
   );
   fs.chmodSync(FAKE, 0o755);
@@ -666,6 +667,15 @@ if(a[1]==='list')process.stdout.write(${JSON.stringify(LIST)});
   c = log().find((x) => x.a[1] === 'remove');
   assert.deepStrictEqual(c.a, ['mcp', 'remove', '-s', 'user', 'down']);
   console.log('PASS the extension runs claude in an empty private folder, and the sign-in as the terminal’s own program');
+  // The Plugins section, from the same menu.
+  await panel.receive({ type: 'nav', id: 'plugins' });
+  const words = () => [...panel.sent].reverse().find((x) => x.type === 'section' && x.id === 'plugins' && x.data && x.data.groups.length);
+  for (let i = 0; i < 400 && !words(); i++) await new Promise((r) => setTimeout(r, 25));
+  assert.strictEqual(words().data.groups[0].rows[0].title, 'Words');
+  assert.strictEqual(words().data.project.trusted, false);
+  c = log().pop();
+  assert.deepStrictEqual([c.a, c.empty, c.dir], [['plugin', 'list', '--json'], true, ''], 'asked in an empty private folder too');
+  console.log('PASS Plugins opens in the extension');
   fs.rmSync(T, { recursive: true, force: true });
   process.exit(0);
 })().catch((e) => {

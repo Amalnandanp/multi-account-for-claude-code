@@ -140,7 +140,7 @@ const last = (p, type) => [...p.sent].reverse().find((m) => m.type === type);
   assert.strictEqual(st.accountId, 'b', 'defaults to the active account');
   assert.deepStrictEqual(st.accounts.map((a) => a.initials), ['WO', 'PS']);
   assert.deepStrictEqual(st.sections.map((s) => s.id), SECTIONS.map((s) => s.id));
-  assert.deepStrictEqual(st.sections.filter((s) => !s.later).map((s) => s.id), ['skills', 'connectors'], 'Skills and Connectors open so far');
+  assert.deepStrictEqual(st.sections.filter((s) => !s.later).map((s) => s.id), ['skills', 'connectors', 'plugins'], 'Skills, Connectors and Plugins open so far');
   assert.strictEqual(st.hasData, false);
 
   const before = p1.sent.length;

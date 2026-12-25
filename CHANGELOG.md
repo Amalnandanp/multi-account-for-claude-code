@@ -2,6 +2,22 @@
 
 All notable changes to Account Hub for Claude Code (formerly Account Hub for Claude, and Account Switcher for Claude). Each release groups its changes under **New features**, **Design and usability**, **Fixes**, **Security and privacy** and **Under the hood**.
 
+## 2.19.0 — 2026-12-25
+
+### New features
+- **Plugins.** The dashboard has a new section, **Plugins**, with every plugin an account has: from claude.ai, installed in Claude Code, set up by your organization, and the ones built into Claude Code. Click a plugin to see what's inside (skills, agents, hooks and connectors), its version, where it is used and how many tokens it adds to every chat. **Turn off**, **Turn on**, **Update** and **Uninstall** are there too, and **Uninstall** first says what goes with it.
+- **Discover plugins.** Search the plugins Claude Code can install, or start with **Most installed** or one of ten quick searches such as **Code review**. See who made a plugin, how often it was installed and what's inside, then install it for the account or only the open project.
+
+### Design and usability
+- A plugin's details in **Discover skills** have **Open in Plugins**, which shows the same plugin in the new section.
+
+### Fixes
+- A plugin installed for one project now shows when you open that project through a linked folder.
+
+### Security and privacy
+- Installing, updating, turning off and uninstalling a plugin are done by Claude Code. **Install** asks where first, and warns when a plugin has hooks or adds connectors.
+- Opening a plugin's details in **Discover plugins** asks GitHub for the list of its files, to show what's inside. No account details are sent. With **skills.sh** unticked in **Discover skills**, nothing is asked.
+
 ## 2.18.0 — 2026-12-25
 
 ### New features

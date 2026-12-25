@@ -13,7 +13,11 @@ const history = require('./history');
 const { Dashboard, serializer: dashboardSerializer, VIEW_TYPE: DASHBOARD_VIEW } = require('./dashboard');
 const { createSkillsSection } = require('./skills-section');
 const { createConnectorsSection } = require('./connectors-section');
-const { pluginIcons } = require('./skills');
+const { pluginIcons, accountPlugins } = require('./skills');
+const { createPluginsSection } = require('./plugins-section');
+const { createPlugins } = require('./plugins');
+const { createStore: createSkillStore } = require('./skill-store');
+const { WEB_KEY } = require('./discover');
 const { dataUri } = require('./skill-icons');
 const { createClaudeName, removeFrom: removeClaudeName } = require('./claude-name');
 const { createTerminalLine, lineVars, statusArgs, NAME_VAR, DIR_VAR } = require('./terminal-line');
@@ -2844,20 +2848,30 @@ function activate(context) {
   });
   // Skills section: the scanner's list for the picked account, kept current by a watcher while the tab is open, with
   // how often each skill ran (read in the background from the account's session files, kept 5 minutes).
+  const openFolders = () => (vscode.workspace.workspaceFolders || []).filter((f) => f.uri.scheme === 'file').map((f) => f.uri.fsPath);
+  // `claude plugin …` for the Skills and Plugins sections: in an empty folder, or in the project for a project's plugins.
+  const pluginRun = async (acc, args, { cwd, ...opts } = {}) => {
+    const full = getAccounts().find((a) => a.id === acc.id);
+    if (!full) return undefined;
+    if (cwd && vscode.workspace.isTrusted !== true) return undefined;
+    return cwd ? runClaude(full, args, findClaude(), { cwd, ...opts }) : runInEmptyFolder(full, args, opts);
+  };
+  // Shared, so a plugin changed in one section is never shown with its old state in the other.
+  const pluginLists = createPlugins({ run: pluginRun, folder: (acc) => acc.folder || '' });
   const skillsSection = createSkillsSection({
+    discoverParts: { plugins: pluginLists },
     host: {
-      workspaceFolders: () => (vscode.workspace.workspaceFolders || []).filter((f) => f.uri.scheme === 'file').map((f) => f.uri.fsPath),
+      workspaceFolders: openFolders,
       openFile: (file) => vscode.commands.executeCommand('vscode.open', vscode.Uri.file(file)),
       reveal: (file) => vscode.commands.executeCommand('revealFileInOS', vscode.Uri.file(file)),
       openUrl: (url) => safeUrl(url) && vscode.env.openExternal(vscode.Uri.parse(url, true)),
       openChat: openClaudeChat,
       trash: (folder) => vscode.workspace.fs.delete(vscode.Uri.file(folder), { recursive: true, useTrash: true }),
-      // `claude plugin …` for Discover skills and plugins: in an empty folder, or in the project for a project's plugins.
-      run: async (acc, args, { cwd, ...opts } = {}) => {
-        const full = getAccounts().find((a) => a.id === acc.id);
-        if (!full) return undefined;
-        if (cwd && vscode.workspace.isTrusted !== true) return undefined;
-        return cwd ? runClaude(full, args, findClaude(), { cwd, ...opts }) : runInEmptyFolder(full, args, opts);
+      run: pluginRun,
+      showPlugin: async (acc, id, name) => {
+        dashboard.open('plugins');
+        await dashboard.load('plugins');
+        return pluginsSection.reveal(acc, id, name, dashboard);
       },
       trusted: () => vscode.workspace.isTrusted === true,
       switchTo: async (id) => {
@@ -2908,6 +2922,10 @@ function activate(context) {
   );
   // Connectors section: `claude mcp list` for the picked account, with sign in, sign out and remove.
   const fullAccount = (acc) => getAccounts().find((a) => a.id === acc.id);
+  const claudeIcon = () => {
+    const ext = vscode.extensions.getExtension(CLAUDE_EXT_ID);
+    return ext ? dataUri(path.join(ext.extensionPath, 'resources', 'claude-logo.svg')) : '';
+  };
   const connectorsSection = createConnectorsSection({
     host: {
       changed: () => dashboard.section === 'connectors' && dashboard.load('connectors'),
@@ -2923,14 +2941,31 @@ function activate(context) {
         return full && !accountInfo(full).overwrittenBy ? (readConfig(full) || {}).claudeAiMcpEverConnected : [];
       },
       openUrl: (url) => safeUrl(url) && vscode.env.openExternal(vscode.Uri.parse(url, true)),
-      claudeIcon: () => {
-        const ext = vscode.extensions.getExtension(CLAUDE_EXT_ID);
-        return ext ? dataUri(path.join(ext.extensionPath, 'resources', 'claude-logo.svg')) : '';
-      },
+      claudeIcon,
       pluginIcons: (acc) => pluginIcons(acc.folder, acc.accountUuid),
     },
   });
   context.subscriptions.push(dashboard.registerSection('connectors', connectorsSection, 'connectors.js'));
+  // Plugins section: what the picked account has, and installing more, through `claude plugin …`.
+  const pluginsSection = createPluginsSection({
+    plugins: pluginLists,
+    store: createSkillStore(),
+    host: {
+      accountPlugins: (acc) => accountPlugins({ account: { id: acc.id, configDir: acc.configDir || '', accountUuid: acc.accountUuid || '' }, workspaceFolders: openFolders() }),
+      project: () => (openFolders().length ? { label: path.basename(openFolders()[0]), base: openFolders()[0] } : null),
+      trusted: () => vscode.workspace.isTrusted === true,
+      webOn: () => context.globalState.get(WEB_KEY) !== false,
+      openUrl: (url) => safeUrl(url) && vscode.env.openExternal(vscode.Uri.parse(url, true)),
+      openGitHub: (url) => gitHubUrl(url) && vscode.env.openExternal(vscode.Uri.parse(url, true)),
+      claudeIcon,
+      changed: () => dashboard.section === 'plugins' && dashboard.load('plugins'),
+      pluginsChanged: () => {
+        skillsSection.invalidate();
+        connectorsSection.invalidate();
+      },
+    },
+  });
+  context.subscriptions.push(dashboard.registerSection('plugins', pluginsSection, 'plugins.js'));
   // Right side, low priority: it sits near the right edge and doesn't move when other items (line, language) come and go.
   const bar = vscode.window.createStatusBarItem('claudeMultiAccount.status', vscode.StatusBarAlignment.Right, -100);
   bar.name = 'Account Hub for Claude Code';

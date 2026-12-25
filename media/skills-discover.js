@@ -1,7 +1,7 @@
 // Skills › Discover skills: one search over the ticked sources, Claude Code's plugins and skills.sh; a details panel to
 // read a result first; and the install pop-up. Data is `data.discover` from src/discover.js. Messages name a result by
 // its id and a place by 'account' | 'project' | 'local', never a path or an address: discover:search { q },
-// discover:source { source, on }, discover:see { ids } (rows on screen without a description), discover:pick | review | github | enable { id }, discover:install { id, place }, discover:again { source } (the list that failed).
+// discover:source { source, on }, discover:see { ids } (rows on screen without a description), discover:pick | review | github | plugins | enable { id }, discover:install { id, place }, discover:again { source } (the list that failed).
 (function () {
   'use strict';
   const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -239,6 +239,7 @@
           ${p.error && p.error.again ? `<button type="button" class="btn" data-act="discover-pick" data-id="${esc(p.id)}">${icon('refresh', 'xs')}Try again</button>` : main}
           ${k ? `<span data-tip="Opens a Claude chat that reviews this skill before you install it. Nothing is sent until you send it." data-tip-wide><button type="button" class="btn ghost" data-act="discover-review" data-id="${esc(p.id)}">${icon('book', 'xs')}Review</button></span>` : ''}
           ${p.github ? `<button type="button" class="btn ghost" data-act="discover-github" data-id="${esc(p.id)}">${icon('open-external', 'xs')}Open on GitHub</button>` : ''}
+          ${p.kind === 'plugin' ? `<button type="button" class="btn ghost" data-act="discover-plugins" data-id="${esc(p.id)}">${icon('package', 'xs')}Open in Plugins</button>` : ''}
         </div>
         ${k ? file(p, v) : ''}
       </aside>`;
@@ -443,6 +444,7 @@
     if (act === 'discover-review') return view.post({ type: 'discover:review', id });
     if (act === 'discover-github') return view.post({ type: 'discover:github', id });
     if (act === 'discover-enable') return view.post({ type: 'discover:enable', id });
+    if (act === 'discover-plugins') return view.post({ type: 'discover:plugins', id });
     if (act === 'discover-install') {
       ui.install = id;
       ui.place = 'account';
