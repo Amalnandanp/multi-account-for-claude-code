@@ -5,6 +5,7 @@ All notable changes to Account Hub for Claude Code (formerly Account Hub for Cla
 ## 2.17.1 — 2026-12-25
 
 ### Design and usability
+- **New skill** in **Skills** is now called **Create skill**, on the button and in the window it opens. It works the same as before.
 - When **Discover skills** can't reach skills.sh, the message now asks you to check your internet connection and try again.
 
 ## 2.17.0 — 2026-12-24

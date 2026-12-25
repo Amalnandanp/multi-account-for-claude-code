@@ -142,7 +142,7 @@ button.dash-pick:hover { border-color: var(--lilac); }
 .sk-mine:disabled { cursor: default; color: var(--faint); }
 .sk-mine:hover:not(:disabled) .sk-tile-label { color: var(--ink); text-decoration: underline; }
 .sk-mine:focus-visible { outline: 1px solid var(--vscode-focusBorder, var(--lilac)); outline-offset: 2px; }
-/* New skill's pop-up. */
+/* Create skill's pop-up. */
 .sk-dialog { box-sizing: border-box; width: min(540px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; padding: 18px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--card); color: var(--ink); font-size: 12px; box-shadow: 0 8px 28px rgba(0, 0, 0, .35); }
 .sk-dialog::backdrop { background: rgba(0, 0, 0, .45); }
 .sk-dialog[open] { display: grid; gap: 12px; }
