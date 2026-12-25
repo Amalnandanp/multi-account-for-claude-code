@@ -16,7 +16,7 @@ Account Hub for Claude Code lets you switch the Claude Code extension in VS Code
 
 
 
-> **Unofficial.** This extension is a community project. It is not made, endorsed or supported by Anthropic. "Claude" and "Claude Code" are trademarks of Anthropic, PBC.
+> **Unofficial.** This extension is a community project. It is not made, endorsed or supported by Anthropic. "Claude" and "Claude Code" are trademarks of Anthropic, PBC. Other app names and icons belong to their owners.
 
 
 
