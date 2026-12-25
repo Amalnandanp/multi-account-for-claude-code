@@ -8,7 +8,7 @@
 (function () {
   'use strict';
   const START = { confirm: '', q: '', source: 'all', state: 'all', selected: '', find: null, found: '', install: '' };
-  const ui = { ...START, account: '', closed: new Set(['builtin']), tab: 'mine', place: 'account', closedNote: 0, dialog: false, opened: 0 };
+  const ui = { ...START, account: '', closed: new Set(['builtin']), tab: 'mine', place: 'account', closedNote: 0, dialog: false, opened: 0, alone: false };
   const ART = `<svg class="dc-art" viewBox="0 0 240 150" width="240" height="150" aria-hidden="true" focusable="false"><ellipse class="glow" cx="120" cy="78" rx="104" ry="64"/><g transform="rotate(-10 70 80)"><rect class="card back" x="34" y="42" width="66" height="74" rx="10"/></g><g transform="rotate(10 170 80)"><rect class="card back" x="140" y="42" width="66" height="74" rx="10"/></g><rect class="card" x="74" y="28" width="92" height="98" rx="13"/><rect class="chip on" x="87" y="41" width="30" height="30" rx="8"/><rect class="chip" x="123" y="41" width="30" height="30" rx="8"/><rect class="chip" x="87" y="77" width="30" height="30" rx="8"/><rect class="chip" x="123" y="77" width="30" height="30" rx="8"/><path class="spark" d="M102 48l2.2 5.8 5.8 2.2-5.8 2.2-2.2 5.8-2.2-5.8-5.8-2.2 5.8-2.2z"/><g class="pg-art"><path d="M135.500 49v4M140.500 49v4M133 53h10v3a5 5 0 0 1-10 0zM138 61v3"/><circle cx="102" cy="88.500" r="3.500"/><path d="M95.500 100a6.500 6.500 0 0 1 13 0"/><path d="M139.500 84l-6 9h5l-1.500 7 6-9h-5z"/></g><path class="line" d="M106 116h28"/><path class="star" d="M44 24l1.900 5.100 5.100 1.900-5.100 1.900-1.900 5.100-1.900-5.100-5.100-1.900 5.100-1.900zM198 22l1.500 4 4 1.500-4 1.500-1.500 4-1.500-4-4-1.500 4-1.500z"/><circle class="star" cx="28" cy="46" r="2"/><circle class="star" cx="214" cy="42" r="2"/></svg>`;
   const QUICK = [['Code review', 'Frontend design', 'Testing', 'Documentation', 'Security'], ['Git', 'Database', 'Deploy', 'TypeScript', 'Browser']];
   const BUSY = { install: 'Installing…', update: 'Updating…', enable: 'Turning on…', disable: 'Turning off…', uninstall: 'Uninstalling…' };
@@ -49,7 +49,7 @@
     return `
       <div class="sk-toolbar">
         <span class="sk-search-box">${icon('search', 'xs')}<input type="search" class="sk-search" data-act="plugins-search" placeholder="Search plugins" aria-label="Search plugins" value="${esc(ui.q)}" spellcheck="false"></span>
-        <div class="sk-chips" role="group" aria-label="Source">${chip('all', 'All sources')}${d.groups.map((g) => chip(g.id, SOURCES[g.id][0])).join('')}</div>
+        <div class="sk-chips" role="group" aria-label="Source">${d.groups.length > 1 ? chip('all', 'All sources') + d.groups.map((g) => chip(g.id, SOURCES[g.id][0])).join('') : ''}</div>
         <div class="sk-filters"><select class="sk-select" data-act="plugins-state" aria-label="State">${[['all', 'On and off'], ['on', 'On'], ['off', 'Off']].map(([id, label]) => `<option value="${id}"${ui.state === id ? ' selected' : ''}>${label}</option>`).join('')}</select></div>
       </div>`;
   }
@@ -78,11 +78,11 @@
     const own = all.filter((r) => r.group !== 'builtin');
     const n = groups.reduce((sum, g) => sum + g.rows.length, 0);
     const off = own.filter((r) => !r.on).length;
-    const sum = [own.length ? plural(own.length, 'plugin') : 'No plugins installed', off ? `${off} off` : '', all.length > own.length ? `${all.length - own.length} built in` : ''].filter(Boolean).join(' · ');
+    const sum = [own.length ? plural(own.length, 'plugin') : '', off ? `${off} off` : '', all.length > own.length ? `${all.length - own.length} built in` : ''].filter(Boolean).join(' · ');
     const head = `<div class="sk-count" role="status">${n === all.length ? sum : `${n} of ${plural(all.length, 'plugin')}`}${d.checking || v.loading ? ` · <span class="spin">${icon('spinner', 'xs')}</span>Checking…` : ''}</div>`;
     const foot = d.failed && !d.checking ? `<div class="cn-foot"><p>Claude Code couldn't list its built-in plugins. Select Refresh to try again.</p></div>` : '';
-    const start = own.length || filtering() ? '' : `<div class="dc-start">${ART}<p><b>No plugins in ${esc(v.account.label)} yet</b></p><p>A plugin adds skills, connectors, agents and hooks to Claude in one go.</p><div class="btns"><button type="button" class="btn" data-act="plugins-new">${icon('search', 'xs')}Discover plugins</button></div></div>`;
-    if (!n && !start) return `${head}<div class="sk-none"><p>No plugins match.</p><button type="button" class="link" data-act="plugins-clear">Clear search and filters</button></div>${foot}`;
+    if (!n && !filtering()) return `${head}${foot}`;
+    if (!n) return `${head}<div class="sk-none"><p>No plugins match.</p><button type="button" class="link" data-act="plugins-clear">Clear search and filters</button></div>${foot}`;
     const group = (g) => {
       const open = isOpen(g.id);
       return `
@@ -93,8 +93,7 @@
     };
     return `${head}
       <div class="sk-table-wrap" data-scroll="plugins-list">
-        ${start}
-        ${groups.length ? `<table class="sk-table cn-table"><thead><tr><th scope="col">Plugin</th><th scope="col">State</th></tr></thead>${groups.map(group).join('')}</table>` : ''}
+        <table class="sk-table cn-table"><thead><tr><th scope="col">Plugin</th><th scope="col">State</th></tr></thead>${groups.map(group).join('')}</table>
         ${foot}
       </div>`;
   }
@@ -263,7 +262,7 @@
   function render(v) {
     view = v;
     const { esc, icon } = v;
-    if (ui.account !== v.account.id) Object.assign(ui, START, { account: v.account.id });
+    if (ui.account !== v.account.id) Object.assign(ui, START, { account: v.account.id, closed: new Set(['builtin']), alone: false });
     if (v.error) return `<div class="dash-empty cn-empty"><p class="err-text">${esc(v.error)}</p><button type="button" class="btn ghost" data-act="refresh">${icon('refresh', 'xs')}Try again</button></div>`;
     if (!v.data) return `<div class="dash-empty" aria-busy="true"><span class="spin">${icon('spinner')}</span><p>Reading plugins…</p></div>`;
     const d = v.data;
@@ -274,6 +273,11 @@
     if (ui.tab === 'discover') return discover(d, v, messages);
     // A filter whose last plugin is gone would leave an empty list behind.
     if (ui.source !== 'all' && !d.groups.some((g) => g.id === ui.source)) ui.source = 'all';
+    // The built-in group starts closed, but open when it is all there is.
+    if (!ui.alone && d.groups.length === 1 && d.groups[0].id === 'builtin') {
+      ui.alone = true;
+      ui.closed.delete('builtin');
+    }
     const groups = shown(d);
     const r = groups.filter((g) => isOpen(g.id)).flatMap((g) => g.rows).find((x) => x.key === ui.selected);
     if (!r) Object.assign(ui, { selected: '', confirm: '' });

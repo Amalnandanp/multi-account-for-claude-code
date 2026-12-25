@@ -236,7 +236,8 @@ Projected token cost
   p.click('uninstall-yes', row('Tools').key);
   assert.deepStrictEqual(p.posted.pop(), { type: 'plugins:uninstall', key: row('Tools').key });
   const only = { ...last, groups: last.groups.filter((g) => g.id === 'builtin') };
-  assert(/No plugins in Work yet/.test(page().draw(only)));
+  const alone = page().draw(only);
+  assert(alone.includes('Spinner') && !/dc-art|All sources/.test(alone), 'only built-in ones: just their list, open');
   const q = page();
   html = q.draw(revealed);
   assert(/Discover plugins<\/button>/.test(html) && /<h2>Bulk 39<\/h2>/.test(html), 'opened from Discover skills: its details show');

@@ -866,7 +866,6 @@ body.vscode-light .dc-state.ok .i, body.vscode-high-contrast-light .dc-state.ok 
 .pg-num { margin-right: 12px; vertical-align: middle; color: var(--muted); font-size: 11px; }
 .pg .cn-act { white-space: nowrap; }
 .pg-art { fill: none; stroke: var(--lilac); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.pg .dc-start .btns { margin-top: 10px; }
 .cn-foot p { margin: 0; }
 .cn-foot p + p { margin-top: 6px; }
 .cn-foot { margin: 0; padding: 12px 24px; color: var(--muted); font-size: 11px; line-height: 15px; }
