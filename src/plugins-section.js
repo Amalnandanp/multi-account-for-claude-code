@@ -50,7 +50,7 @@ const versionOf = (v) => (typeof v === 'string' && /\d/.test(v) && !/^[0-9a-f]{7
 const titleOf = (name) =>
   words(name)
     .split(' ')
-    .map((w, i) => (i && /^[A-Z][a-z]+$/.test(w) ? w.toLowerCase() : w))
+    .map((w, i) => (w === 'Pr' ? 'PR' : i && /^[A-Z][a-z]+$/.test(w) ? w.toLowerCase() : w))
     .join(' ');
 
 /** What the view shows for one plugin the account has. */

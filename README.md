@@ -133,6 +133,8 @@ Click **Open Dashboard** under your accounts to open Account Hub in an editor ta
 
 **Plugins**
 
+![The dashboard's Plugins section. The list shows each plugin with its icon, what it is for and whether it is on, grouped into From claude.ai (Figma, Design), Installed here (Context7, Frontend design, Superpowers) and Built into Claude Code, beside the details of Design with What's inside open to show its seven skills by name. Next to it, Discover plugins with its search box and quick searches such as Most installed and Code review, and the results for code review with Install buttons. Handwritten notes: every plugin your account has; from claude.ai or installed here; see what's inside, by name; find new plugins, or try a quick search; check who made it, then install.](images/readme/feature-plugins.webp)
+
 - **My plugins:** Every plugin the account has: from claude.ai, installed in Claude Code, from your organization and built into Claude Code. Click one to see what's inside, its version, where it is used and how many tokens it adds to every chat.
 - **Turn off, update, uninstall:** All three are in a plugin's details. Uninstalling first says what goes with it. Plugins from claude.ai are managed there.
 - **Discover plugins:** Search the plugins Claude Code can install, or start with **Most installed**. See who made a plugin and what's inside, then install it for the account or only the open project.
