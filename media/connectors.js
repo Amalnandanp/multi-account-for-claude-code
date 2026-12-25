@@ -6,7 +6,7 @@
 // and Add ask first. Laid out with the Skills section's styles (media/dashboard.css).
 (function () {
   'use strict';
-  const ui = { confirm: '', closedNote: 0, account: '', q: '', source: 'all', state: 'all', selected: '', closed: new Set(), tab: 'mine', find: '', found: '', adding: '' };
+  const ui = { confirm: '', closedNote: 0, account: '', q: '', source: 'all', state: 'all', selected: '', closed: new Set(), tab: 'mine', find: null, found: '', adding: '' };
   /** Claude's card and an app's card joined by a plug and a socket, in the Discover skills picture's style (dashboard.css). */
   const ART = `
     <svg class="dc-art" viewBox="0 0 240 150" width="240" height="150" aria-hidden="true" focusable="false">
@@ -197,7 +197,7 @@
     return `<div class="sk-tabs" role="tablist" aria-label="Connectors views">${tab('mine', 'My connectors')}${tab('discover', 'Discover connectors')}</div>`;
   }
 
-  const letter = (r, v) => r.claude && v.data.claudeIcon ? `<span class="sk-ico" aria-hidden="true"><img src="${v.esc(v.data.claudeIcon)}" alt=""></span>` : `<span class="sk-ico letter" aria-hidden="true">${v.esc(r.title.charAt(0).toUpperCase())}</span>`;
+  const letter = (r, v) => r.img ? `<span class="sk-ico" aria-hidden="true"><img src="${v.esc(r.img)}" alt=""></span>` : `<span class="sk-ico letter" aria-hidden="true">${v.esc(r.title.charAt(0).toUpperCase())}</span>`;
   const addButton = (r, v, inList) => {
     if (r.busy) return busyButton(r, v, inList);
     if (r.claude && !r.mine) return `<button type="button" class="btn${inList ? ' ghost cn-btn' : ''}" data-act="connectors-manage" data-id="${v.esc(r.id)}${inList ? '' : ':d'}" aria-label="${v.esc(`Add ${r.title} on claude.ai`)}">${v.icon('open-external', 'xs')}Add on claude.ai</button>`;
@@ -246,12 +246,16 @@
 
   function discover(d, v, messages) {
     const { esc, icon } = v;
+    // A new page starts with the last search's word, unless that search found nothing. After that the box is the person's.
+    if (ui.find === null) {
+      ui.find = d.found ? d.found.q : '';
+      if (nothing(d.found)) clearFind();
+    }
     const f = d.found;
-    if (f && !ui.find) ui.find = f.q;
     const bar = `<div class="dc-search" role="search"><span class="sk-search-box">${icon('search', 'xs')}<input type="search" class="sk-search" data-act="connectors-find" placeholder="Search for an app, such as Notion" aria-label="Search for connectors" value="${esc(ui.find)}" maxlength="100" spellcheck="false"></span><button type="button" class="btn" data-act="connectors-search-go">Search</button></div>
       <p class="cn-where">Searches the public MCP Registry. Anyone can publish there, so check who made a connector before you add it. <button type="button" class="link" data-act="connectors-manage" data-id="discover">Or add one on claude.ai</button></p>`;
     let body;
-    if (!f) body = `<div class="dc-start">${ART}<p><b>Find a connector for Claude</b></p><p>Connectors let Claude use other apps. Search by the app's name, or start with one of these.</p><div class="dc-quick" role="group" aria-label="Quick searches">${[QUICK.slice(0, 5), QUICK.slice(5)].map((l) => `<div class="dc-quick-row">${l.map((q) => `<button type="button" class="sk-chip" data-act="connectors-quick" data-id="${esc(q)}"${d.claudeIcon ? ` data-tip="You can add it on claude.ai"><img class="dc-claude" src="${esc(d.claudeIcon)}" alt="">` : '>'}${esc(q)}</button>`).join('')}</div>`).join('')}</div></div>`;
+    if (!f) body = `<div class="dc-start">${ART}<p><b>Find a connector for Claude</b></p><p>Connectors let Claude use other apps. Search by the app's name, or start with one of these.</p><div class="dc-quick" role="group" aria-label="Quick searches">${[QUICK.slice(0, 5), QUICK.slice(5)].map((l) => `<div class="dc-quick-row">${l.map((q) => `<button type="button" class="sk-chip" data-act="connectors-quick" data-id="${esc(q)}">${esc(q)}</button>`).join('')}</div>`).join('')}</div></div>`;
     else if (f.state === 'loading') body = `<div class="sk-none" aria-busy="true"><span class="spin">${icon('spinner')}</span><p>Searching…</p></div>`;
     else if (f.state === 'error' && !f.first.length) body = `<div class="sk-none"><p class="err-text">${esc(f.error)}</p><button type="button" class="btn ghost" data-act="connectors-search-go">Try again</button></div>`;
     else {
@@ -277,8 +281,23 @@
     return `<div class="sk sk-on-discover cn">${tabs()}<div class="dc">${bar}${messages}${body}</div></div>`;
   }
 
+  const nothing = (f) => !!f && f.state === 'done' && !f.first.length && !f.rows.length;
+  /** Back to the quick searches: the search is forgotten here and in the host. A word typed since then stays in the box. */
+  function clearFind() {
+    const f = view.data.found;
+    if (ui.find.trim() === f.q) ui.find = '';
+    ui.found = '';
+    ui.adding = '';
+    view.data.found = null;
+    view.post({ type: 'connectors:find', q: '' });
+  }
+  /** Leaving the tab: a search that found nothing isn't waiting there when the person comes back. */
+  const leave = () => {
+    if (view && view.data && ui.tab === 'discover' && ui.find !== null && nothing(view.data.found)) clearFind();
+  };
+
   function find() {
-    const q = ui.find.trim();
+    const q = (ui.find || '').trim();
     if (q.length < 2) return;
     ui.found = '';
     ui.adding = '';
@@ -308,7 +327,7 @@
   function render(v) {
     view = v;
     const { esc, icon } = v;
-    if (ui.account !== v.account.id) Object.assign(ui, { account: v.account.id, confirm: '', q: '', source: 'all', state: 'all', selected: '', find: '', found: '', adding: '' });
+    if (ui.account !== v.account.id) Object.assign(ui, { account: v.account.id, confirm: '', q: '', source: 'all', state: 'all', selected: '', find: null, found: '', adding: '' });
     if (v.error) return `<div class="dash-empty cn-empty"><p class="err-text">${esc(v.error)}</p><button type="button" class="btn ghost" data-act="refresh">${icon('refresh', 'xs')}Try again</button></div>`;
     if (!v.data) return `<div class="dash-empty" aria-busy="true"><span class="spin">${icon('spinner')}</span><p>Checking connectors… This can take a few seconds.</p></div>`;
     const d = v.data;
@@ -384,6 +403,10 @@
     update(`[data-act="connectors-remove"][data-id="${key}:d"]`);
   };
 
+  // The left menu, before media/dashboard.js opens the other section: messages go to the section that is open.
+  document.addEventListener('click', (e) => {
+    if (e.target.closest && e.target.closest('[data-act="nav"]') && document.querySelector('.dash-body .cn')) leave();
+  }, true);
   document.addEventListener('click', (e) => {
     const el = e.target.closest && e.target.closest('[data-act^="connectors-"]');
     if (!el || !view) return;
@@ -427,6 +450,7 @@
         ui.adding = '';
         return update('[data-act="connectors-find"]');
       case 'connectors-tab':
+        if (id !== 'discover') leave();
         ui.tab = id;
         ui.adding = '';
         return update(id === 'discover' ? '[data-act="connectors-find"]' : '[data-act="connectors-tab"][data-id="mine"]');
@@ -474,7 +498,14 @@
     }
   });
   document.addEventListener('input', (e) => {
-    if (e.target.dataset && e.target.dataset.act === 'connectors-find') ui.find = e.target.value;
+    if (e.target.dataset && e.target.dataset.act === 'connectors-find') {
+      ui.find = e.target.value;
+      // An emptied box goes back to the quick searches.
+      if (!ui.find && view && view.data && view.data.found) {
+        clearFind();
+        update();
+      }
+    }
     if (!e.target.dataset || e.target.dataset.act !== 'connectors-search') return;
     ui.q = e.target.value;
     update();

@@ -84,6 +84,8 @@ function domainOf(address) {
 }
 function serviceOf(address) {
   const domain = domainOf(address);
+  const google = domain === 'googleapis.com' && /^https:\/\/(gmail|calendar|docs|drive|sheets|slides)mcp\./i.exec(address);
+  if (google) return google[1].toLowerCase() === 'gmail' ? 'gmail' : `google ${google[1].toLowerCase()}`;
   return Object.prototype.hasOwnProperty.call(SERVICES, domain) ? SERVICES[domain] : '';
 }
 
@@ -122,7 +124,7 @@ function parseList(output) {
     const group = groupOf(name);
     const transport = t || group === 'claudeai' ? 'web' : found ? 'local' : '';
     const address = found && transport === 'web' ? found.head.slice(name.length + 1, t ? t.index : undefined).trim() : '';
-    const service = t && group === 'added' ? serviceOf(address) : '';
+    const service = t && group !== 'claudeai' ? serviceOf(address) : '';
     // Google's servers answer without a sign-in, so `Connected` only says that they were reached.
     const open = !!found && found.status === 'connected' && domainOf(address) === 'googleapis.com';
     if (!servers.some((s) => s.name === name)) servers.push({ name, group, transport, status: found ? found.status : 'unknown', reason: found ? found.reason : '', ...(service && { service }), ...(open && { open }) });
@@ -173,4 +175,4 @@ function readable(name) {
   return { title: words(server), plugin };
 }
 
-module.exports = { parseList, readable, words, groupOf, stripAnsi, SAFE_NAME };
+module.exports = { parseList, readable, words, groupOf, stripAnsi, SAFE_NAME, serviceOf };

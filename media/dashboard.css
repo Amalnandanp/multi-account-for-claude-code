@@ -708,7 +708,6 @@ body.vscode-high-contrast .sk-tab.on, body.vscode-high-contrast-light .sk-tab.on
 .dc-av img.on { opacity: 1; }
 .dc-av.claude { background: none; }
 .dc-av.claude img { object-fit: contain; background: none; }
-.dc-claude { width: 12px; height: 12px; margin: -2px 6px -2px 0; vertical-align: middle; }
 .dc-table .dc-n, .dc-table .dc-act { position: sticky; z-index: 1; text-align: right; white-space: nowrap; }
 .dc-table thead .dc-n, .dc-table thead .dc-act { background: var(--bg); }
 .dc-table .dc-act { right: 0; width: 112px; }

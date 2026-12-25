@@ -418,6 +418,21 @@ const available = [
     const sent = posted.length;
     click({ act: 'discover-quick', id: 'something else' });
     assert.strictEqual(posted.length, sent, 'only the words on the page');
+    // An emptied box goes back to the quick searches, and the last word doesn't come back.
+    const again = { ...last, discover: { ...d } };
+    view.render(v(again));
+    handlers.input.forEach((f) => f({ target: { value: '', dataset: { act: 'discover-q' }, closest: () => null } }));
+    assert.deepStrictEqual(posted.pop(), { type: 'discover:search', q: '' });
+    html = view.render(v(again));
+    assert(html.includes('discover-quick') && /data-act="discover-q"[^>]*value=""/.test(html));
+    // Leaving the tab after a search that found nothing does the same; results stay.
+    const leave = () => { const n = posted.length; sandbox.document.querySelector = () => ({}); handlers.click[handlers.click.findIndex((f) => /data-act="nav"/.test(f))]({ target: { closest: () => ({ dataset: { act: 'nav', id: 'connectors' } }) } }); sandbox.document.querySelector = () => null; return posted.splice(n); };
+    const empty = { ...last, discover: { ...d, q: 'zzz', plugins: { state: 'ok', total: 0, rows: [] }, skills: null, picked: null } };
+    view.render(v(empty));
+    assert.deepStrictEqual(leave(), [{ type: 'discover:search', q: '' }]);
+    assert(view.render(v(empty)).includes('discover-quick'));
+    view.render(v(last));
+    assert.deepStrictEqual(leave(), []);
     // SKILL.md: a closed row; a click opens the formatted file and changes only that row.
     html = view.render(v(last));
     assert(html.includes('Read SKILL.md') && html.includes('aria-expanded="false"') && !html.includes('md-h1') && !html.includes('# Steps'));

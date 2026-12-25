@@ -4,7 +4,8 @@
 'use strict';
 const fs = require('fs'), path = require('path'), os = require('os'), vm = require('vm'), Module = require('module'), assert = require('assert');
 const { parseList, readable } = require('../src/connectors');
-const { createConnectorsSection, toRow, onClaude, keyOf, MANAGE_URL } = require('../src/connectors-section');
+const { createConnectorsSection, toRow, onClaude, ON_CLAUDE, keyOf, MANAGE_URL } = require('../src/connectors-section');
+const { appIcon } = require('../src/app-icons');
 const { createConnectorStore, toResult } = require('../src/connector-store');
 const ROOT = path.join(__dirname, '..');
 
@@ -83,6 +84,15 @@ For help configuring MCP servers, see: https://example.com
   const linear = parseList(LIST).servers.find((s) => s.name === 'plugin:design:linear');
   assert.deepStrictEqual([{ design: 'claude' }, { design: 'data:own' }, {}].map((icons) => toRow(linear, { icons, claudeIcon: 'data:claude' }).img), ['data:claude', 'data:own', '']);
   assert.strictEqual(toRow(linear, { icons: { design: 'claude' } }).img, '', 'no Claude icon found: a letter');
+  // The app's own picture: every app claude.ai offers has one; elsewhere only when the address is that app's.
+  assert(onClaude('google').concat(['Notion', 'monday.com']).every((t) => appIcon(t).startsWith('data:image/png;base64,')) && appIcon('../icon') === '' && appIcon('') === '');
+  assert.deepStrictEqual(ON_CLAUDE.filter(([t]) => !appIcon(t)), []);
+  const pic = (line) => toRow(parseList(line).servers[0], { claudeIcon: 'data:claude', icons: { design: 'data:own' } }).img;
+  assert.strictEqual(pic('claude.ai Gmail: https://gmailmcp.googleapis.com/mcp/v1 - ✔ Connected'), appIcon('gmail'));
+  assert.strictEqual(pic('claude.ai Meetings: https://x.example/mcp - ✔ Connected'), 'data:claude', 'one without a picture shows the Claude icon');
+  assert.strictEqual(pic('plugin:design:slack: https://mcp.slack.com/mcp (HTTP) - ✔ Connected'), appIcon('slack'));
+  assert.strictEqual(pic('plugin:design:slack: https://slack.example/mcp (HTTP) - ✔ Connected'), 'data:own', "a name alone doesn't give the picture");
+  assert.strictEqual(pic('mail: https://gmailmcp.googleapis.com/mcp/v1 (HTTP) - ✔ Connected'), appIcon('gmail'));
   console.log('PASS the list: names with colons and spaces, commands with dashes, unknown and failed statuses, no secrets');
 
   // ---------- the section ----------
@@ -519,11 +529,8 @@ For help configuring MCP servers, see: https://example.com
     click('connectors-add-yes', 'com.app/mcp');
     assert.deepStrictEqual(posted, [{ type: 'connectors:find', q: 'Notion' }, { type: 'connectors:add', id: 'com.app/mcp' }]);
     let h = draw({ found: slack });
-    assert(h.includes(`<img src="${esc(d2.claudeIcon)}" alt="">`), "claude.ai's own show the Claude icon");
-    const quick = draw({ found: null });
-    const names = [...quick.matchAll(/data-act="connectors-quick" data-id="([^"]+)"[^>]*><img class="dc-claude"/g)].map((x) => x[1]);
-    assert(names.length === 10 && names.every((n) => onClaude(n).includes(n)), 'the badge is only on apps claude.ai offers');
-    assert(!/dc-claude/.test(draw({ found: null, claudeIcon: '' })));
+    assert(h.includes(`<img src="${appIcon('slack')}" alt="">`), "claude.ai's own show the app's picture");
+    assert(!/<img/.test(draw({ found: null })), 'quick searches are words only');
     assert(/On claude\.ai/.test(h) && /Add on claude\.ai<\/button>/.test(h) && /Couldn&#39;t reach/.test(h) && !/data-act="connectors-add"/.test(h));
     click('connectors-result', 'claude.ai Slack');
     assert(/You add it on claude\.ai/.test(draw({ found: slack })));
@@ -532,6 +539,26 @@ For help configuring MCP servers, see: https://example.com
     assert(/Manage on claude\.ai<\/button>/.test(h) && !/Add on claude\.ai/.test(h), 'already there: its status');
     h = draw({ found: { ...slack, state: 'done', rows: found.rows } });
     assert(h.indexOf('claude.ai Slack') < h.indexOf('com.app/mcp') && /3 results/.test(h));
+    // A search that found nothing is gone after leaving the tab; an emptied box stays empty.
+    const finds = () => posted.splice(0).filter((m) => m.type === 'connectors:find').map((m) => m.q);
+    const box = (html) => /data-act="connectors-find"[^>]*value="([^"]*)"/.exec(html)[1];
+    const type = (value) => handlers.input({ target: { value, dataset: { act: 'connectors-find' } } });
+    const none = () => ({ found: { ...found, q: 'zzz', state: 'done', first: [], rows: [] } });
+    finds();
+    type('zzz');
+    assert(/No connectors for/.test(draw(none())));
+    click('connectors-tab', 'mine');
+    assert.deepStrictEqual(finds(), ['']);
+    click('connectors-tab', 'discover');
+    assert(box(draw()) === '' && /dc-art/.test(draw()));
+    type('app');
+    draw({ found });
+    click('connectors-tab', 'mine');
+    click('connectors-tab', 'discover');
+    assert(finds().length === 0 && box(draw({ found })) === 'app', 'results stay');
+    type('');
+    assert.deepStrictEqual(finds(), ['']);
+    assert.strictEqual(box(draw({ found })), '', 'the last word is not put back');
     list = LIST;
     console.log('PASS Discover connectors: safe addresses only, who made it, Add asked first and only from the last search');
   }

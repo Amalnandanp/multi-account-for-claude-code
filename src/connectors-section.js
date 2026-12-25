@@ -15,7 +15,8 @@
 // starts no local program and a project's own connectors are not part of it. Run: npm test
 'use strict';
 const crypto = require('crypto');
-const { parseList, readable, words, SAFE_NAME } = require('./connectors');
+const { parseList, readable, words, serviceOf, SAFE_NAME } = require('./connectors');
+const { appIcon } = require('./app-icons');
 const { createConnectorStore, shortName } = require('./connector-store');
 
 /** The claude.ai page that lists your connectors (the address Claude Code itself gives for them). */
@@ -148,7 +149,9 @@ function toRow(s, { icons = {}, claudeIcon = '', busy = '', noSignIn = false } =
   const known = s.group === 'added' ? s.service || '' : title.toLowerCase();
   const about = Object.prototype.hasOwnProperty.call(ABOUT, known) ? ABOUT[known] : '';
   const state = s.status === 'partial' ? 'connected' : Object.prototype.hasOwnProperty.call(STATUS, shown) ? shown : 'unknown';
-  const img = s.group === 'claudeai' ? claudeIcon : s.group === 'plugin' ? (icons[plugin] === 'claude' ? claudeIcon : icons[plugin] || '') : '';
+  // The app's own picture: by name only for claude.ai's own, else only when the address is that app's.
+  const app = appIcon(s.group === 'claudeai' ? title : s.service);
+  const img = app || (s.group === 'claudeai' ? claudeIcon : s.group === 'plugin' ? (icons[plugin] === 'claude' ? claudeIcon : icons[plugin] || '') : '');
   const symbol = s.group === 'claudeai' ? 'cloud' : s.group === 'added' ? (s.transport === 'local' ? 'terminal' : 'plug') : '';
   return { key: keyOf(s.name), group: s.group, title, from, about, type, img, symbol, state, label, tone, reason, actions: actionsOf(s, noSignIn), busy };
 }
@@ -333,7 +336,7 @@ function createConnectorsSection({ host, now = Date.now, store = createConnector
   }
 
   /** What Discover connectors shows, or null before a search. */
-  function foundData(acc, rows) {
+  function foundData(acc, rows, claudeIcon) {
     if (!found || found.account !== acc.id) return null;
     // Once added it is one of the account's own: the row and details then offer its Sign in, or show its status.
     const mine = new Map(rows.filter((r) => r.group === 'added').map((r) => [r.title, { key: r.key, title: r.title, state: r.state, label: r.label, tone: r.tone, reason: r.reason, actions: r.actions.filter((a) => a.act === 'login'), busy: r.busy }]));
@@ -342,12 +345,12 @@ function createConnectorsSection({ host, now = Date.now, store = createConnector
     const there = new Map(rows.filter((r) => r.group === 'claudeai').map((r) => [r.title.toLowerCase(), r]));
     const first = found.state === 'loading' ? [] : onClaude(found.q).map((title) => {
       const r = there.get(title.toLowerCase());
-      return { id: `claude.ai ${title}`, title, about: ABOUT[title.toLowerCase()], claude: true, mine: r ? { key: r.key, title, state: r.state, label: r.label, tone: r.tone, reason: r.reason, actions: r.actions.filter((a) => a.label === 'Sign in'), busy: '' } : null };
+      return { id: `claude.ai ${title}`, title, about: ABOUT[title.toLowerCase()], claude: true, img: appIcon(title) || claudeIcon, mine: r ? { key: r.key, title, state: r.state, label: r.label, tone: r.tone, reason: r.reason, actions: r.actions.filter((a) => a.label === 'Sign in'), busy: '' } : null };
     });
     return {
       ...found,
       first,
-      rows: found.rows.map((x) => ({ id: x.id, title: x.title, about: x.about, maker: x.maker, own: x.own, address: x.url, mine: mine.get(addedAs.get(`${idOf(acc)}\n${x.id}`)) || null, have: titles.has(x.title.toLowerCase()) || titles.has(x.name), busy: adding === `${idOf(acc)}\n${x.id}` ? 'add' : '' })),
+      rows: found.rows.map((x) => ({ id: x.id, title: x.title, about: x.about, maker: x.maker, own: x.own, address: x.url, img: x.own ? appIcon(serviceOf(x.url)) : '', mine: mine.get(addedAs.get(`${idOf(acc)}\n${x.id}`)) || null, have: titles.has(x.title.toLowerCase()) || titles.has(x.name), busy: adding === `${idOf(acc)}\n${x.id}` ? 'add' : '' })),
     };
   }
 
@@ -379,10 +382,9 @@ function createConnectorsSection({ host, now = Date.now, store = createConnector
         checking: reading.has(prefix),
         total: rows.length,
         unread: list.unread,
-        claudeIcon: list.claudeIcon,
         groups: GROUPS.map(([id, title, tip]) => ({ id, title, tip, rows: rows.filter((r) => r.group === id) })).filter((g) => g.rows.length),
       };
-      data.found = foundData(acc, rows);
+      data.found = foundData(acc, rows, list.claudeIcon);
       const n = notes.get(acc.id);
       if (n) data.note = n;
       return data;
@@ -432,4 +434,4 @@ function createConnectorsSection({ host, now = Date.now, store = createConnector
   };
 }
 
-module.exports = { createConnectorsSection, toRow, onClaude, actionsOf, keyOf, MANAGE_URL };
+module.exports = { createConnectorsSection, toRow, onClaude, ON_CLAUDE, actionsOf, keyOf, MANAGE_URL };

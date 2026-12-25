@@ -5,12 +5,13 @@ All notable changes to Account Hub for Claude Code (formerly Account Hub for Cla
 ## 2.18.0 — 2026-12-25
 
 ### New features
-- **Connectors.** The dashboard has a new section, **Connectors**, with every connector (MCP server) an account can use: from claude.ai, from plugins and the ones you added. See what each one is for and whether it is connected (Google's connectors say **Available**, because Claude Code can't tell if you are signed in to them), search and filter the list, and click a connector for its details. **Sign in** is right in the row of a connector that needs it. **Sign out**, **Remove** and **Check again** are in the details, and **Manage on claude.ai** opens your connectors there.
+- **Connectors.** The dashboard has a new section, **Connectors**, with every connector (MCP server) an account can use: from claude.ai, from plugins and the ones you added. See what each one is for and whether it is connected (Google's connectors say **Available**, because Claude Code can't tell if you are signed in to them), search and filter the list, and click a connector for its details. Well-known apps such as **Gmail**, **Slack** and **Notion** show their own icon. **Sign in** is right in the row of a connector that needs it. **Sign out**, **Remove** and **Check again** are in the details, and **Manage on claude.ai** opens your connectors there.
 - **Discover connectors.** Search the public MCP Registry for an app, or start with one of ten quick searches such as **Notion** or **Figma**. See who made a connector and its address, select **Add**, then **Sign in**. A connector whose address isn't on its maker's own website gets a warning. Well-known connectors that claude.ai offers, such as **Gmail**, come first and are marked **On claude.ai**; **Add on claude.ai** opens your connectors there.
 
 ### Design and usability
 - **Discover skills** has ten quick searches. Its button puts the cursor in the search box, and lights the box up when the tab is already open.
-- Skills and connectors from Anthropic's own plugins show the Claude logo instead of a letter, and more plugins show their own picture. In **Discover skills**, results from Anthropic have the Claude logo too.
+- An emptied search box in **Discover skills** goes back to the quick searches, and so does a search that found nothing once you leave the tab.
+- Skills from Anthropic's own plugins show the Claude logo instead of a letter, and more plugins show their own picture. In **Discover skills**, results from Anthropic have the Claude logo too.
 - The account menu in the dashboard keeps the same width for every account name, so the buttons beside it no longer move when you pick another account.
 - With only one account, the dashboard no longer shows the account box or the **Share skills** tab, as there is nothing to pick or share with.
 
