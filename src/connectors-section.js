@@ -121,6 +121,7 @@ const oldCli = (r) => /unknown command|unknown option|too many arguments/i.test(
  *   login(acc, name, title)       runs `claude mcp login <name>` in a terminal, resolves { code } when it ends (code
  *                                 undefined: closed by hand)
  *   everConnected?(acc)           names of connectors Claude Code has seen connected through claude.ai
+ *   changed?()                    draws the section again: a list read in the background is ready
  *   signedIn(acc), openUrl(url), claudeIcon?() (data: URI), pluginIcons?(acc) ({ <plugin>: data: URI })
  * }
  */
@@ -163,24 +164,34 @@ function createConnectorsSection({ host, now = Date.now, store = createConnector
   function listOf(acc, force) {
     const id = idOf(acc);
     const kept = lists.get(id);
-    if (reading.has(id)) return reading.get(id);
+    if (reading.has(id)) return kept && !force && host.changed ? Promise.resolve(kept) : reading.get(id);
     if (kept && !force && now() - Math.max(kept.at, kept.used || 0) < KEEP_MS) return Promise.resolve(kept);
+    // An old list shows right away while Claude Code checks again; changed() then draws the new one.
+    const behind = !!kept && !force && !!host.changed;
     const p = read(acc).then(
       (l) => {
         // A change made meanwhile forgets this read (forget()), so an old answer never replaces a newer one.
         if (reading.get(id) === p) {
           reading.delete(id);
           lists.set(id, l);
+          if (behind) host.changed();
         }
         return l;
       },
       (e) => {
-        if (reading.get(id) === p) reading.delete(id);
+        if (reading.get(id) === p) {
+          reading.delete(id);
+          if (behind) {
+            kept.used = now(); // tried: not again for a while
+            host.changed();
+          }
+        }
+        if (behind) return kept;
         throw e;
       }
     );
     reading.set(id, p);
-    return p;
+    return behind ? Promise.resolve(kept) : p;
   }
   function forget(acc) {
     lists.delete(idOf(acc));
@@ -317,6 +328,7 @@ function createConnectorsSection({ host, now = Date.now, store = createConnector
       const data = {
         signedIn: !!host.signedIn(acc),
         checkedAt: list.at,
+        checking: reading.has(prefix),
         total: rows.length,
         unread: list.unread,
         groups: GROUPS.map(([id, title, tip]) => ({ id, title, tip, rows: rows.filter((r) => r.group === id) })).filter((g) => g.rows.length),

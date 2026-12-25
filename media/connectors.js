@@ -95,7 +95,7 @@
     const { esc, icon } = v;
     const n = groups.reduce((sum, g) => sum + g.rows.length, 0);
     const all = rowsOf(d).length;
-    const checked = v.loading ? `<span class="spin">${icon('spinner', 'xs')}</span>Checking…` : `Checked at ${esc(clock(d.checkedAt))}`;
+    const checked = v.loading || d.checking ? `<span class="spin">${icon('spinner', 'xs')}</span>Checking…` : `Checked at ${esc(clock(d.checkedAt))}`;
     const head = `<div class="sk-count" role="status">${n === all ? count(n) : `${n} of ${count(all)}`} · ${checked}</div>`;
     const foot = `<div class="cn-foot"><p>Connectors that only one project uses aren't listed here: type /mcp in Claude Code in that project to see them.</p></div>`;
     if (!n) return `${head}<div class="sk-none"><p>No connectors match.</p><button type="button" class="link" data-act="connectors-clear">Clear search and filters</button></div>${foot}`;
@@ -103,7 +103,7 @@
       const open = isOpen(g.id);
       return `
         <tbody>
-          <tr><th class="sk-group-head" scope="rowgroup" colspan="2"><div class="cn-group"><button type="button" class="sk-group-btn" data-act="connectors-group" data-id="${esc(g.id)}" aria-expanded="${open}"${filtering() ? ' aria-disabled="true"' : ''}><span>${icon('chevron-right', 'xs')}</span><span class="sk-ico" aria-hidden="true">${icon(SOURCES[g.id][1], '')}</span>${esc(g.title)}<span class="cn-n">${g.rows.length}</span></button>${info(g.tip, g.title, v)}${g.id === 'claudeai' ? `<button type="button" class="link cn-manage" data-act="connectors-manage" data-id="group">Manage on claude.ai${icon('open-external', 'xs')}</button>` : ''}</div></th></tr>
+          <tr><th class="sk-group-head" scope="rowgroup" colspan="2"><div class="cn-group${filtering() ? '' : ' can'}" data-act="connectors-head" data-id="${esc(g.id)}"><button type="button" class="sk-group-btn" data-act="connectors-group" data-id="${esc(g.id)}" aria-expanded="${open}"${filtering() ? ' aria-disabled="true"' : ''}><span>${icon('chevron-right', 'xs')}</span><span class="sk-ico" aria-hidden="true">${icon(SOURCES[g.id][1], '')}</span>${esc(g.title)}<span class="cn-n">${g.rows.length}</span></button>${info(g.tip, g.title, v)}${g.id === 'claudeai' ? `<button type="button" class="link cn-manage" data-act="connectors-manage" data-id="group">Manage on claude.ai${icon('open-external', 'xs')}</button>` : ''}</div></th></tr>
           ${open ? g.rows.map((r) => row(r, v)).join('') : ''}
         </tbody>`;
     };
@@ -244,25 +244,6 @@
     view.post({ type: 'connectors:find', q });
   }
 
-  /** Draws the whole section and its title line's button again (a tab change, a picked result). */
-  function redrawAll(focusSel) {
-    const body = document.querySelector('.dash-body');
-    if (!body || !view) return;
-    const scrolls = [...body.querySelectorAll('[data-scroll]')].map((x) => [x.dataset.scroll, x.scrollTop]);
-    body.innerHTML = render(view);
-    for (const [name, top] of scrolls) {
-      const x = body.querySelector(`[data-scroll="${name}"]`);
-      if (x) x.scrollTop = top;
-    }
-    const add = document.querySelector('.dash-head .cn-new');
-    if (add) add.hidden = ui.tab === 'discover';
-    const el = focusSel && body.querySelector(focusSel);
-    if (el) {
-      el.focus();
-      if (el.scrollIntoView) el.scrollIntoView({ block: 'nearest' });
-    }
-  }
-
   // ---------- the page ----------
   function note(n, v) {
     const bar = (inner) => `<div class="sk-note-bar" role="status" aria-live="polite">${inner}</div>`;
@@ -324,33 +305,26 @@
     return `<button type="button" class="btn sk-new cn-new"${ui.tab === 'discover' ? ' hidden' : ''} data-act="connectors-tab" data-id="discover">${v.icon('add', 'xs')}Add connector</button>`;
   }
 
-  /** Redraws the list, the details and the filters' marks, so the search box keeps focus while typing. */
+  /** Draws the section again, changing only what differs, so the search box keeps focus while typing. */
   function update(focusSel) {
-    const root = document.querySelector('.dash-body .cn');
-    if (!root || !view || !view.data) return;
-    const p = parts(view);
-    const box = root.querySelector('.sk-list');
-    const old = box.querySelector('[data-scroll]');
-    const top = old ? old.scrollTop : 0;
-    box.innerHTML = p.list;
-    const wrap = box.querySelector('[data-scroll]');
-    if (wrap) wrap.scrollTop = top;
-    root.querySelector('.sk-side').innerHTML = p.details;
-    root.querySelector('.sk-split').classList.toggle('no-details', !p.details);
-    root.querySelectorAll('[data-act="connectors-source"]').forEach((b) => {
-      b.classList.toggle('on', b.dataset.id === ui.source);
-      b.setAttribute('aria-pressed', String(b.dataset.id === ui.source));
-    });
-    const states = root.querySelector('[data-act="connectors-state"]');
-    if (states) states.value = ui.state;
-    const el = focusSel && root.querySelector(focusSel);
-    if (el) {
-      el.focus();
-      if (el.scrollIntoView) el.scrollIntoView({ block: 'nearest' });
-    }
+    const body = document.querySelector('.dash-body');
+    if (!body || !view || !view.data) return;
+    view.sync(body, render(view));
+    const add = document.querySelector('.dash-head .cn-new');
+    if (add) add.hidden = ui.tab === 'discover';
+    const el = focusSel && body.querySelector(focusSel);
+    if (!el) return;
+    if (el !== document.activeElement) el.focus({ preventScroll: true });
+    if (el.scrollIntoView) el.scrollIntoView({ block: 'nearest' });
   }
+  /** Another connector's details start at their top. */
+  const sideToTop = () => {
+    const side = document.querySelector('.dash-body .sk-side');
+    if (side) side.scrollTop = 0;
+  };
   const pick = (key, focus) => {
     if (key !== ui.selected) ui.confirm = '';
+    if (key !== ui.selected) sideToTop();
     ui.selected = key;
     update(focus ? `[data-act="connectors-pick"][data-id="${key}"]` : '');
   };
@@ -384,6 +358,7 @@
         return update();
       case 'connectors-pick':
         return pick(key, true);
+      case 'connectors-head':
       case 'connectors-group':
         if (filtering()) return;
         if (!ui.closed.delete(id)) ui.closed.add(id);
@@ -394,27 +369,28 @@
       case 'connectors-tab':
         ui.tab = id;
         ui.adding = '';
-        return redrawAll(id === 'discover' ? '[data-act="connectors-find"]' : '[data-act="connectors-tab"][data-id="mine"]');
+        return update(id === 'discover' ? '[data-act="connectors-find"]' : '[data-act="connectors-tab"][data-id="mine"]');
       case 'connectors-quick':
         ui.find = id;
         return find();
       case 'connectors-search-go':
         return find();
       case 'connectors-result':
+        if (ui.found !== id) sideToTop();
         ui.found = id;
         ui.adding = '';
-        return redrawAll(`[data-act="connectors-result"][data-id="${id}"]`);
+        return update(`[data-act="connectors-result"][data-id="${id}"]`);
       case 'connectors-add':
         ui.found = id;
         ui.adding = id;
-        return redrawAll('[data-act="connectors-add-no"]');
+        return update('[data-act="connectors-add-no"]');
       case 'connectors-add-no':
         ui.adding = '';
-        return redrawAll(`[data-act="connectors-result"][data-id="${id}"]`);
+        return update(`[data-act="connectors-result"][data-id="${id}"]`);
       case 'connectors-add-yes':
         ui.adding = '';
         view.post({ type: 'connectors:add', id });
-        return redrawAll();
+        return update();
       case 'connectors-clear':
         Object.assign(ui, { q: '', source: 'all', state: 'all' });
         update();
@@ -431,7 +407,7 @@
         view.post({ type: 'connectors:note-close' });
         {
           const bar = document.querySelector('.dash-body .sk-note-bar');
-          if (bar) bar.innerHTML = '';
+          if (bar) bar.replaceChildren();
         }
     }
   });
@@ -454,7 +430,7 @@
     if (e.key === 'Escape' && ui.adding) {
       const id = ui.adding;
       ui.adding = '';
-      return redrawAll(`[data-act="connectors-result"][data-id="${id}"]`);
+      return update(`[data-act="connectors-result"][data-id="${id}"]`);
     }
     if (act !== 'connectors-search' && act !== 'connectors-pick') return;
     if (act === 'connectors-search' && e.key === 'Escape' && el.value) {
@@ -472,5 +448,5 @@
   });
 
   window.DashboardSections = window.DashboardSections || {};
-  window.DashboardSections.connectors = { title: 'Connectors', render, actions, showsLoading: true };
+  window.DashboardSections.connectors = { title: 'Connectors', render, actions, showsLoading: true, keeps: true };
 })();

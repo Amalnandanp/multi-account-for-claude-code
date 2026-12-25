@@ -816,11 +816,14 @@ body.vscode-light .dc-state.ok .i, body.vscode-high-contrast-light .dc-state.ok 
 .cn-where { margin: 0; padding: 0 24px; color: var(--muted); font-size: 11px; line-height: 16px; }
 .cn .dc-start .dc-quick { margin-top: 6px; }
 .sk-table.cn-table th.sk-group-head { width: auto; padding: 0; }
-.cn-table .sk-row td.sk-c-name { height: 32px; padding-left: 64px; }
-.cn-table .sk-row .sk-ico { left: 24px; }
+.cn-table .sk-row td { height: 52px; vertical-align: middle; }
+.cn-table .sk-row td.sk-c-name { padding-left: 64px; }
+.cn-table .sk-row .sk-ico { top: 50%; left: 24px; margin-top: -14px; }
 .cn-table .sk-name { font-family: inherit; }
 .cn-table .sk-row td.cn-act { position: relative; z-index: 1; }
 .cn-group { display: flex; align-items: center; gap: 6px; background: color-mix(in srgb, var(--soft) 45%, transparent); }
+.cn-group.can { cursor: pointer; }
+.cn-group.can:hover { background: var(--soft); }
 .cn-group .sk-group-btn { width: auto; padding-right: 0; background: none; }
 .cn-group .sk-group-btn[aria-disabled="true"] { cursor: default; }
 .cn-manage { display: inline-flex; align-items: center; gap: 4px; margin: 0 24px 0 auto; font-size: 11px; }

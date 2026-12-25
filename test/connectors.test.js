@@ -294,6 +294,68 @@ For help configuring MCP servers, see: https://example.com
     console.log('PASS the view: every state, search, filters, groups, details, Sign in where needed, Remove confirmed first');
   }
 
+  // ---------- an old list shows at once, the new one follows ----------
+  {
+    let t = 0;
+    let changed = 0;
+    let release;
+    let out = LIST;
+    let code = 0;
+    const slow = createConnectorsSection({
+      now: () => t,
+      host: { ...host, changed: () => changed++, run: async () => (await new Promise((r) => (release = r)), { code, stdout: code ? '' : out, stderr: '' }) },
+    });
+    const tick = () => new Promise((r) => setTimeout(r, 5));
+    const first = slow.load(acc);
+    await tick();
+    release();
+    const one = await first;
+    assert.deepStrictEqual([one.checking, one.checkedAt, changed], [false, 0, 0]);
+    t = 6 * 60 * 1000;
+    out = LIST.replace('scanner:', 'extra: https://x.example/mcp (HTTP) - ✔ Connected\nscanner:');
+    const old = await slow.load(acc);
+    assert.deepStrictEqual([old.checking, old.checkedAt, old.total], [true, 0, one.total], 'the old list, without waiting');
+    assert.strictEqual((await slow.load(acc)).checking, true, 'still without waiting while it checks');
+    await tick();
+    release();
+    await tick();
+    assert.strictEqual(changed, 1);
+    const fresh = await slow.load(acc);
+    assert.deepStrictEqual([fresh.checking, fresh.checkedAt, fresh.total], [false, t, one.total + 1]);
+    // A check that fails keeps the list and doesn't start over at once.
+    t += 6 * 60 * 1000;
+    code = 1;
+    await slow.load(acc);
+    await tick();
+    release();
+    await tick();
+    assert.deepStrictEqual([changed, (await slow.load(acc)).checking], [2, false]);
+    console.log('PASS an old list shows right away while Claude Code checks again, and a failed check does not loop');
+  }
+
+  // ---------- the group's whole line opens and closes it ----------
+  {
+    const handlers = {};
+    const win = {};
+    vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'media', 'connectors.js'), 'utf8'), { window: win, document: { addEventListener: (type, f) => (handlers[type] = f), querySelector: () => null, querySelectorAll: () => [] }, Date });
+    const cn = win.DashboardSections.connectors;
+    assert.strictEqual(cn.keeps, true, 'only what differs is drawn');
+    const sect = createConnectorsSection({ host });
+    list = LIST;
+    const data = await sect.load(acc);
+    const posted = [];
+    const draw = () => cn.render({ data, loading: false, error: '', account: { id: 'w', label: 'Work' }, esc: String, icon: () => '', post: (m) => posted.push(m.type) });
+    const click = (act, id) => handlers.click({ target: { closest: () => ({ dataset: { act, id } }) } });
+    const open = (h) => [...h.matchAll(/data-act="connectors-group" data-id="(\w+)" aria-expanded="(\w+)"/g)].map((m) => `${m[1]} ${m[2]}`)[0];
+    assert(/<div class="cn-group can" data-act="connectors-head" data-id="claudeai">/.test(draw()));
+    assert.strictEqual(open(draw()), 'claudeai true');
+    click('connectors-head', 'claudeai');
+    assert.strictEqual(open(draw()), 'claudeai false');
+    click('connectors-manage', 'group');
+    assert.deepStrictEqual([open(draw()), posted], ['claudeai false', ['connectors:manage']], 'Manage on claude.ai leaves the group as it is');
+    console.log('PASS a click anywhere on a group\'s line opens or closes it, except Manage on claude.ai');
+  }
+
   // ---------- Discover connectors ----------
   {
     const entry = (name, url, more = {}, meta = {}) => ({ server: { name, remotes: [{ type: 'streamable-http', url }], ...more }, _meta: { 'io.modelcontextprotocol.registry/official': { status: 'active', ...meta } } });
