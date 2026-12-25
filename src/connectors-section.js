@@ -433,6 +433,11 @@ function createConnectorsSection({ host, now = Date.now, store = createConnector
       notes.delete(acc.id);
       return { login, logout, remove }[kind](s, acc, dash);
     },
+    /** A plugin came, went or changed, and its connectors with it: every list is read again when it shows. */
+    invalidate() {
+      lists.clear();
+      reading.clear();
+    },
     /** The dashboard tab closed: check again when it opens. */
     onClose() {
       lists.clear();

@@ -857,6 +857,16 @@ body.vscode-light .dc-state.ok .i, body.vscode-high-contrast-light .dc-state.ok 
 .cn-confirm { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--error); border-radius: 6px; font-size: 12px; }
 .cn-confirm p { margin: 0; line-height: 16px; }
 .cn-confirm.cn-ask { border-color: var(--lilac); }
+.pg-h { margin: 2px 0 -4px; color: var(--muted); font-size: 11px; font-weight: 400; }
+.pg-in { display: grid; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 6px; list-style: none; }
+.pg-in li { display: flex; align-items: center; gap: 8px; padding: 7px 10px; color: var(--ink); font-size: 12px; line-height: 16px; }
+.pg-in li + li { border-top: 1px solid var(--line); }
+.pg-in .i, .pg-in .n { color: var(--muted); }
+.pg-in .n { margin-left: auto; }
+.pg-num { margin-right: 12px; vertical-align: middle; color: var(--muted); font-size: 11px; }
+.pg .cn-act { white-space: nowrap; }
+.pg-art { fill: none; stroke: var(--lilac); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.pg .dc-start .btns { margin-top: 10px; }
 .cn-foot p { margin: 0; }
 .cn-foot p + p { margin-top: 6px; }
 .cn-foot { margin: 0; padding: 12px 24px; color: var(--muted); font-size: 11px; line-height: 15px; }

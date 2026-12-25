@@ -701,7 +701,8 @@ async function installedPlugins(configDir, settings, projectRoots, errors) {
   const { value, error } = await readJson(file);
   if (error) errors.push({ file, error });
   if (!value || !value.plugins || typeof value.plugins !== 'object') return [];
-  const roots = new Set(projectRoots.map((r) => path.resolve(r)));
+  // Claude Code saves a project's real path, so a folder opened through a link counts too.
+  const roots = new Set((await Promise.all(projectRoots.map(async (r) => [path.resolve(r), await realOrNull(r)]))).flat().filter(Boolean));
   const out = [];
   for (const [id, raw] of Object.entries(value.plugins)) {
     const installs = Array.isArray(raw) ? raw : raw && typeof raw === 'object' ? [raw] : [];
@@ -774,7 +775,7 @@ async function pluginInfo(p) {
   // Anthropic's own: made by Anthropic and from its directory. The author alone proves nothing, anyone can write it.
   const author = manifest.author && typeof manifest.author === 'object' ? manifest.author.name : manifest.author;
   const byClaude = author === 'Anthropic' && (p.directory === true || String(p.id).endsWith('@claude-plugins-official'));
-  return { name, label, byClaude, folders: [...new Set(folders)], commands: path.join(p.installPath, 'commands') };
+  return { name, label, byClaude, manifest, folders: [...new Set(folders)], commands: path.join(p.installPath, 'commands') };
 }
 
 /** A plugin's icon: its own as a data: URI, 'claude' (the view's Claude icon) for Anthropic's own without one, or ''. */
@@ -1095,8 +1096,60 @@ async function pluginIcons(configDir, accountUuid) {
   return icons;
 }
 
+/** The entries of a JSON file's object (or of `key` in it), as a count. */
+async function countIn(file, key) {
+  const v = (await readJson(file)).value;
+  const o = v && typeof v === 'object' ? (v[key] && typeof v[key] === 'object' ? v[key] : v) : null;
+  return o && !Array.isArray(o) ? Object.keys(o).filter((k) => k !== 'description' && k !== '$schema').length : 0;
+}
+
+/** How many of each thing a plugin's folder holds: { skills, agents, hooks, connectors, languages }. */
+async function pluginCounts(root, info) {
+  const names = new Set();
+  for (const folder of info.folders) {
+    for (const e of (await readDir(folder)).slice(0, LIMITS.skillsPerFolder)) {
+      if (!e.name.startsWith('.') && (await fsp.stat(path.join(folder, e.name, 'SKILL.md')).then((s) => s.isFile(), () => false))) names.add(e.name);
+    }
+  }
+  const md = async (d) => (await readDir(d)).filter((e) => e.isFile() && e.name.endsWith('.md')).length;
+  const own = (k) => (info.manifest[k] && typeof info.manifest[k] === 'object' && !Array.isArray(info.manifest[k]) ? Object.keys(info.manifest[k]).length : 0);
+  return {
+    skills: names.size + (await md(info.commands)),
+    agents: await md(path.join(root, 'agents')),
+    hooks: (await countIn(path.join(root, 'hooks', 'hooks.json'), 'hooks')) + own('hooks'),
+    connectors: (await countIn(path.join(root, '.mcp.json'), 'mcpServers')) + own('mcpServers'),
+    languages: (await countIn(path.join(root, '.lsp.json'), 'lspServers')) + own('lspServers'),
+  };
+}
+
+/**
+ * Every plugin one account has in the open workspace, on or off, for the Plugins section: installed ones and those from
+ * claude.ai. opts as in scan(). Read only.
+ */
+async function accountPlugins(opts = {}) {
+  const home = opts.home || HOME();
+  const configDir = folderOf(opts.account || {}, home);
+  const managed = opts.managedDir === undefined ? managedDir(opts.platform) : opts.managedDir;
+  const roots = [];
+  for (const f of new Set((opts.workspaceFolders || []).filter(Boolean).map((x) => path.resolve(x)))) {
+    for (const d of await projectChain(f, home)) if (!roots.includes(d)) roots.push(d);
+  }
+  const errors = [];
+  const settings = await readSettings(settingsFiles(configDir, [...roots].reverse(), managed));
+  const list = [...(await installedPlugins(configDir, settings, roots, errors)), ...(await syncedPlugins(configDir, opts.account && opts.account.accountUuid))];
+  const plugins = await Promise.all(
+    list.map(async (p) => {
+      const info = await pluginInfo(p);
+      const text = (v, max) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '');
+      return { ...p, enabled: p.enabled !== false, name: info.name, label: info.label, byClaude: info.byClaude, about: text(info.manifest.description, 1000), version: text(info.manifest.version, 40), icon: await iconOf(p, info), parts: await pluginCounts(p.installPath, info) };
+    })
+  );
+  return { plugins, unread: errors.length };
+}
+
 module.exports = {
   LIMITS,
+  accountPlugins,
   pluginIcons,
   managedDir,
   folderOf,

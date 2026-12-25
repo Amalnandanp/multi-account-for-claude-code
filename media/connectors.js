@@ -405,7 +405,7 @@
 
   // The left menu, before media/dashboard.js opens the other section: messages go to the section that is open.
   document.addEventListener('click', (e) => {
-    if (e.target.closest && e.target.closest('[data-act="nav"]') && document.querySelector('.dash-body .cn')) leave();
+    if (e.target.closest && e.target.closest('[data-act="nav"]') && document.querySelector('.dash-body .cn') && !document.querySelector('.dash-body .pg')) leave();
   }, true);
   document.addEventListener('click', (e) => {
     const el = e.target.closest && e.target.closest('[data-act^="connectors-"]');
@@ -525,6 +525,7 @@
     update();
   });
   document.addEventListener('keydown', (e) => {
+    if (document.querySelector('.dash-body .pg')) return; // The Plugins section shares these styles.
     if (e.key === 'Escape' && ui.confirm && document.querySelector('.cn-confirm')) return cancel();
     const el = e.target;
     const act = el && el.dataset ? el.dataset.act : '';
