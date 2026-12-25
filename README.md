@@ -125,6 +125,8 @@ Click **Open Dashboard** under your accounts to open Account Hub in an editor ta
 
 **Connectors**
 
+![The dashboard's Connectors section. The list shows each connector with its app's icon, what it is for and its status, grouped into From claude.ai (Gmail, Google Drive, Google Calendar, Notion, Claude Docs) and From plugins (Figma, Slack, Linear), with Sign in buttons on Figma and Linear, beside the details of Slack with Sign out. Next to it, Discover connectors with its search box and quick searches such as Notion, Figma and Canva, and the results for figma: one to add on claude.ai and one with an Add button. Handwritten notes: every app your account can use; from claude.ai, plugins or added by you; sign in right from the list; find new connectors and add them; pick an app, then sign in.](images/readme/feature-connectors.webp)
+
 - **My connectors:** Every connector (MCP server) the account can use in all its projects: from claude.ai, from plugins and the ones you added, with what each is for and whether it is connected. Click one for its details.
 - **Sign in, sign out, remove:** **Sign in** is in the row of a connector that needs it. **Sign out** and **Remove** are in the details. Connectors from claude.ai are managed there: **Manage on claude.ai** opens the page. Google's connectors say **Available** instead of **Connected**, because Claude Code can't tell if you are signed in to them.
 - **Discover connectors:** Search the public MCP Registry for an app, or start with a quick search such as **Notion** or **Figma**. See who made a connector and its address, select **Add**, then **Sign in**. Connectors that claude.ai offers, such as Gmail, come first; you add those on claude.ai.
