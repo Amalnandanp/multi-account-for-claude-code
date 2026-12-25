@@ -29,7 +29,8 @@
       <path class="star" d="M36 10l1.9 5.1 5.1 1.9-5.1 1.9-1.9 5.1-1.9-5.1-5.1-1.9 5.1-1.9zM206 8l1.5 4 4 1.5-4 1.5-1.5 4-1.5-4-4-1.5 4-1.5z"/>
       <circle class="star" cx="228" cy="26" r="2"/><circle class="star" cx="12" cy="30" r="2"/>
     </svg>`;
-  const QUICK = ['Notion', 'Figma', 'Sentry', 'Stripe', 'Linear', 'Atlassian'];
+  /** Apps whose own connector the registry has. */
+  const QUICK = ['Notion', 'Figma', 'Canva', 'Linear', 'Atlassian', 'Stripe', 'Airtable', 'Supabase', 'Webflow', 'Zapier'];
   let view = null;
 
   const BUSY = { login: 'Signing in…', logout: 'Signing out…', remove: 'Removing…', add: 'Adding…' };
@@ -233,7 +234,7 @@
     const bar = `<div class="dc-search" role="search"><span class="sk-search-box">${icon('search', 'xs')}<input type="search" class="sk-search" data-act="connectors-find" placeholder="Search for an app, such as Notion" aria-label="Search for connectors" value="${esc(ui.find)}" maxlength="100" spellcheck="false"></span><button type="button" class="btn" data-act="connectors-search-go">Search</button></div>
       <p class="cn-where">Searches the public MCP Registry. Anyone can publish there, so check who made a connector before you add it. <button type="button" class="link" data-act="connectors-manage" data-id="discover">Or add one on claude.ai</button></p>`;
     let body;
-    if (!f) body = `<div class="dc-start">${ART}<p><b>Find a connector for Claude</b></p><p>Connectors let Claude use other apps. Search by the app's name, or start with one of these.</p><div class="dc-quick" role="group" aria-label="Quick searches"><div class="dc-quick-row">${QUICK.map((q) => `<button type="button" class="sk-chip" data-act="connectors-quick" data-id="${esc(q)}">${esc(q)}</button>`).join('')}</div></div></div>`;
+    if (!f) body = `<div class="dc-start">${ART}<p><b>Find a connector for Claude</b></p><p>Connectors let Claude use other apps. Search by the app's name, or start with one of these.</p><div class="dc-quick" role="group" aria-label="Quick searches">${[QUICK.slice(0, 5), QUICK.slice(5)].map((l) => `<div class="dc-quick-row">${l.map((q) => `<button type="button" class="sk-chip" data-act="connectors-quick" data-id="${esc(q)}">${esc(q)}</button>`).join('')}</div>`).join('')}</div></div>`;
     else if (f.state === 'loading') body = `<div class="sk-none" aria-busy="true"><span class="spin">${icon('spinner')}</span><p>Searching…</p></div>`;
     else if (f.state === 'error') body = `<div class="sk-none"><p class="err-text">${esc(f.error)}</p><button type="button" class="btn ghost" data-act="connectors-search-go">Try again</button></div>`;
     else {
@@ -323,7 +324,7 @@
   /** Beside the page's title. */
   function actions(v) {
     if (!v.data) return '';
-    return `<button type="button" class="btn sk-new" data-act="connectors-new">${v.icon('add', 'xs')}Add connector</button>`;
+    return `<button type="button" class="btn line" data-act="connectors-new">${v.icon('search', 'xs')}Discover connectors</button>`;
   }
 
   /** Draws the section again, changing only what differs, so the search box keeps focus while typing. */
@@ -356,15 +357,6 @@
     const [act, id] = ui.tab === 'discover' ? ['result', ui.found] : ['pick', ui.selected];
     Object.assign(ui, ui.tab === 'discover' ? { found: '', adding: '' } : { selected: '', confirm: '' });
     update(`[data-act="connectors-${act}"][data-id="${id}"]`);
-  };
-  const nudge = () => {
-    const box = document.querySelector('[data-act="connectors-find"]');
-    if (!box) return;
-    box.focus();
-    box.scrollIntoView({ block: 'nearest' });
-    box.classList.remove('cn-nudge');
-    void box.offsetWidth; // starts the animation again on a second click
-    box.classList.add('cn-nudge');
   };
   const cancel = () => {
     const key = ui.confirm;
@@ -410,7 +402,7 @@
         return update();
       case 'connectors-new':
         // Already on that tab: the search box lights up, so the button never seems to do nothing.
-        if (ui.tab === 'discover') return nudge();
+        if (ui.tab === 'discover') return view.nudge('[data-act="connectors-find"]');
         ui.tab = 'discover';
         ui.adding = '';
         return update('[data-act="connectors-find"]');

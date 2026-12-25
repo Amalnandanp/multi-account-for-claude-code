@@ -212,7 +212,8 @@
   }
   /**
    * The Skills buttons on the title line: Create skill and Discover skills, on every tab. The Discover button has an
-   * action of its own, so a redraw never moves the keyboard from the Discover skills tab to it.
+   * action of its own, so a redraw never moves the keyboard from the Discover skills tab to it. It puts the cursor in the
+   * search box, and lights the box up when the tab is already open.
    */
   let canDiscover = false;
   function actions(v) {
@@ -998,6 +999,12 @@
         b.focus();
       }
     }
+    if (ui.focusFind) {
+      const b = root.querySelector && root.querySelector('[data-act="discover-q"]');
+      if (b || ui.tab !== 'discover') ui.focusFind = false;
+      // After the redraw has put the focus back where it was.
+      if (b) setTimeout(() => b.isConnected && b.focus({ preventScroll: true }));
+    }
     if (ui.focusUpload) {
       const b = root.querySelector && root.querySelector('.sk-upload .btn');
       if (b) {
@@ -1069,7 +1076,11 @@
     }
     let act = el.dataset.act;
     let key = el.dataset.id;
-    if (act === 'skills-discover') [act, key] = ['skills-tab', 'discover'];
+    const into = act === 'skills-discover';
+    if (into) {
+      if (ui.tab === 'discover') return view.nudge('[data-act="discover-q"]');
+      [act, key] = ['skills-tab', 'discover'];
+    }
     if (act === 'skills-pick') {
       ui.selected = key;
       return update(key);
@@ -1081,7 +1092,9 @@
       const hostTab = (t) => (t === 'across' || t === 'discover' ? t : 'list');
       if (hostTab(key) !== hostTab(ui.tab)) view.post({ type: 'skills:tab', tab: hostTab(key) });
       ui.tab = key;
-      return redrawAll(`[data-act="skills-tab"][data-id="${ui.tab}"]`);
+      // The first time, the search box comes with the host's answer: mounted() then moves there.
+      ui.focusFind = !!into;
+      return redrawAll(into ? '' : `[data-act="skills-tab"][data-id="${ui.tab}"]`);
     }
     if (act === 'skills-goto') {
       // Show that skill in All skills, clearing a search or filter that would hide it.

@@ -126,7 +126,7 @@
   }
 
   /** Before the first search: a few common words to start with. A click searches for that word. */
-  const QUICK = ['Architecture', 'UI design', 'Testing', 'Code review', 'Security', 'Documentation'];
+  const QUICK = ['Architecture', 'UI design', 'Testing', 'Code review', 'Security', 'Documentation', 'Debugging', 'Performance', 'Accessibility', 'Data analysis'];
   /** Three skill cards and a magnifying glass, drawn in the theme's colours (classes in dashboard.css). */
   const ART = `
     <svg class="dc-art" viewBox="0 0 240 150" width="240" height="150" aria-hidden="true" focusable="false">
@@ -149,7 +149,7 @@
         ${ART}
         <p><b>Find a skill for your next task</b></p>
         <p>Type what it should do, or start with one of these.</p>
-        <div class="dc-quick" role="group" aria-label="Quick searches">${row(QUICK.slice(0, 3))}${row(QUICK.slice(3))}</div>
+        <div class="dc-quick" role="group" aria-label="Quick searches">${row(QUICK.slice(0, 5))}${row(QUICK.slice(5))}</div>
       </div>`;
   }
 

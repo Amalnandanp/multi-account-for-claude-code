@@ -813,9 +813,9 @@ body.vscode-light .dc-state.ok .i, body.vscode-high-contrast-light .dc-state.ok 
 .cn { --side: max(280px, 20vw); }
 .cn .no-details > .sk-side { display: none; }
 .cn .sk-dl { grid-template-columns: 78px minmax(0, 1fr); }
-.sk-search.cn-nudge { animation: cn-nudge .9s ease-out; }
-@keyframes cn-nudge { 0%, 100% { box-shadow: 0 0 0 0 transparent; } 25% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--lilac) 45%, transparent); } }
-@media (prefers-reduced-motion: reduce) { .sk-search.cn-nudge { animation-timing-function: step-end; } }
+.sk-search.sk-nudge { animation: sk-nudge .9s ease-out; }
+@keyframes sk-nudge { 0%, 100% { box-shadow: 0 0 0 0 transparent; } 25% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--lilac) 45%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .sk-search.sk-nudge { animation-timing-function: step-end; } }
 .cn-says { display: grid; gap: 8px; padding: 0 24px; }
 .cn .spin { display: inline-flex; }
 .cn .sk-count .spin { margin-right: 4px; vertical-align: -2px; }

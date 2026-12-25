@@ -407,7 +407,7 @@ const available = [
     // Before the first search: quick searches; a click searches for that word.
     html = view.render(v({ ...last, discover: { ...d, q: '', plugins: null, skills: null, picked: null } }));
     const quick = [...html.matchAll(/data-act="discover-quick" data-id="([^"]+)"/g)].map((m) => m[1]);
-    assert(quick.length === 6 && quick.includes('UI design') && !view.render(v(last)).includes('discover-quick'), 'six quick searches, only before a search');
+    assert(quick.length === 10 && quick.includes('UI design') && !view.render(v(last)).includes('discover-quick'), 'ten quick searches, only before a search');
     click({ act: 'discover-quick', id: 'UI design' });
     assert.deepStrictEqual(posted.pop(), { type: 'discover:search', q: 'UI design' });
     const sent = posted.length;

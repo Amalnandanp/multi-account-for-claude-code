@@ -1,6 +1,6 @@
 // Dashboard tab: the left menu, the header with the account picker and refresh, and the open section.
 // A section draws itself through window.DashboardSections[id] = { title, render(view), actions?(view), mounted?(bodyElement) } where
-// view is { data, loading, error, account, post, esc, icon, sync }; without one, the section shows a short placeholder.
+// view is { data, loading, error, account, post, esc, icon, sync, nudge }; without one, the section shows a short placeholder.
 // render() returns HTML (it is drawn when loading starts only if the view has showsLoading or nothing to show yet); mounted() runs after each draw. Elements marked data-scroll="<name>" keep their scroll
 // position across redraws.
 (function () {
@@ -122,6 +122,17 @@
    * Makes `el` hold `html`, touching only the elements that differ: pictures don't load again, the scroll position and
    * keyboard focus stay, and a click never lands on a button that is being replaced.
    */
+  /** Puts the cursor in a search box and lights it up: a Discover button used while its tab is already open. */
+  function nudge(sel) {
+    const box = document.querySelector(sel);
+    if (!box) return;
+    box.focus();
+    box.scrollIntoView({ block: 'nearest' });
+    box.classList.remove('sk-nudge');
+    void box.offsetWidth; // starts the animation again on a second click
+    box.classList.add('sk-nudge');
+  }
+
   function sync(el, html) {
     const t = document.createElement('template');
     t.innerHTML = html;
@@ -139,7 +150,7 @@
   function viewOf(s) {
     const account = state.accounts.find((x) => x.id === state.accountId) || null;
     const mine = section && section.id === s.id && section.accountId === state.accountId ? section : null;
-    return { data: mine ? mine.data : null, loading: !mine || !!mine.loading, error: mine ? mine.error : '', account, post, esc, icon, sync };
+    return { data: mine ? mine.data : null, loading: !mine || !!mine.loading, error: mine ? mine.error : '', account, post, esc, icon, sync, nudge };
   }
 
   function body(s, v) {

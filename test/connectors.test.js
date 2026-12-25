@@ -236,7 +236,7 @@ For help configuring MCP servers, see: https://example.com
     assert(html.includes('&lt;img src=x&gt;') && !html.includes('<img src=x>'), 'names are escaped');
     assert(!/\sstyle=|\son[a-z]+=/.test(html), 'no inline styles or scripts');
     assert(/claude\.ai connectors aren(&#39;|')t listed/.test(draw({ data: { ...data, signedIn: false } })));
-    assert(view.actions(v({ data })).includes('Add connector</button>') && view.actions(v()) === '');
+    assert(view.actions(v({ data })).includes('Discover connectors</button>') && view.actions(v()) === '');
 
     const click = (act, id) => handlers.click({ target: { closest: () => ({ dataset: { act, id } }) } });
     const table = (h) => h.slice(h.indexOf('<table'), h.indexOf('</table>'));
@@ -461,12 +461,16 @@ For help configuring MCP servers, see: https://example.com
     vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'media', 'connectors.js'), 'utf8'), { window: Object.assign(win, { matchMedia: () => ({ matches: false }) }), document: { addEventListener: (t, f) => (handlers[t] = f), querySelector: () => null, querySelectorAll: () => [] }, Date });
     const posted = [];
     const esc = (x) => String(x == null ? '' : x).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-    const draw = (o) => win.DashboardSections.connectors.render({ data: { ...d2, note: undefined, found: null, ...o }, loading: false, error: '', account: { id: 'w', label: 'Work' }, esc, icon: () => '', post: (m) => posted.push(JSON.parse(JSON.stringify(m))) });
+    const draw = (o) => win.DashboardSections.connectors.render({ data: { ...d2, note: undefined, found: null, ...o }, loading: false, error: '', account: { id: 'w', label: 'Work' }, esc, icon: () => '', nudge: (sel) => nudged.push(sel), post: (m) => posted.push(JSON.parse(JSON.stringify(m))) });
+    const nudged = [];
     const click = (act, id) => handlers.click({ target: { closest: () => ({ dataset: { act, id } }) } });
     draw();
     click('connectors-new');
-    assert(/>Add connector<\/button>/.test(win.DashboardSections.connectors.actions({ data: {}, icon: () => '' })), 'the button stays on the tab it opens');
+    assert(/>Discover connectors<\/button>/.test(win.DashboardSections.connectors.actions({ data: {}, icon: () => '' })), 'the button stays on the tab it opens');
+    assert.strictEqual(nudged.length, 0);
     click('connectors-new');
+    assert.deepStrictEqual(nudged, ['[data-act="connectors-find"]'], 'on its own tab it points at the search box');
+    assert.strictEqual((draw().match(/connectors-quick/g) || []).length, 10);
     assert(/dc-art[\s\S]*Find a connector for Claude/.test(draw()) && !/dc-art/.test(draw({ found })), 'the picture shows until a search');
     click('connectors-quick', 'Notion');
     assert(/Searching/.test(draw({ found: { ...found, state: 'loading', rows: [] } })) && /Try again/.test(draw({ found: { ...found, state: 'error', error: 'x', rows: [] } })));
