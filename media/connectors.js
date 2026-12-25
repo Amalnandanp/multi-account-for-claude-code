@@ -37,6 +37,7 @@
   /** Every state, in the order of the menu: [state, label]. */
   const STATES = [
     ['connected', 'Connected'],
+    ['available', 'Available'],
     ['needs-auth', 'Needs sign-in'],
     ['not-checked', 'Not checked'],
     ['not-configured', 'Not configured'],
@@ -199,6 +200,7 @@
   const letter = (r, v) => `<span class="sk-ico letter" aria-hidden="true">${v.esc(r.title.charAt(0).toUpperCase())}</span>`;
   const addButton = (r, v, inList) => {
     if (r.busy) return busyButton(r, v, inList);
+    if (r.claude && !r.mine) return `<button type="button" class="btn${inList ? ' ghost cn-btn' : ''}" data-act="connectors-manage" data-id="${v.esc(r.id)}${inList ? '' : ':d'}" aria-label="${v.esc(`Add ${r.title} on claude.ai`)}">${v.icon('open-external', 'xs')}Add on claude.ai</button>`;
     if (r.mine) {
       if (r.mine.busy) return busyButton(r.mine, v, inList);
       return r.mine.actions.length ? button(r.mine, r.mine.actions[0], v, inList) : status(r.mine, v);
@@ -206,7 +208,22 @@
     return `<button type="button" class="btn${inList ? ' ghost cn-btn' : ''}" data-act="connectors-add" data-id="${v.esc(r.id)}" aria-label="${v.esc(`Add ${r.title}, from ${r.maker}`)}">Add</button>`;
   };
 
+  /** One of claude.ai's own: it is added and signed in to there. */
+  function claudeDetails(r, v) {
+    const { esc, icon } = v;
+    const text = r.mine ? r.mine.reason : `You add it on claude.ai. Sign in there with the same account as ${v.account.label}, then select Refresh here to see it in My connectors.`;
+    return `
+      <div class="sk-details cn-details">
+        <div class="cn-head"><h2>${esc(r.title)}</h2>${r.mine ? status(r.mine, v) : ''}${closeButton(v)}</div>
+        ${r.about ? `<p class="sk-full">${esc(r.about)}.</p>` : ''}
+        <dl class="sk-dl"><dt>Source</dt><dd>claude.ai</dd></dl>
+        ${text ? `<p class="sk-callout">${icon('info', 'xs')}<span>${esc(text)}</span></p>` : ''}
+        <div class="btns">${r.mine && !r.mine.actions.length ? `<button type="button" class="btn ghost" data-act="connectors-manage" data-id="${esc(r.id)}:d">${icon('open-external', 'xs')}Manage on claude.ai</button>` : addButton(r, v)}</div>
+      </div>`;
+  }
+
   function resultDetails(r, v) {
+    if (r.claude) return claudeDetails(r, v);
     const { esc, icon } = v;
     const asking = ui.adding === r.id && !r.mine && !r.busy;
     return `
@@ -236,21 +253,23 @@
     let body;
     if (!f) body = `<div class="dc-start">${ART}<p><b>Find a connector for Claude</b></p><p>Connectors let Claude use other apps. Search by the app's name, or start with one of these.</p><div class="dc-quick" role="group" aria-label="Quick searches">${[QUICK.slice(0, 5), QUICK.slice(5)].map((l) => `<div class="dc-quick-row">${l.map((q) => `<button type="button" class="sk-chip" data-act="connectors-quick" data-id="${esc(q)}">${esc(q)}</button>`).join('')}</div>`).join('')}</div></div>`;
     else if (f.state === 'loading') body = `<div class="sk-none" aria-busy="true"><span class="spin">${icon('spinner')}</span><p>Searching…</p></div>`;
-    else if (f.state === 'error') body = `<div class="sk-none"><p class="err-text">${esc(f.error)}</p><button type="button" class="btn ghost" data-act="connectors-search-go">Try again</button></div>`;
+    else if (f.state === 'error' && !f.first.length) body = `<div class="sk-none"><p class="err-text">${esc(f.error)}</p><button type="button" class="btn ghost" data-act="connectors-search-go">Try again</button></div>`;
     else {
       const skipped = f.skipped ? `<p>${f.skipped === 1 ? "1 more isn't" : `${esc(f.skipped)} more aren't`} shown: they run a program on your computer, need a key first or have an address that can't be used here.</p>` : '';
-      const r = f.rows.find((x) => x.id === ui.found);
-      if (!f.rows.length) body = `<div class="sk-none"><p>No connectors for “${esc(f.q)}” that can be added here.</p></div><div class="cn-foot">${skipped}</div>`;
+      const failed = f.state === 'error' ? `<p class="err-text">${esc(f.error)} <button type="button" class="link" data-act="connectors-search-go">Try again</button></p>` : '';
+      const all = [...f.first, ...f.rows];
+      const r = all.find((x) => x.id === ui.found);
+      if (!all.length) body = `<div class="sk-none"><p>No connectors for “${esc(f.q)}” that can be added here.</p></div><div class="cn-foot">${skipped}</div>`;
       else {
         const row = (x) => `
           <tr class="sk-row${x === r ? ' on' : ''}" aria-selected="${x === r}">
-            <td class="sk-c-name">${letter(x, v)}<button type="button" class="sk-name" data-act="connectors-result" data-id="${esc(x.id)}" aria-current="${x === r}">${esc(x.title)}</button><span class="cn-maker">${esc(x.maker)}</span>${x.about ? `<span class="sk-desc">${esc(x.about)}</span>` : ''}</td>
+            <td class="sk-c-name">${letter(x, v)}<button type="button" class="sk-name" data-act="connectors-result" data-id="${esc(x.id)}" aria-current="${x === r}">${esc(x.title)}</button><span class="cn-maker">${x.claude ? 'On claude.ai' : esc(x.maker)}</span>${x.about ? `<span class="sk-desc">${esc(x.about)}</span>` : ''}</td>
             <td class="cn-act">${addButton(x, v, true)}</td>
           </tr>`;
         body = `
           <div class="sk-split dc-split${r ? '' : ' no-details'}">
-            <div class="sk-list"><div class="sk-count" role="status">${f.rows.length === 1 ? '1 result' : `${f.rows.length} results`} for “${esc(f.q)}”</div>
-              <div class="dc-wrap" data-scroll="connectors-found"><table class="sk-table cn-table"><thead><tr><th scope="col">Connector</th><th scope="col"><span class="sr-only">Add</span></th></tr></thead><tbody>${f.rows.map(row).join('')}</tbody></table><div class="cn-foot">${skipped}</div></div></div>
+            <div class="sk-list"><div class="sk-count" role="status">${all.length === 1 ? '1 result' : `${all.length} results`} for “${esc(f.q)}”</div>
+              <div class="dc-wrap" data-scroll="connectors-found"><table class="sk-table cn-table"><thead><tr><th scope="col">Connector</th><th scope="col"><span class="sr-only">Add</span></th></tr></thead><tbody>${all.map(row).join('')}</tbody></table><div class="cn-foot">${failed}${skipped}</div></div></div>
             <div class="sk-side" data-scroll="connectors-found-side">${r ? resultDetails(r, v) : ''}</div>
           </div>`;
       }

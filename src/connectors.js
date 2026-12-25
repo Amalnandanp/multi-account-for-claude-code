@@ -1,5 +1,5 @@
 // Connectors (MCP servers) of one account, as `claude mcp list` prints them. parseList() turns that text, which is
-// written for people, into { name, group, transport, status, reason, service? }. Addresses, commands, arguments and error text can
+// written for people, into { name, group, transport, status, reason, service?, open? }. Addresses, commands, arguments and error text can
 // hold secrets, so they are only used to find the parts of a line and are never part of the result.
 //
 // Lines look like `<name>: <address or command> (HTTP) - <mark> <status>`:
@@ -73,15 +73,17 @@ const SERVICES = {
   'webflow.com': 'webflow',
   'zapier.com': 'zapier',
 };
-function serviceOf(address) {
-  let host;
+/** The domain (`example.com`) of an https address, or ''. */
+function domainOf(address) {
   try {
     const u = new URL(address);
-    host = u.protocol === 'https:' ? u.hostname : '';
+    return u.protocol === 'https:' ? u.hostname.split('.').slice(-2).join('.') : '';
   } catch {
     return '';
   }
-  const domain = host.split('.').slice(-2).join('.');
+}
+function serviceOf(address) {
+  const domain = domainOf(address);
   return Object.prototype.hasOwnProperty.call(SERVICES, domain) ? SERVICES[domain] : '';
 }
 
@@ -119,8 +121,11 @@ function parseList(output) {
     const t = found && /\((HTTP|SSE|WS|WebSocket)\)\s*$/i.exec(found.head);
     const group = groupOf(name);
     const transport = t || group === 'claudeai' ? 'web' : found ? 'local' : '';
-    const service = t && group === 'added' ? serviceOf(found.head.slice(name.length + 1, t.index).trim()) : '';
-    if (!servers.some((s) => s.name === name)) servers.push({ name, group, transport, status: found ? found.status : 'unknown', reason: found ? found.reason : '', ...(service && { service }) });
+    const address = found && transport === 'web' ? found.head.slice(name.length + 1, t ? t.index : undefined).trim() : '';
+    const service = t && group === 'added' ? serviceOf(address) : '';
+    // Google's servers answer without a sign-in, so `Connected` only says that they were reached.
+    const open = !!found && found.status === 'connected' && domainOf(address) === 'googleapis.com';
+    if (!servers.some((s) => s.name === name)) servers.push({ name, group, transport, status: found ? found.status : 'unknown', reason: found ? found.reason : '', ...(service && { service }), ...(open && { open }) });
   };
   for (const line of text.split('\n')) {
     if (/^MCP config diagnostics/.test(line)) break;

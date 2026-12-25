@@ -126,8 +126,8 @@ Click **Open Dashboard** under your accounts to open Account Hub in an editor ta
 **Connectors**
 
 - **My connectors:** Every connector (MCP server) the account can use in all its projects: from claude.ai, from plugins and the ones you added, with what each is for and whether it is connected. Click one for its details.
-- **Sign in, sign out, remove:** **Sign in** is in the row of a connector that needs it. **Sign out** and **Remove** are in the details. Connectors from claude.ai are managed there: **Manage on claude.ai** opens the page.
-- **Discover connectors:** Search the public MCP Registry for an app, or start with a quick search such as **Notion** or **Figma**. See who made a connector and its address, select **Add**, then **Sign in**.
+- **Sign in, sign out, remove:** **Sign in** is in the row of a connector that needs it. **Sign out** and **Remove** are in the details. Connectors from claude.ai are managed there: **Manage on claude.ai** opens the page. Google's connectors say **Available** instead of **Connected**, because Claude Code can't tell if you are signed in to them.
+- **Discover connectors:** Search the public MCP Registry for an app, or start with a quick search such as **Notion** or **Figma**. See who made a connector and its address, select **Add**, then **Sign in**. Connectors that claude.ai offers, such as Gmail, come first; you add those on claude.ai.
 
 ### Terminals
 

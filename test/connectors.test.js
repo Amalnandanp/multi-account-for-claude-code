@@ -4,7 +4,7 @@
 'use strict';
 const fs = require('fs'), path = require('path'), os = require('os'), vm = require('vm'), Module = require('module'), assert = require('assert');
 const { parseList, readable } = require('../src/connectors');
-const { createConnectorsSection, toRow, keyOf, MANAGE_URL } = require('../src/connectors-section');
+const { createConnectorsSection, toRow, onClaude, keyOf, MANAGE_URL } = require('../src/connectors-section');
 const { createConnectorStore, toResult } = require('../src/connector-store');
 const ROOT = path.join(__dirname, '..');
 
@@ -69,6 +69,17 @@ For help configuring MCP servers, see: https://example.com
   );
   assert.strictEqual(toRow({ name: 'my notes', group: 'added', transport: 'web', status: 'connected', service: 'notion' }).about, 'Search and edit pages');
   assert.strictEqual(toRow({ name: 'notion', group: 'added', transport: 'local', status: 'connected' }).about, '', 'a typed name alone says nothing');
+  // Google's servers answer without a sign-in: reached, but not known to be signed in.
+  const google = (line) => toRow(parseList(line).servers[0]);
+  assert.deepStrictEqual(
+    ['claude.ai Gmail: https://gmailmcp.googleapis.com/mcp/v1 - ✔ Connected', 'mail: https://gmailmcp.googleapis.com/mcp/v1 (HTTP) - ✔ Connected', 'claude.ai Gmail: https://gmailmcp.googleapis.com/mcp/v1 - ! Needs authentication', 'claude.ai Gmail: https://googleapis.com.evil.example/ - ✔ Connected', 'x: run https://a.googleapis.com - ✔ Connected'].map((l) => `${google(l).state} ${google(l).label}`),
+    ['available Available', 'available Available', 'needs-auth Needs sign-in', 'connected Connected', 'connected Connected']
+  );
+  assert(/on claude\.ai/.test(google('claude.ai Gmail: https://gmailmcp.googleapis.com/mcp/v1 - ✔ Connected').reason));
+  assert.deepStrictEqual(
+    ['gmail', ' GMAIL connector', 'email', 'jira', 'google', 'google cal', 'goo', 'notes', 'app', '…', 'box office <b>'].map((q) => onClaude(q).join()),
+    ['Gmail', 'Gmail', 'Gmail', 'Atlassian', 'Gmail,Google Calendar,Google Docs,Google Drive,Google Sheets,Google Slides', 'Google Calendar', 'Gmail,Google Calendar,Google Docs,Google Drive,Google Sheets,Google Slides', '', '', '', 'Box']
+  );
   console.log('PASS the list: names with colons and spaces, commands with dashes, unknown and failed statuses, no secrets');
 
   // ---------- the section ----------
@@ -455,6 +466,17 @@ For help configuring MCP servers, see: https://example.com
       assert(d2.found.state === 'error' && re.test(d2.found.error));
     }
 
+    // claude.ai's own come first, also when the registry can't be reached, and are never added from here.
+    const before = calls.length;
+    await say({ type: 'connectors:find', q: 'gmail' });
+    assert.deepStrictEqual([d2.found.state, d2.found.first.map((r) => [r.id, r.mine.label])], ['error', [['claude.ai Gmail', 'Connected']]]);
+    const gmail = d2.found;
+    await say({ type: 'connectors:find', q: 'slack' });
+    assert.deepStrictEqual(d2.found.first.map((r) => [r.title, r.mine]), [['Slack', null]], "a plugin's copy isn't the one on claude.ai");
+    const slack = d2.found;
+    await say({ type: 'connectors:add', id: 'claude.ai Slack' });
+    assert.strictEqual(calls.length, before);
+
     // The tab.
     const handlers = {};
     const win = {};
@@ -493,6 +515,15 @@ For help configuring MCP servers, see: https://example.com
     click('connectors-add', 'com.app/mcp');
     click('connectors-add-yes', 'com.app/mcp');
     assert.deepStrictEqual(posted, [{ type: 'connectors:find', q: 'Notion' }, { type: 'connectors:add', id: 'com.app/mcp' }]);
+    let h = draw({ found: slack });
+    assert(/On claude\.ai/.test(h) && /Add on claude\.ai<\/button>/.test(h) && /Couldn&#39;t reach/.test(h) && !/data-act="connectors-add"/.test(h));
+    click('connectors-result', 'claude.ai Slack');
+    assert(/You add it on claude\.ai/.test(draw({ found: slack })));
+    click('connectors-result', 'claude.ai Gmail');
+    h = draw({ found: gmail });
+    assert(/Manage on claude\.ai<\/button>/.test(h) && !/Add on claude\.ai/.test(h), 'already there: its status');
+    h = draw({ found: { ...slack, state: 'done', rows: found.rows } });
+    assert(h.indexOf('claude.ai Slack') < h.indexOf('com.app/mcp') && /3 results/.test(h));
     list = LIST;
     console.log('PASS Discover connectors: safe addresses only, who made it, Add asked first and only from the last search');
   }

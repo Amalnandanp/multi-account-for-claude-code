@@ -31,6 +31,7 @@ const GROUPS = [
 ];
 const STATUS = {
   connected: ['Connected', 'ok', ''],
+  available: ['Available', 'open', "Google's server answers without a sign-in, so Claude Code can't tell if you are signed in."],
   partial: ['Connected', 'warn', "It's connected, but Claude Code couldn't read its tools."],
   'needs-auth': ['Needs sign-in', 'todo', 'Claude can use it once you sign in.'],
   'not-configured': ['Not configured', 'off', "Its plugin doesn't give it an address, so there is nothing to connect to yet."],
@@ -90,6 +91,28 @@ const ABOUT = {
 };
 
 /**
+ * Well-known connectors claude.ai offers, with other words people search for. Several (Google's) are not in the MCP
+ * Registry, so Discover connectors shows a match first: otherwise only other makers' connectors would come up.
+ */
+const ON_CLAUDE = [
+  ['Airtable'], ['Asana'], ['Atlassian', 'jira confluence'], ['Box'], ['Canva'], ['ClickUp'], ['Cloudflare'], ['Exa'], ['Figma'],
+  ['Gmail', 'google mail email'], ['Google Calendar'], ['Google Docs'], ['Google Drive'], ['Google Sheets'], ['Google Slides'],
+  ['HubSpot'], ['Intercom'], ['Linear'], ['monday.com'], ['Notion'], ['PayPal'], ['Sentry'], ['Slack'], ['Stripe'], ['Supabase'],
+  ['Vercel'], ['Webflow'], ['Zapier'],
+];
+/** The titles a search means: every word starts a word of the title or its other words, or the search holds the title. */
+function onClaude(q) {
+  const parts = (t) => t.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  const asked = parts(q);
+  if (!asked.length) return [];
+  return ON_CLAUDE.filter(([title, more = '']) => {
+    const name = parts(title);
+    const all = [...name, ...parts(more)];
+    return asked.every((w) => all.some((x) => x.startsWith(w))) || name.every((w) => asked.includes(w));
+  }).map(([title]) => title);
+}
+
+/**
  * Everything a connector offers, as [{ act, label }], the one to do next first. Signing in to a claude.ai connector
  * happens on claude.ai, so it is `manage` there. noSignIn: connected, and known to have no sign-in to clear.
  */
@@ -114,15 +137,17 @@ const everTitles = (names) =>
 /** What the view shows for one connector. */
 function toRow(s, { icons = {}, claudeIcon = '', busy = '', noSignIn = false } = {}) {
   const { title, plugin } = readable(s.name);
-  const [label, tone, tip] = STATUS[s.status] || STATUS.unknown;
+  const shown = s.open && s.status === 'connected' ? 'available' : s.status;
+  const [label, tone, tip] = STATUS[shown] || STATUS.unknown;
   let reason = s.status === 'failed' ? FAIL_TEXT[s.reason] || tip : tip;
   if (s.group === 'claudeai' && s.status === 'needs-auth') reason = 'You sign in to it on claude.ai. When you are done there, select Refresh here.';
+  if (s.group === 'claudeai' && shown === 'available') reason = `${tip} Check your sign-in on claude.ai.`;
   const type = s.transport === 'local' ? 'Program on this computer' : s.transport === 'web' ? 'Web address' : '';
   const from = s.group === 'claudeai' ? 'claude.ai' : s.group === 'plugin' ? `${words(plugin)} plugin` : 'Added by you';
   // A name someone typed can be anything, so a connector they added is described only when its address is a known service's.
   const known = s.group === 'added' ? s.service || '' : title.toLowerCase();
   const about = Object.prototype.hasOwnProperty.call(ABOUT, known) ? ABOUT[known] : '';
-  const state = s.status === 'partial' ? 'connected' : Object.prototype.hasOwnProperty.call(STATUS, s.status) ? s.status : 'unknown';
+  const state = s.status === 'partial' ? 'connected' : Object.prototype.hasOwnProperty.call(STATUS, shown) ? shown : 'unknown';
   const img = s.group === 'claudeai' ? claudeIcon : s.group === 'plugin' ? icons[plugin] || '' : '';
   const symbol = s.group === 'claudeai' ? 'cloud' : s.group === 'added' ? (s.transport === 'local' ? 'terminal' : 'plug') : '';
   return { key: keyOf(s.name), group: s.group, title, from, about, type, img, symbol, state, label, tone, reason, actions: actionsOf(s, noSignIn), busy };
@@ -313,8 +338,15 @@ function createConnectorsSection({ host, now = Date.now, store = createConnector
     // Once added it is one of the account's own: the row and details then offer its Sign in, or show its status.
     const mine = new Map(rows.filter((r) => r.group === 'added').map((r) => [r.title, { key: r.key, title: r.title, state: r.state, label: r.label, tone: r.tone, reason: r.reason, actions: r.actions.filter((a) => a.act === 'login'), busy: r.busy }]));
     const titles = new Set(rows.map((r) => r.title.toLowerCase()));
+    // claude.ai's own first: added there, never here. One already in the list shows its status.
+    const there = new Map(rows.filter((r) => r.group === 'claudeai').map((r) => [r.title.toLowerCase(), r]));
+    const first = found.state === 'loading' ? [] : onClaude(found.q).map((title) => {
+      const r = there.get(title.toLowerCase());
+      return { id: `claude.ai ${title}`, title, about: ABOUT[title.toLowerCase()], claude: true, mine: r ? { key: r.key, title, state: r.state, label: r.label, tone: r.tone, reason: r.reason, actions: r.actions.filter((a) => a.label === 'Sign in'), busy: '' } : null };
+    });
     return {
       ...found,
+      first,
       rows: found.rows.map((x) => ({ id: x.id, title: x.title, about: x.about, maker: x.maker, own: x.own, address: x.url, mine: mine.get(addedAs.get(`${idOf(acc)}\n${x.id}`)) || null, have: titles.has(x.title.toLowerCase()) || titles.has(x.name), busy: adding === `${idOf(acc)}\n${x.id}` ? 'add' : '' })),
     };
   }
@@ -399,4 +431,4 @@ function createConnectorsSection({ host, now = Date.now, store = createConnector
   };
 }
 
-module.exports = { createConnectorsSection, toRow, actionsOf, keyOf, MANAGE_URL };
+module.exports = { createConnectorsSection, toRow, onClaude, actionsOf, keyOf, MANAGE_URL };
