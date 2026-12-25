@@ -3,12 +3,12 @@
 // (cards). Every control saves at once. Data comes from src/claude-settings-section.js; controls send
 // { type: 'settings:set', id, value }, { type: 'settings:reset', id }, { type: 'settings:undo', id },
 // { type: 'settings:setup' | 'settings:setup-remove' | 'settings:advice-open' | 'settings:advice-close', id },
-// { type: 'settings:setup-save', title }, { type: 'settings:rule-add', list, kind, text } or
+// { type: 'settings:reset-all', scope }, { type: 'settings:setup-save', title }, { type: 'settings:rule-add', list, kind, text } or
 // { type: 'settings:rule-remove', list, rule }, never a path.
 // Keeping old chats for a shorter time deletes chats, so that one asks first.
 (function () {
   'use strict';
-  const START = { q: '', ask: null, rules: false, adding: null, sent: false, before: 0, naming: null };
+  const START = { q: '', ask: null, rules: false, adding: null, sent: false, before: 0, naming: null, resetting: false };
   const ui = { ...START, tab: 'everyday', account: '', closedNote: 0 };
   /** The choices each row of buttons shows; the rest are under More. */
   const SHOW = { model: ['default', 'opus', 'sonnet', 'haiku'], helpers: ['default', 'opus', 'sonnet', 'haiku'], advisor: ['default', 'sonnet', 'opus', 'fable'], effort: ['default', 'low', 'medium', 'high'], mode: ['default', 'auto', 'plan'], style: ['default', 'Concise', 'Learning'] };
@@ -23,6 +23,7 @@
     ['own', 'Write the rule', 'Bash(npm run *)', "In Claude Code's own form, as in its /permissions menu."],
   ];
   const DAYS = (id) => (id === 'default' ? 30 : Number(id));
+  const keptDays = (r) => (r.value === 'other' ? parseInt(r.other, 10) || Infinity : DAYS(r.value));
   let view = null;
 
   const rowsOf = (d) => d.groups.flatMap((g) => g.rows);
@@ -140,6 +141,16 @@
   /** What the picked choice means, in one line. */
   const says = (r) => (r.value === 'other' ? 'As written in the settings file.' : (r.options.find((o) => o.id === r.value) || {}).note || '');
 
+  const EVERYDAY = [...ROLES, 'every', 'effort', 'mode', 'style'];
+  /** What Reset to default would change on this tab. Rules stay, and so do chats that are kept longer than usual. */
+  const resettable = (d) => rowsOf(d).filter((r) => r.changed && !r.locked && r.kind !== 'rules' && (ui.tab === 'everyday' ? EVERYDAY.includes(r.id) : !(r.id === 'keep' && keptDays(r) > 30)));
+  const resetButton = (d) => (resettable(d).length && !ui.resetting ? '<button type="button" class="btn ghost" data-act="cs-reset-all">Reset to default</button>' : '');
+  function resetQuestion(d, v) {
+    const list = resettable(d);
+    if (!ui.resetting || !list.length) return '';
+    return `<div class="cn-confirm" data-key="reset-all"><p><b>Reset ${list.length === 1 ? 'this setting' : `these ${list.length} settings`} to Claude Code's default?</b></p><p>${list.map((r) => v.esc(r.label)).join(', ')}. ${ui.tab === 'everyday' ? 'Your other settings stay as they are.' : 'Your permission rules stay, and so does a longer time for keeping old chats.'} Effort goes back for every model. You can undo it.</p>
+      <div class="btns"><button type="button" class="btn" data-act="cs-reset-all-yes">Reset to default</button><button type="button" class="btn ghost" data-act="cs-reset-all-no">Cancel</button></div></div>`;
+  }
   function sentence(d, v) {
     const { esc } = v;
     const get = (id) => rowOf(id) || {};
@@ -153,7 +164,7 @@
     if (mode.changed) parts.push(`start in ${b(`${name(mode)} mode`)}`);
     if (style.changed) parts.push(`answer in the ${b(name(style))} style`);
     const text = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0];
-    return `<p class="cs-sentence">${v.icon('sparkle', '')}<span>New chats ${text}.</span></p>`;
+    return `<p class="cs-sentence">${v.icon('sparkle', '')}<span>New chats ${text}.</span>${resetButton(d)}</p>${resetQuestion(d, v)}`;
   }
   function advice(a, v) {
     if (!a) return '';
@@ -192,7 +203,7 @@
 
   function lists(d, v) {
     const groups = shown(d);
-    const search = `<div class="sk-toolbar"><span class="sk-search-box">${v.icon('search', 'xs')}<input type="search" class="sk-search" data-act="cs-search" placeholder="Search settings" aria-label="Search settings" value="${v.esc(ui.q)}" spellcheck="false"></span></div>`;
+    const search = `<div class="sk-toolbar"><span class="sk-search-box">${v.icon('search', 'xs')}<input type="search" class="sk-search" data-act="cs-search" placeholder="Search settings" aria-label="Search settings" value="${v.esc(ui.q)}" spellcheck="false"></span><span class="cs-gap"></span>${resetButton(d)}</div>${ui.resetting ? `<div class="cs-ask">${resetQuestion(d, v)}</div>` : ''}`;
     const none = ui.tab === 'changed' && !ui.q.trim() ? '<p>You changed nothing here: Claude Code uses its defaults.</p><button type="button" class="link" data-act="cs-tab" data-id="all">Show all settings</button>' : '<p>No settings match.</p><button type="button" class="link" data-act="cs-clear">Clear the search</button>';
     const column = (left) => groups.filter((g) => LEFT.includes(g.id) === left).map((g) => card(g, v)).join('');
     return `${search}${groups.length ? `<div class="cs-cols"><div data-key="left">${column(true)}</div><div data-key="right">${column(false)}</div></div>` : `<div class="sk-none">${none}</div>`}`;
@@ -259,7 +270,7 @@
     const id = el.dataset.id;
     switch (el.dataset.act.slice(3)) {
       case 'tab':
-        Object.assign(ui, { tab: id, q: '', ask: null });
+        Object.assign(ui, { tab: id, q: '', ask: null, resetting: false });
         return update(at('tab', id));
       case 'clear':
         ui.q = '';
@@ -286,6 +297,16 @@
       case 'name-no':
         ui.naming = null;
         return update(at('name'));
+      case 'reset-all':
+        ui.resetting = true;
+        return update(at('reset-all-no'));
+      case 'reset-all-no':
+        ui.resetting = false;
+        return update(at('reset-all'));
+      case 'reset-all-yes':
+        ui.resetting = false;
+        view.post({ type: 'settings:reset-all', scope: ui.tab === 'everyday' ? 'everyday' : 'all' });
+        return update();
       case 'advice-open':
         return view.post({ type: 'settings:advice-open', id });
       case 'advice-close':
@@ -334,7 +355,7 @@
   /** Sets how long chats are kept; a shorter time asks first. */
   function keep(value) {
     const r = rowOf('keep');
-    const now = r.value === 'other' ? parseInt(r.other, 10) || Infinity : DAYS(r.value);
+    const now = keptDays(r);
     if (DAYS(value) >= now) {
       ui.ask = null;
       return view.post({ type: 'settings:set', id: 'keep', value });

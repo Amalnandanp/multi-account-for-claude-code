@@ -3,6 +3,7 @@
 // writes the file). Buttons send a setting's id and one of its choices, or a rule that is in the file; never a path.
 //
 //   settings:set, settings:reset                one setting; Undo (settings:undo) puts back what the last change replaced
+//   settings:reset-all { scope }                Reset to default: the Everyday choices, or every setting ('all')
 //   settings:setup { id }                       a setup: model, planner, helpers, effort and starting mode at once
 //   settings:setup-save, settings:setup-remove  the person's own setups, kept by this extension for every account
 //   settings:advice-close, settings:advice-open the advice from the Claude docs (src/model-guide.js)
@@ -204,6 +205,18 @@ function createClaudeSettingsSection({ host, guide, watchMs = 2000, now = Date.n
     return change(acc, keys, (value) => s.write(value, id, ctx), text);
   }
 
+  async function resetAll(acc, m) {
+    const all = m.scope === 'all';
+    const org = await orgSettings();
+    const list = (await settingsOf(acc)).filter((s) => s.write && (all || cs.EVERYDAY.includes(s.id)) && cs.get(org, s.key) === undefined);
+    const keys = [...new Set(list.flatMap((s) => (s.id === 'credit' ? ['attribution', 'includeCoAuthoredBy'] : [s.key.split('.')[0]])))];
+    picked.delete(acc.id);
+    const what = all ? 'All settings are' : 'The everyday choices are';
+    const changed = await change(acc, keys, (value) => cs.resetAll(value, list.map((s) => s.id)), `${what} back to Claude Code's defaults for ${acc.label}.`);
+    const n = notes.get(acc.id);
+    if (!changed && !(n && n.tone === 'error')) say(acc, 'ok', `${what} already at Claude Code's defaults.`);
+  }
+
   /**
    * Picks a setup. Effort is saved for one model, and only Claude Code knows which one a name such as "opus" stands for
    * now, so it is asked after the model is saved. One Undo puts everything back.
@@ -358,6 +371,9 @@ function createClaudeSettingsSection({ host, guide, watchMs = 2000, now = Date.n
         case 'settings:rule-remove':
           if (!cs.LISTS.includes(m.list) || typeof m.rule !== 'string') return;
           await change(acc, ['permissions'], (v) => cs.changeRule(v, m.list, m.rule, false), `Removed from ${LIST_NAMES[m.list]} for ${acc.label}: ${cs.ruleText(m.rule)}.`);
+          break;
+        case 'settings:reset-all':
+          await resetAll(acc, m);
           break;
         case 'settings:setup':
           await setup(acc, m, dash);

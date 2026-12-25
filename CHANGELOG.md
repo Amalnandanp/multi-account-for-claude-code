@@ -11,7 +11,7 @@ All notable changes to Account Hub for Claude Code (formerly Account Hub for Cla
 - **Latest advice from the Claude docs** shows when something about the models changes, and goes away by itself.
 - Pick the effort, starting mode and output style (such as Learning or Concise). Your own output styles are in the list too. When a style is set only in a project, the page says which one.
 - Add and remove permission rules in plain words: Always allowed, Always ask and Never.
-- Each change is saved right away with **Undo**, and **Reset** goes back to Claude Code's default. A setting that the open project or your organization decides says so.
+- Each change is saved right away with **Undo**, and **Reset** goes back to Claude Code's default. **Reset to default** puts back all your everyday choices at once, or in the other two tabs all your settings; your permission rules stay. A setting that the open project or your organization decides says so.
 - Keeping old chats for a shorter time asks first, because Claude Code then deletes the older ones.
 
 ### Design and usability

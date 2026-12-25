@@ -894,6 +894,9 @@ button.pg-part:focus-visible { outline: 1px solid var(--lilac); outline-offset: 
 .cs-sentence { display: flex; align-items: center; gap: 10px; margin: 0; padding: 9px 14px; border-radius: 8px; background: var(--lilac-fill); font-size: 14px; line-height: 21px; }
 .cs-sentence .i, .cs-advice > .i { flex: none; color: var(--lilac-text); }
 .cs-sentence b { color: var(--lilac-text); font-weight: 600; }
+.cs-sentence > span { flex: 1; min-width: 0; }
+.cs-sentence .btn { flex: none; font-size: 12px; }
+.cs-ask { padding: 10px 24px 0; }
 .cs-advice { display: flex; align-items: center; gap: 12px; padding: 9px 14px; border: 1px solid var(--lilac); border-radius: 8px; }
 .cs-advice > div { flex: 1; min-width: 0; }
 .cs-advice h2 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; font-size: 12px; font-weight: 600; line-height: 18px; }

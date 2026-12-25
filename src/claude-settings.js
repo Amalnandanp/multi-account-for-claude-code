@@ -293,6 +293,22 @@ function applySetup(settings, set) {
   if (set.mode || get(v, 'permissions.defaultMode') === 'plan') v = put(v, 'permissions.defaultMode', set.mode);
   return v;
 }
+/** Settings "Reset to default" puts back on the Everyday tab; elsewhere it is every setting. */
+const EVERYDAY = ['model', 'planner', 'helpers', 'every', 'advisor', 'effort', 'mode', 'style'];
+/**
+ * The file with these settings back at Claude Code's defaults. Permission rules stay: they are a person's own list, and
+ * some protect files. A longer time to keep old chats stays too, since the default would delete chats.
+ */
+function resetAll(settings, ids) {
+  let v = settings;
+  for (const s of SETTINGS) {
+    if (!ids.includes(s.id) || !s.write || s.id === 'planner') continue;
+    if (s.id === 'keep' && Number(own(v, 'cleanupPeriodDays')) > KEEP_DEFAULT) continue;
+    if (s.id !== 'effort') v = s.write(v, DEFAULT, {});
+    else for (const model of Object.keys(isObject(own(v, 'modelSettings')) ? v.modelSettings : {})) if (canonical(model)) v = s.write(v, DEFAULT, { model: canonical(model) });
+  }
+  return v;
+}
 /** An own setup as it was kept, or null. */
 function cleanSetup(s) {
   if (!isObject(s) || !isObject(s.set) || typeof s.id !== 'string' || !str(s.title)) return null;
@@ -358,4 +374,4 @@ function changeRule(settings, list, rule, add) {
   return put(settings, `permissions.${list}`, next.length ? next : undefined);
 }
 
-module.exports = { DEFAULT, SETTINGS, GROUPS, LISTS, RULE_KINDS, KEEP_DEFAULT, get, put, canonical, ownStyles, withChoices, modelLabel, setupOf, fits, applySetup, cleanSetup, setupAbout, rulesOf, ruleText, makeRule, changeRule };
+module.exports = { DEFAULT, SETTINGS, GROUPS, LISTS, RULE_KINDS, KEEP_DEFAULT, get, put, canonical, ownStyles, withChoices, modelLabel, setupOf, fits, applySetup, EVERYDAY, resetAll, cleanSetup, setupAbout, rulesOf, ruleText, makeRule, changeRule };
