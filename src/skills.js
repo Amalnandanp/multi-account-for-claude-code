@@ -1096,29 +1096,30 @@ async function pluginIcons(configDir, accountUuid) {
   return icons;
 }
 
-/** The entries of a JSON file's object (or of `key` in it), as a count. */
-async function countIn(file, key) {
+/** The names of the entries of a JSON file's object (or of `key` in it). */
+async function namesIn(file, key) {
   const v = (await readJson(file)).value;
   const o = v && typeof v === 'object' ? (v[key] && typeof v[key] === 'object' ? v[key] : v) : null;
-  return o && !Array.isArray(o) ? Object.keys(o).filter((k) => k !== 'description' && k !== '$schema').length : 0;
+  return o && !Array.isArray(o) ? Object.keys(o).filter((k) => k !== 'description' && k !== '$schema') : [];
 }
 
-/** How many of each thing a plugin's folder holds: { skills, agents, hooks, connectors, languages }. */
-async function pluginCounts(root, info) {
-  const names = new Set();
+/** The names of what a plugin's folder holds: { skills, agents, hooks, connectors, languages }, each a sorted list. */
+async function pluginNames(root, info) {
+  const skills = [];
   for (const folder of info.folders) {
     for (const e of (await readDir(folder)).slice(0, LIMITS.skillsPerFolder)) {
-      if (!e.name.startsWith('.') && (await fsp.stat(path.join(folder, e.name, 'SKILL.md')).then((s) => s.isFile(), () => false))) names.add(e.name);
+      if (!e.name.startsWith('.') && (await fsp.stat(path.join(folder, e.name, 'SKILL.md')).then((s) => s.isFile(), () => false))) skills.push(e.name);
     }
   }
-  const md = async (d) => (await readDir(d)).filter((e) => e.isFile() && e.name.endsWith('.md')).length;
-  const own = (k) => (info.manifest[k] && typeof info.manifest[k] === 'object' && !Array.isArray(info.manifest[k]) ? Object.keys(info.manifest[k]).length : 0);
+  const md = async (d) => (await readDir(d)).filter((e) => e.isFile() && e.name.endsWith('.md')).map((e) => e.name.slice(0, -3));
+  const own = (k) => (info.manifest[k] && typeof info.manifest[k] === 'object' && !Array.isArray(info.manifest[k]) ? Object.keys(info.manifest[k]) : []);
+  const list = (...all) => [...new Set(all.flat())].sort((a, b) => a.localeCompare(b));
   return {
-    skills: names.size + (await md(info.commands)),
-    agents: await md(path.join(root, 'agents')),
-    hooks: (await countIn(path.join(root, 'hooks', 'hooks.json'), 'hooks')) + own('hooks'),
-    connectors: (await countIn(path.join(root, '.mcp.json'), 'mcpServers')) + own('mcpServers'),
-    languages: (await countIn(path.join(root, '.lsp.json'), 'lspServers')) + own('lspServers'),
+    skills: list(skills, await md(info.commands)),
+    agents: list(await md(path.join(root, 'agents'))),
+    hooks: list(await namesIn(path.join(root, 'hooks', 'hooks.json'), 'hooks'), own('hooks')),
+    connectors: list(await namesIn(path.join(root, '.mcp.json'), 'mcpServers'), own('mcpServers')),
+    languages: list(await namesIn(path.join(root, '.lsp.json'), 'lspServers'), own('lspServers')),
   };
 }
 
@@ -1140,8 +1141,9 @@ async function accountPlugins(opts = {}) {
   const plugins = await Promise.all(
     list.map(async (p) => {
       const info = await pluginInfo(p);
+      const names = await pluginNames(p.installPath, info);
       const text = (v, max) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '');
-      return { ...p, enabled: p.enabled !== false, name: info.name, label: info.label, byClaude: info.byClaude, about: text(info.manifest.description, 1000), version: text(info.manifest.version, 40), icon: await iconOf(p, info), parts: await pluginCounts(p.installPath, info) };
+      return { ...p, enabled: p.enabled !== false, name: info.name, label: info.label, byClaude: info.byClaude, about: text(info.manifest.description, 1000), version: text(info.manifest.version, 40), icon: await iconOf(p, info), names, parts: Object.fromEntries(Object.entries(names).map(([k, l]) => [k, l.length])) };
     })
   );
   // A skill the person uploaded to claude.ai comes wrapped as a plugin with that one skill; it is listed in Skills.

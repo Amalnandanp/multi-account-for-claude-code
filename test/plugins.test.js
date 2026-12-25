@@ -79,6 +79,8 @@ Projected token cost
   assert.deepStrictEqual(got.plugins.map((p) => p.name).sort(), ['bundle', 'design', 'firm', 'flip', 'local', 'tools'], "another project's plugin and an uploaded skill aren't listed");
   const tools = got.plugins.find((p) => p.name === 'tools');
   assert.deepStrictEqual([tools.about, tools.version, tools.enabled, tools.parts], ['Tools for work', '1.2.0', true, { skills: 2, agents: 1, hooks: 2, connectors: 2, languages: 0 }]);
+  const bundle = got.plugins.find((p) => p.name === 'bundle');
+  assert.deepStrictEqual([bundle.names.skills, bundle.names.agents], [['bundle'], ['a']], 'the names, from the files');
   const kind = (n) => {
     const r = toRow(got.plugins.find((p) => p.name === n));
     return [r.group, r.title, r.on, r.project && 'project', r.canSet, r.canChange].join('|');

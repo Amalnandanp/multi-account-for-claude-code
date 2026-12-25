@@ -68,7 +68,7 @@ function toRow(p, { claudeIcon = '', busy = '', known = null } = {}) {
     about: p.about,
     // For the details: the fullest description there is.
     full: (p.builtin && Object.prototype.hasOwnProperty.call(BUILT_IN, p.id) && BUILT_IN[p.id]) || longer(p.about, known && known.about),
-    names: (known && known.names) || null,
+    names: (known && known.names) || p.names || null,
     version: versionOf(p.version),
     on: p.enabled,
     img: p.builtin ? claudeIcon : p.icon === 'claude' ? claudeIcon : p.icon || (group === 'claudeai' || String(p.id).endsWith(`@${OFFICIAL}`) ? appIcon(p.label) : ''),
