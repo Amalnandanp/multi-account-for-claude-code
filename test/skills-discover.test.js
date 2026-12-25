@@ -7,7 +7,7 @@ const { EventEmitter } = require('events');
 const ROOT = path.join(__dirname, '..');
 const store = require(path.join(ROOT, 'src', 'skill-store.js'));
 const plugins = require(path.join(ROOT, 'src', 'plugins.js'));
-const { WEB_KEY, PLUGINS_KEY } = require(path.join(ROOT, 'src', 'discover.js'));
+const { WEB_KEY, PLUGINS_KEY, byClaude } = require(path.join(ROOT, 'src', 'discover.js'));
 const { createSkillsSection } = require(path.join(ROOT, 'src', 'skills-section.js'));
 
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'discover-')));
@@ -117,6 +117,11 @@ const available = [
     assert.strictEqual(calls.length, 0, 'nothing was run');
     assert.deepStrictEqual(await p.act({ id: 'w' }, 'uninstall', 'a@b'), { ok: false, reason: 'failed', message: 'No such plugin' });
     assert.deepStrictEqual(calls[0][0], ['plugin', 'uninstall', 'a@b', '--scope', 'user', '--keep-data', '--json']);
+    assert.deepStrictEqual(
+      [{ repo: 'anthropics/skills' }, { repo: 'anthropics/claude-plugins-official', dir: 'plugins/a' }, { repo: 'anthropics/claude-plugins-official', dir: 'external_plugins/b' }, { repo: 'anthropics-x/skills' }, { repo: '' }, null].map(byClaude),
+      [true, true, false, false, false, false],
+      "the Claude icon is for Anthropic's own, not a partner's plugin in its marketplace"
+    );
     console.log('PASS plugins: checked ids and scopes, search order, Claude Code answers');
   }
 
@@ -407,12 +412,27 @@ const available = [
     // Before the first search: quick searches; a click searches for that word.
     html = view.render(v({ ...last, discover: { ...d, q: '', plugins: null, skills: null, picked: null } }));
     const quick = [...html.matchAll(/data-act="discover-quick" data-id="([^"]+)"/g)].map((m) => m[1]);
-    assert(quick.length === 6 && quick.includes('UI design') && !view.render(v(last)).includes('discover-quick'), 'six quick searches, only before a search');
+    assert(quick.length === 10 && quick.includes('UI design') && !view.render(v(last)).includes('discover-quick'), 'ten quick searches, only before a search');
     click({ act: 'discover-quick', id: 'UI design' });
     assert.deepStrictEqual(posted.pop(), { type: 'discover:search', q: 'UI design' });
     const sent = posted.length;
     click({ act: 'discover-quick', id: 'something else' });
     assert.strictEqual(posted.length, sent, 'only the words on the page');
+    // An emptied box goes back to the quick searches, and the last word doesn't come back.
+    const again = { ...last, discover: { ...d } };
+    view.render(v(again));
+    handlers.input.forEach((f) => f({ target: { value: '', dataset: { act: 'discover-q' }, closest: () => null } }));
+    assert.deepStrictEqual(posted.pop(), { type: 'discover:search', q: '' });
+    html = view.render(v(again));
+    assert(html.includes('discover-quick') && /data-act="discover-q"[^>]*value=""/.test(html));
+    // Leaving the tab after a search that found nothing does the same; results stay.
+    const leave = () => { const n = posted.length; sandbox.document.querySelector = () => ({}); handlers.click[handlers.click.findIndex((f) => /data-act="nav"/.test(f))]({ target: { closest: () => ({ dataset: { act: 'nav', id: 'connectors' } }) } }); sandbox.document.querySelector = () => null; return posted.splice(n); };
+    const empty = { ...last, discover: { ...d, q: 'zzz', plugins: { state: 'ok', total: 0, rows: [] }, skills: null, picked: null } };
+    view.render(v(empty));
+    assert.deepStrictEqual(leave(), [{ type: 'discover:search', q: '' }]);
+    assert(view.render(v(empty)).includes('discover-quick'));
+    view.render(v(last));
+    assert.deepStrictEqual(leave(), []);
     // SKILL.md: a closed row; a click opens the formatted file and changes only that row.
     html = view.render(v(last));
     assert(html.includes('Read SKILL.md') && html.includes('aria-expanded="false"') && !html.includes('md-h1') && !html.includes('# Steps'));

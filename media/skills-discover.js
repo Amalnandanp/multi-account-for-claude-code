@@ -32,8 +32,10 @@
   const nameOf = (r) => (r.kind === 'skill' ? `/${r.name}` : r.name);
 
   const info = (text, { esc, icon }) => `<span class="info" tabindex="0" aria-label="${esc(text)}">${icon('info', 'xs')}<span class="tipbox" role="tooltip">${esc(text)}</span></span>`;
-  /** The maker's first letter; their GitHub picture takes its place when the row comes on screen and it has loaded. */
-  function avatar(r, { esc }) {
+  /** The Claude icon for Anthropic's own, else the maker's first letter; their GitHub picture takes its place when the row comes on screen and it has loaded. */
+  function avatar(r, { esc, data }) {
+    const claude = r.claude && data && data.icons && data.icons.claudeai;
+    if (claude) return `<span class="dc-av claude" aria-hidden="true"><img class="on" src="${esc(claude)}" alt=""></span>`;
     const pic = r.owner && pictures.get(r.owner) !== false;
     return `<span class="dc-av" aria-hidden="true">${esc((/[A-Za-z0-9]/.exec(r.by) || ['?'])[0].toUpperCase())}${pic ? `<img class="${pictures.get(r.owner) ? 'on' : ''}" src="https://avatars.githubusercontent.com/u/${Number(r.owner)}?s=40" alt="" width="20" height="20" loading="lazy" decoding="async" referrerpolicy="no-referrer" data-owner="${Number(r.owner)}">` : ''}</span>`;
   }
@@ -126,7 +128,7 @@
   }
 
   /** Before the first search: a few common words to start with. A click searches for that word. */
-  const QUICK = ['Architecture', 'UI design', 'Testing', 'Code review', 'Security', 'Documentation'];
+  const QUICK = ['Architecture', 'UI design', 'Testing', 'Code review', 'Security', 'Documentation', 'Debugging', 'Performance', 'Accessibility', 'Data analysis'];
   /** Three skill cards and a magnifying glass, drawn in the theme's colours (classes in dashboard.css). */
   const ART = `
     <svg class="dc-art" viewBox="0 0 240 150" width="240" height="150" aria-hidden="true" focusable="false">
@@ -149,7 +151,7 @@
         ${ART}
         <p><b>Find a skill for your next task</b></p>
         <p>Type what it should do, or start with one of these.</p>
-        <div class="dc-quick" role="group" aria-label="Quick searches">${row(QUICK.slice(0, 3))}${row(QUICK.slice(3))}</div>
+        <div class="dc-quick" role="group" aria-label="Quick searches">${row(QUICK.slice(0, 5))}${row(QUICK.slice(5))}</div>
       </div>`;
   }
 
@@ -306,7 +308,11 @@
     const { esc, icon } = v;
     const d = v.data.discover;
     if (!d) return `<div class="dash-empty" aria-busy="true"><span class="spin">${icon('spinner')}</span><p>Opening Discover skills…</p></div>`;
-    if (ui.q === null) ui.q = d.q;
+    // A new page starts with the last search's word, unless that search found nothing. After that the box is the person's.
+    if (ui.q === null) {
+      ui.q = d.q;
+      if (nothing(d)) clear(d);
+    }
     const side = details(d, v);
     return `
       <div class="dc">
@@ -322,6 +328,17 @@
         </div>
         ${dialog(d, v)}
       </div>`;
+  }
+
+  const nothing = (d) => {
+    const gs = [d.skills, d.plugins].filter(Boolean);
+    return !!d.q && gs.every((g) => g.state === 'ok' && !g.rows.length);
+  };
+  /** Back to the quick searches: the search is forgotten here and in the host. A word typed since then stays in the box. */
+  function clear(d) {
+    if ((ui.q || '').replace(/\s+/g, ' ').trim() === d.q) ui.q = '';
+    Object.assign(d, { q: '', skills: null, plugins: null, picked: null });
+    view.post({ type: 'discover:search', q: '' });
   }
 
   function redraw(focus) {
@@ -396,6 +413,14 @@
     if (e.target && e.target.classList && e.target.classList.contains('dc-search')) e.preventDefault();
   });
 
+  // Leaving the tab: a search that found nothing isn't waiting there when the person comes back. Runs before
+  // media/dashboard.js opens another section: messages go to the section that is open.
+  document.addEventListener('click', (e) => {
+    const to = e.target.closest && e.target.closest('[data-act="nav"], [data-act="skills-tab"]');
+    if (!to || to.dataset.id === 'discover' || !document.querySelector('.dash-body .dc-srcs')) return;
+    if (live() && ui.q !== null && nothing(live())) clear(live());
+  }, true);
+
   document.addEventListener('click', (e) => {
     if (!live()) return;
     const el = e.target.closest('[data-act^="discover-"]');
@@ -453,7 +478,14 @@
   });
 
   document.addEventListener('input', (e) => {
-    if (e.target && e.target.dataset && e.target.dataset.act === 'discover-q') ui.q = e.target.value;
+    if (e.target && e.target.dataset && e.target.dataset.act === 'discover-q') {
+      ui.q = e.target.value;
+      // An emptied box goes back to the quick searches.
+      if (!ui.q && live() && live().q) {
+        clear(live());
+        redraw('[data-act="discover-q"]');
+      }
+    }
   });
 
   document.addEventListener('change', (e) => {

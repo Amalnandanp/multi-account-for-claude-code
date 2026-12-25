@@ -339,7 +339,8 @@ function viewData(result, { hasWorkspace = false, home = os.homedir(), contextWi
     summary,
     sources: SOURCES.filter((s) => present.has(s)),
     // Icons by 'plugin:<name>' and 'claudeai' (data: images).
-    icons: { ...(result.icons || {}), ...(claudeIcon ? { claudeai: claudeIcon } : {}) },
+    // 'claude' stands for the Claude icon; without it the view draws the plugin's letter.
+    icons: Object.fromEntries([...Object.entries(result.icons || {}).map(([k, v]) => [k, v === 'claude' ? claudeIcon : v]), ['claudeai', claudeIcon]].filter(([, v]) => v)),
     hasCommands: rows.some((r) => r.kind === 'command'),
     errors: (result.errors || []).slice(0, 20).map((e) => `${tilde(e.file, home)}: ${e.error}`),
     errorCount: (result.errors || []).length,
@@ -855,6 +856,9 @@ function createSkillsSection({ host, cache = skills.createCache(), usageCache = 
       data.pluginsOff = discover ? (result.pluginsOff || []).filter((p) => pluginControl(p) === 'yes').map((p) => ({ id: p.id, label: p.label })) : [];
       if (pluginNote && pluginNote.accountId === acc.id) data.note = pluginNote.note;
       pluginNote = null;
+      // With one account there is nobody to share with, so there is no Share skills tab.
+      data.canShare = accountList(acc).length > 1;
+      if (tab === 'across' && !data.canShare) tab = 'list';
       data.tab = tab;
       if (tab === 'discover' && discover) {
         const live = result.skills.filter((s) => !s.hiddenBy);

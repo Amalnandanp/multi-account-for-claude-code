@@ -1,6 +1,6 @@
 // Dashboard tab: the left menu, the header with the account picker and refresh, and the open section.
 // A section draws itself through window.DashboardSections[id] = { title, render(view), actions?(view), mounted?(bodyElement) } where
-// view is { data, loading, error, account, post, esc, icon }; without one, the section shows a short placeholder.
+// view is { data, loading, error, account, post, esc, icon, sync, nudge }; without one, the section shows a short placeholder.
 // render() returns HTML (it is drawn when loading starts only if the view has showsLoading or nothing to show yet); mounted() runs after each draw. Elements marked data-scroll="<name>" keep their scroll
 // position across redraws.
 (function () {
@@ -51,16 +51,14 @@
   function picker() {
     const list = state.accounts;
     const a = list.find((x) => x.id === state.accountId);
-    if (!a) return '';
+    // One account: nothing to pick, and everything here is its own.
+    if (!a || list.length < 2) return '';
     // Which account is shown, not which one Claude Code uses: no Active pill here, the shown one is shaded in the menu.
     const row = (x) =>
       `<span class="av" aria-hidden="true">${esc(x.initials)}</span><span class="nm">${esc(x.label)}</span>`;
     const items = list
       .map((x) => `<button type="button" role="menuitemradio" aria-checked="${x.id === a.id}" data-act="pick" data-id="${esc(x.id)}">${row(x)}</button>`)
       .join('');
-    const many = list.length > 1;
-    // One account: nothing to pick, so the same box shows its name with no arrow and is not a button.
-    if (!many) return `<div class="dash-picker"><span class="dash-pick dash-one">${row(a)}</span></div>`;
     return `
       <div class="dash-picker">
         <button type="button" class="dash-pick" data-act="menu" aria-haspopup="menu" aria-expanded="${menuOpen}"
@@ -79,11 +77,78 @@
       </div>`;
   }
 
+  // ---------- changing only what differs ----------
+  const KEYS = ['data-key', 'data-act', 'data-scroll', 'data-id'];
+  const same = (a, b) => a.nodeName === b.nodeName && (a.nodeType !== 1 || (a.classList[0] === b.classList[0] && KEYS.every((k) => a.getAttribute(k) === b.getAttribute(k))));
+  function syncNode(a, b) {
+    if (a.isEqualNode(b)) return;
+    if (a.nodeType !== 1) {
+      a.nodeValue = b.nodeValue;
+      return;
+    }
+    for (const { name } of [...a.attributes]) if (!b.hasAttribute(name)) a.removeAttribute(name);
+    for (const { name, value } of [...b.attributes]) if (a.getAttribute(name) !== value) a.setAttribute(name, value);
+    const value = b.value; // before its options move
+    syncChildren(a, b);
+    if (a.nodeName === 'SELECT' && a.value !== value) a.value = value;
+  }
+  function syncChildren(a, b) {
+    let cur = a.firstChild;
+    for (const n of [...b.childNodes]) {
+      let m = cur;
+      while (m && !same(m, n)) m = m.nextSibling;
+      if (!m) {
+        a.insertBefore(n, cur);
+        continue;
+      }
+      // What stands before the match is gone from the new page.
+      while (cur !== m) {
+        const gone = cur;
+        cur = cur.nextSibling;
+        gone.remove();
+      }
+      cur = m.nextSibling;
+      syncNode(m, n);
+    }
+    while (cur) {
+      const gone = cur;
+      cur = cur.nextSibling;
+      gone.remove();
+    }
+  }
+  /**
+   * Makes `el` hold `html`, touching only the elements that differ: pictures don't load again, the scroll position and
+   * keyboard focus stay, and a click never lands on a button that is being replaced.
+   */
+  /** Puts the cursor in a search box and lights it up: a Discover button used while its tab is already open. */
+  function nudge(sel) {
+    const box = document.querySelector(sel);
+    if (!box) return;
+    box.focus();
+    box.scrollIntoView({ block: 'nearest' });
+    box.classList.remove('sk-nudge');
+    void box.offsetWidth; // starts the animation again on a second click
+    box.classList.add('sk-nudge');
+  }
+
+  function sync(el, html) {
+    const t = document.createElement('template');
+    t.innerHTML = html;
+    syncChildren(el, document.importNode(t.content, true));
+    // A text box shows what was typed, not its attribute, so clearing or filling it is done here.
+    el.querySelectorAll('input[type="search"]').forEach((i) => {
+      const v = i.getAttribute('value') || '';
+      if (i.value !== v) i.value = v;
+    });
+  }
+  /** `<section>\n<account>` on the page now. */
+  let drawn = '';
+
   /** What a section draws from: its data for the shown account, and whether that is still loading. */
   function viewOf(s) {
     const account = state.accounts.find((x) => x.id === state.accountId) || null;
     const mine = section && section.id === s.id && section.accountId === state.accountId ? section : null;
-    return { data: mine ? mine.data : null, loading: !mine || !!mine.loading, error: mine ? mine.error : '', account, post, esc, icon };
+    return { data: mine ? mine.data : null, loading: !mine || !!mine.loading, error: mine ? mine.error : '', account, post, esc, icon, sync, nudge };
   }
 
   function body(s, v) {
@@ -101,7 +166,7 @@
     const v = viewOf(s);
     // A section's own buttons come first on the title line, then refresh and the account.
     const actions = view && typeof view.actions === 'function' ? view.actions(v) : '';
-    app.innerHTML = `
+    const html = `
       <div class="dash">
         ${nav()}
         <main class="dash-main" aria-labelledby="dash-title">
@@ -116,6 +181,11 @@
           <div class="dash-body" aria-live="polite">${body(s, v)}</div>
         </main>
       </div>`;
+    // A section with `keeps` changes only what differs while it stays open; the others are drawn again.
+    const now = `${s.id}\n${state.accountId}`;
+    if (view && view.keeps && drawn === now) sync(app, html);
+    else app.innerHTML = html;
+    drawn = now;
     // Remember the open section for the tab VS Code restores after a reload.
     vscode.setState({ section: state.section });
     // A section that wires up its own controls does it here, after every draw.

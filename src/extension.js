@@ -2910,6 +2910,7 @@ function activate(context) {
   const fullAccount = (acc) => getAccounts().find((a) => a.id === acc.id);
   const connectorsSection = createConnectorsSection({
     host: {
+      changed: () => dashboard.section === 'connectors' && dashboard.load('connectors'),
       run: async (acc, args, opts) => (fullAccount(acc) ? runInEmptyFolder(fullAccount(acc), args, opts) : undefined),
       login: async (acc, name, title) => (fullAccount(acc) ? connectorLogin(fullAccount(acc), name, title) : undefined),
       signedIn: (acc) => {

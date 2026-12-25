@@ -751,7 +751,7 @@ async function syncedPlugins(configDir, accountUuid) {
     dirs.map(async (e) => {
       // Claude Code keeps where each one came from next to its folder: "account_uploads" is the person's own upload.
       const meta = (await readJson(path.join(bucket, `${e.name}.meta.json`))).value || {};
-      return { id: e.name, installPath: path.join(bucket, e.name), scope: 'claudeai', uploaded: meta.marketplace_kind === 'account_uploads' };
+      return { id: e.name, installPath: path.join(bucket, e.name), scope: 'claudeai', uploaded: meta.marketplace_kind === 'account_uploads', directory: meta.marketplace_name === 'anthropic-plugin-directory' && meta.marketplace_kind === 'other_catalog' };
     })
   );
 }
@@ -771,8 +771,14 @@ async function pluginInfo(p) {
   // What to call it in the view: its display name, else "my-tools" as "My tools".
   const words = name.replace(/[-_]+/g, ' ').trim();
   const label = typeof manifest.displayName === 'string' && manifest.displayName.trim() ? manifest.displayName.trim().slice(0, 60) : words.charAt(0).toUpperCase() + words.slice(1);
-  return { name, label, folders: [...new Set(folders)], commands: path.join(p.installPath, 'commands') };
+  // Anthropic's own: made by Anthropic and from its directory. The author alone proves nothing, anyone can write it.
+  const author = manifest.author && typeof manifest.author === 'object' ? manifest.author.name : manifest.author;
+  const byClaude = author === 'Anthropic' && (p.directory === true || String(p.id).endsWith('@claude-plugins-official'));
+  return { name, label, byClaude, folders: [...new Set(folders)], commands: path.join(p.installPath, 'commands') };
 }
+
+/** A plugin's icon: its own as a data: URI, 'claude' (the view's Claude icon) for Anthropic's own without one, or ''. */
+const iconOf = async (p, info) => (await pluginIcon(p.installPath, info.name)) || (info.byClaude ? 'claude' : '');
 
 /** What else a plugin brings besides skills, so removing it can say everything that goes. */
 async function pluginParts(installPath) {
@@ -881,7 +887,7 @@ async function scan(opts = {}) {
     // A plugin both installed here and synced from claude.ai counts once.
     if (p.scope === 'claudeai' && pluginNames.has(info.name)) continue;
     pluginNames.add(info.name);
-    const icon = await pluginIcon(p.installPath);
+    const icon = await iconOf(p, info);
     if (icon) icons[`plugin:${info.name}`] = icon;
     const base = { source: 'plugin', readOnly: true, overridable: false, plugin: { id: p.id, name: info.name, label: info.label, scope: p.scope, projectPath: p.projectPath || '', from: p.from || '', uploaded: !!p.uploaded, parts: await pluginParts(p.installPath) } };
     for (const folder of info.folders) add(await scanSkillsFolder(folder, base, (n) => `${info.name}:${n}`, ctx));
@@ -1073,7 +1079,7 @@ function createCache({ maxAgeMs = 5 * 60000, scanFn = scan, now = Date.now, watc
   };
 }
 
-/** The icons of this account's plugins, installed or synced from claude.ai: { <plugin name>: data: URI }. */
+/** The icons of this account's plugins, installed or synced from claude.ai: { <plugin name>: data: URI or 'claude' }. */
 async function pluginIcons(configDir, accountUuid) {
   const { value } = await readJson(path.join(configDir, 'plugins', 'installed_plugins.json'));
   const installed = Object.entries((value && value.plugins) || {}).map(([id, raw]) => {
@@ -1082,9 +1088,9 @@ async function pluginIcons(configDir, accountUuid) {
   });
   const icons = {};
   for (const p of [...installed.filter(Boolean), ...(await syncedPlugins(configDir, accountUuid))]) {
-    const { name } = await pluginInfo(p);
-    const icon = icons[name] ? '' : await pluginIcon(p.installPath);
-    if (icon) icons[name] = icon;
+    const info = await pluginInfo(p);
+    const icon = icons[info.name] ? '' : await iconOf(p, info);
+    if (icon) icons[info.name] = icon;
   }
   return icons;
 }

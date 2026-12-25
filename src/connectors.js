@@ -1,5 +1,5 @@
 // Connectors (MCP servers) of one account, as `claude mcp list` prints them. parseList() turns that text, which is
-// written for people, into { name, group, transport, status, reason }. Addresses, commands, arguments and error text can
+// written for people, into { name, group, transport, status, reason, service?, open? }. Addresses, commands, arguments and error text can
 // hold secrets, so they are only used to find the parts of a line and are never part of the result.
 //
 // Lines look like `<name>: <address or command> (HTTP) - <mark> <status>`:
@@ -46,6 +46,49 @@ function readStatus(line) {
   return { head: f[1], status: 'failed', reason };
 }
 
+/** Services known by the domain of their address. Only the service's name leaves this file, never the address. */
+const SERVICES = {
+  'airtable.com': 'airtable',
+  'asana.com': 'asana',
+  'atlassian.com': 'atlassian',
+  'box.com': 'box',
+  'canva.com': 'canva',
+  'clickup.com': 'clickup',
+  'cloudflare.com': 'cloudflare',
+  'exa.ai': 'exa',
+  'figma.com': 'figma',
+  'githubcopilot.com': 'github',
+  'gitlab.com': 'gitlab',
+  'hubspot.com': 'hubspot',
+  'intercom.com': 'intercom',
+  'linear.app': 'linear',
+  'monday.com': 'monday.com',
+  'notion.com': 'notion',
+  'paypal.com': 'paypal',
+  'sentry.dev': 'sentry',
+  'slack.com': 'slack',
+  'stripe.com': 'stripe',
+  'supabase.com': 'supabase',
+  'vercel.com': 'vercel',
+  'webflow.com': 'webflow',
+  'zapier.com': 'zapier',
+};
+/** The domain (`example.com`) of an https address, or ''. */
+function domainOf(address) {
+  try {
+    const u = new URL(address);
+    return u.protocol === 'https:' ? u.hostname.split('.').slice(-2).join('.') : '';
+  } catch {
+    return '';
+  }
+}
+function serviceOf(address) {
+  const domain = domainOf(address);
+  const google = domain === 'googleapis.com' && /^https:\/\/(gmail|calendar|docs|drive|sheets|slides)mcp\./i.exec(address);
+  if (google) return google[1].toLowerCase() === 'gmail' ? 'gmail' : `google ${google[1].toLowerCase()}`;
+  return Object.prototype.hasOwnProperty.call(SERVICES, domain) ? SERVICES[domain] : '';
+}
+
 /** The name a line starts with, or ''. claude.ai names are free text, so theirs ends at the address. */
 function readName(line) {
   const web = /^(claude\.ai .+?): +https?:\/\//.exec(line);
@@ -80,7 +123,11 @@ function parseList(output) {
     const t = found && /\((HTTP|SSE|WS|WebSocket)\)\s*$/i.exec(found.head);
     const group = groupOf(name);
     const transport = t || group === 'claudeai' ? 'web' : found ? 'local' : '';
-    if (!servers.some((s) => s.name === name)) servers.push({ name, group, transport, status: found ? found.status : 'unknown', reason: found ? found.reason : '' });
+    const address = found && transport === 'web' ? found.head.slice(name.length + 1, t ? t.index : undefined).trim() : '';
+    const service = t && group !== 'claudeai' ? serviceOf(address) : '';
+    // Google's servers answer without a sign-in, so `Connected` only says that they were reached.
+    const open = !!found && found.status === 'connected' && domainOf(address) === 'googleapis.com';
+    if (!servers.some((s) => s.name === name)) servers.push({ name, group, transport, status: found ? found.status : 'unknown', reason: found ? found.reason : '', ...(service && { service }), ...(open && { open }) });
   };
   for (const line of text.split('\n')) {
     if (/^MCP config diagnostics/.test(line)) break;
@@ -128,4 +175,4 @@ function readable(name) {
   return { title: words(server), plugin };
 }
 
-module.exports = { parseList, readable, groupOf, stripAnsi, SAFE_NAME };
+module.exports = { parseList, readable, words, groupOf, stripAnsi, SAFE_NAME, serviceOf };

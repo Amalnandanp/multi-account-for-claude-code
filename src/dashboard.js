@@ -11,10 +11,10 @@ const crypto = require('crypto');
 const VIEW_TYPE = 'claudeMultiAccount.dashboard';
 const PICK_KEY = 'dashboard.accountId';
 
-/** The left menu, top to bottom. `later` items show in the menu but can't be opened yet (Connectors is built: without `later` it opens). */
+/** The left menu, top to bottom. `later` items show in the menu but can't be opened yet. */
 const SECTIONS = [
   { id: 'skills', label: 'Skills', icon: 'sparkle' },
-  { id: 'connectors', label: 'Connectors', icon: 'plug', later: true },
+  { id: 'connectors', label: 'Connectors', icon: 'plug' },
   { id: 'usage', label: 'Usage', icon: 'usage', later: true },
   { id: 'history', label: 'History', icon: 'history', later: true },
   { id: 'settings', label: 'Settings', icon: 'settings', later: true, divider: true },

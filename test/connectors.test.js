@@ -4,7 +4,9 @@
 'use strict';
 const fs = require('fs'), path = require('path'), os = require('os'), vm = require('vm'), Module = require('module'), assert = require('assert');
 const { parseList, readable } = require('../src/connectors');
-const { createConnectorsSection, keyOf, MANAGE_URL } = require('../src/connectors-section');
+const { createConnectorsSection, toRow, onClaude, ON_CLAUDE, keyOf, MANAGE_URL } = require('../src/connectors-section');
+const { appIcon } = require('../src/app-icons');
+const { createConnectorStore, toResult } = require('../src/connector-store');
 const ROOT = path.join(__dirname, '..');
 
 const LIST = `Checking MCP server health…
@@ -21,6 +23,7 @@ odd: https://odd.example (SSE) - ✘ Failed to connect — SOMETHING_NEW: SECRET
 later: https://later.example (HTTP) - ~ Sleeping SECRET5
 script: sh -c echo one
 TOKEN2: two SECRET6 - ✔ Connected
+mine: https://mine.example/SECRET7 (HTTP) - ! Needs authentication
 planted: evil - ⏸ Pending approval (run \`claude\` here and approve when asked)
 
 MCP config diagnostics ⚠
@@ -59,6 +62,37 @@ For help configuring MCP servers, see: https://example.com
   assert.deepStrictEqual(readable('plugin:design:google calendar'), { title: 'Google Calendar', plugin: 'design' });
   assert.deepStrictEqual(readable('claude.ai Gmail'), { title: 'Gmail', plugin: '' });
   assert.deepStrictEqual(readable('my-tool'), { title: 'my-tool', plugin: '' });
+  const svc = (address) => parseList(`x: ${address} (HTTP) - ✔ Connected`).servers[0].service;
+  assert.deepStrictEqual(
+    ['https://mcp.notion.com/mcp', 'https://notion.com.evil.example/mcp', 'https://evilnotion.com/mcp', 'http://mcp.notion.com/mcp', 'https://notion.com@evil.example/', 'https://constructor/', 'npx notion.com'].map(svc),
+    ['notion', undefined, undefined, undefined, undefined, undefined, undefined],
+    "a service is known only by its own domain"
+  );
+  assert.strictEqual(toRow({ name: 'my notes', group: 'added', transport: 'web', status: 'connected', service: 'notion' }).about, 'Search and edit pages');
+  assert.strictEqual(toRow({ name: 'notion', group: 'added', transport: 'local', status: 'connected' }).about, '', 'a typed name alone says nothing');
+  // Google's servers answer without a sign-in: reached, but not known to be signed in.
+  const google = (line) => toRow(parseList(line).servers[0]);
+  assert.deepStrictEqual(
+    ['claude.ai Gmail: https://gmailmcp.googleapis.com/mcp/v1 - ✔ Connected', 'mail: https://gmailmcp.googleapis.com/mcp/v1 (HTTP) - ✔ Connected', 'claude.ai Gmail: https://gmailmcp.googleapis.com/mcp/v1 - ! Needs authentication', 'claude.ai Gmail: https://googleapis.com.evil.example/ - ✔ Connected', 'x: run https://a.googleapis.com - ✔ Connected'].map((l) => `${google(l).state} ${google(l).label}`),
+    ['available Available', 'available Available', 'needs-auth Needs sign-in', 'connected Connected', 'connected Connected']
+  );
+  assert(/on claude\.ai/.test(google('claude.ai Gmail: https://gmailmcp.googleapis.com/mcp/v1 - ✔ Connected').reason));
+  assert.deepStrictEqual(
+    ['gmail', ' GMAIL connector', 'email', 'jira', 'google', 'google cal', 'goo', 'notes', 'app', '…', 'box office <b>'].map((q) => onClaude(q).join()),
+    ['Gmail', 'Gmail', 'Gmail', 'Atlassian', 'Gmail,Google Calendar,Google Docs,Google Drive,Google Sheets,Google Slides', 'Google Calendar', 'Gmail,Google Calendar,Google Docs,Google Drive,Google Sheets,Google Slides', '', '', '', 'Box']
+  );
+  const linear = parseList(LIST).servers.find((s) => s.name === 'plugin:design:linear');
+  assert.deepStrictEqual([{ design: 'claude' }, { design: 'data:own' }, {}].map((icons) => toRow(linear, { icons, claudeIcon: 'data:claude' }).img), ['data:claude', 'data:own', '']);
+  assert.strictEqual(toRow(linear, { icons: { design: 'claude' } }).img, '', 'no Claude icon found: a letter');
+  // The app's own picture: every app claude.ai offers has one; elsewhere only when the address is that app's.
+  assert(onClaude('google').concat(['Notion', 'monday.com']).every((t) => appIcon(t).startsWith('data:image/png;base64,')) && appIcon('../icon') === '' && appIcon('') === '');
+  assert.deepStrictEqual(ON_CLAUDE.filter(([t]) => !appIcon(t)), []);
+  const pic = (line) => toRow(parseList(line).servers[0], { claudeIcon: 'data:claude', icons: { design: 'data:own' } }).img;
+  assert.strictEqual(pic('claude.ai Gmail: https://gmailmcp.googleapis.com/mcp/v1 - ✔ Connected'), appIcon('gmail'));
+  assert.strictEqual(pic('claude.ai Meetings: https://x.example/mcp - ✔ Connected'), 'data:claude', 'one without a picture shows the Claude icon');
+  assert.strictEqual(pic('plugin:design:slack: https://mcp.slack.com/mcp (HTTP) - ✔ Connected'), appIcon('slack'));
+  assert.strictEqual(pic('plugin:design:slack: https://slack.example/mcp (HTTP) - ✔ Connected'), 'data:own', "a name alone doesn't give the picture");
+  assert.strictEqual(pic('mail: https://gmailmcp.googleapis.com/mcp/v1 (HTTP) - ✔ Connected'), appIcon('gmail'));
   console.log('PASS the list: names with colons and spaces, commands with dashes, unknown and failed statuses, no secrets');
 
   // ---------- the section ----------
@@ -92,13 +126,17 @@ For help configuring MCP servers, see: https://example.com
   await dash.load('connectors');
   assert.deepStrictEqual(last.groups.map((g) => [g.id, g.rows.length]), [['claudeai', 2], ['plugin', 4], ['added', last.groups[2].rows.length]]);
   assert(!/SECRET|https?:|docker|\/opt\/run|plugin:|folder not trusted/.test(JSON.stringify(last)), 'no address, command or internal name reaches the view');
-  const btn = (t) => (row(t).button || {}).act;
+  const btn = (t) => row(t).actions.map((a) => `${a.act} (${a.label})`).join(', ');
   assert.deepStrictEqual(
-    ['Gmail', 'Team: Wiki', 'Slack', 'Linear', 'Google Calendar', 'Runner', 'scanner', 'down', 'later'].map((t) => `${t}: ${btn(t)}`),
-    ['Gmail: manage', 'Team: Wiki: manage', 'Slack: login', 'Linear: logout', 'Google Calendar: undefined', 'Runner: undefined', 'scanner: remove', 'down: remove', 'later: remove']
+    ['Gmail', 'Team: Wiki', 'Slack', 'Linear', 'Google Calendar', 'Runner', 'scanner', 'down', 'later', 'mine'].map((t) => `${t}: ${btn(t)}`),
+    ['Gmail: manage (Manage on claude.ai)', 'Team: Wiki: manage (Sign in)', 'Slack: login (Sign in)', 'Linear: logout (Sign out)', 'Google Calendar: ', 'Runner: ', 'scanner: remove (Remove)', 'down: remove (Remove)', 'later: remove (Remove)', 'mine: login (Sign in), remove (Remove)']
   );
-  assert.strictEqual(row('Slack').label, 'Needs sign-in');
-  assert.strictEqual(row('Slack').from, 'From the design plugin');
+  for (const r of last.groups.flatMap((g) => g.rows)) assert.strictEqual(r.actions.some((a) => a.label === 'Sign in'), r.state === 'needs-auth', `${r.title}: Sign in exactly where one is needed`);
+  assert.strictEqual(row('Slack').label, 'Plugin not signed in', "the claude.ai one may be connected, so the plugin's says it is the plugin's");
+  assert.strictEqual(row('Team: Wiki').label, 'Needs sign-in');
+  assert(/on claude\.ai.*Refresh/.test(row('Team: Wiki').reason));
+  assert.strictEqual(row('Slack').from, 'Design plugin');
+  assert.deepStrictEqual([row('Slack').about, row('Team: Wiki').about, row('scanner').about, row('scanner').type], ['Read channels and send messages', '', '', 'Program on this computer']);
   assert.deepStrictEqual(last.groups.flatMap((g) => g.rows).filter((r) => r.maybeClaudeai).map((r) => r.title), ['Slack'], "a plugin's connector seen through claude.ai says so");
   assert.strictEqual(row('Slack').img, 'data:image/png;base64,BB==');
   assert.strictEqual(row('down').reason, 'Nothing answered at its address.');
@@ -110,13 +148,15 @@ For help configuring MCP servers, see: https://example.com
   time += 6 * 60000;
   await dash.load('connectors');
   assert.strictEqual(calls.length, 3, 'an old list is checked again');
-  console.log('PASS three groups, one button each, kept list, nothing private in the data');
+  console.log('PASS three groups, what each connector offers, kept list, nothing private in the data');
 
   // ---------- messages that must not do anything ----------
   calls.length = 0;
   await send('remove', 'plugin:design:slack');
   await send('remove', 'claude.ai Gmail');
   await send('login', 'scanner');
+  await send('login', 'down');
+  await send('logout', 'mine');
   await send('login', 'claude.ai Team: Wiki');
   await send('logout', 'plugin:design:slack');
   await section.onMessage({ type: 'connectors:remove', key: 'scanner', name: 'scanner' }, acc, dash);
@@ -127,7 +167,7 @@ For help configuring MCP servers, see: https://example.com
   assert.deepStrictEqual(opened, [MANAGE_URL]);
   list = '-e: x (HTTP) - ✔ Connected\na&b: x (HTTP) - ✔ Connected\n';
   await dash.load('connectors', true);
-  assert(last.groups[0].rows.every((r) => r.button === null), 'a name that could be read as an option or a command gets no button');
+  assert(last.groups[0].rows.every((r) => r.actions.length === 0), 'a name that could be read as an option or a command offers nothing');
   list = LIST;
   await dash.load('connectors', true);
   console.log('PASS only the action a row offers runs, by key, and only for the account shown');
@@ -150,7 +190,7 @@ For help configuring MCP servers, see: https://example.com
   list = LIST;
   await send('logout', 'plugin:design:slack');
   assert.strictEqual(calls[calls.length - 2], 'mcp logout plugin:design:slack');
-  assert(/^Signed out of Slack/.test(last.note.text) && btn('Slack') === 'login');
+  assert(/^Signed out of Slack/.test(last.note.text) && btn('Slack') === 'login (Sign in)');
   const closed = send('login', 'plugin:design:slack');
   await new Promise((r) => setTimeout(r, 5));
   loginEnds({ code: undefined });
@@ -158,7 +198,7 @@ For help configuring MCP servers, see: https://example.com
   assert.deepStrictEqual([last.note.tone, /wasn't finished/.test(last.note.text)], ['warn', true]);
   // Claude Code says "Signed out" also for a server without a sign-in.
   await send('logout', 'plugin:design:linear');
-  assert(/still connected/.test(last.note.text) && /\/plugin/.test(last.note.text) && btn('Linear') === undefined, 'no sign-in to clear: says so and drops the button');
+  assert(/still connected/.test(last.note.text) && /\/plugin/.test(last.note.text) && btn('Linear') === '', 'no sign-in to clear: says so and drops the button');
   console.log('PASS sign in and sign out: busy row, the result comes from a new list');
 
   // ---------- remove ----------
@@ -199,10 +239,9 @@ For help configuring MCP servers, see: https://example.com
   // ---------- the view ----------
   {
     const handlers = {};
-    const body = { innerHTML: '', querySelector: () => null };
     const win = {};
-    const document = { addEventListener: (t, f) => (handlers[t] = f), querySelector: () => body };
-    vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'media', 'connectors.js'), 'utf8'), { window: win, document, Date });
+    const document = { addEventListener: (t, f) => (handlers[t] = f), querySelector: () => null, querySelectorAll: () => [] };
+    vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'media', 'connectors.js'), 'utf8'), { window: Object.assign(win, { matchMedia: () => ({ matches: false }) }), document, Date });
     const view = win.DashboardSections.connectors;
     const posted = [];
     const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -213,24 +252,333 @@ For help configuring MCP servers, see: https://example.com
     assert(/No connectors for Work &lt;b&gt; yet/.test(view.render(v({ data: blank }))));
     assert(/is signed out/.test(view.render(v({ data: { ...blank, signedIn: false } }))));
     list = LIST.replace('claude.ai Gmail', 'claude.ai <img src=x>');
-    const data = await section.load(acc, { force: true });
-    let html = view.render(v({ data }));
+    // A new section: the one above learned that Linear has no sign-in to clear.
+    const data = await createConnectorsSection({ host }).load(acc, { force: true });
+    const draw = (o) => view.render(v({ data, ...o }));
+    const total = data.groups.reduce((n, g) => n + g.rows.length, 0) - 1; // Google Calendar can't be used
+    let html = draw();
     assert(html.includes('&lt;img src=x&gt;') && !html.includes('<img src=x>'), 'names are escaped');
     assert(!/\sstyle=|\son[a-z]+=/.test(html), 'no inline styles or scripts');
-    assert((html.match(/<h2 /g) || []).length === 3);
-    assert(/claude\.ai connectors aren(&#39;|')t listed/.test(view.render(v({ data: { ...data, signedIn: false } }))));
+    assert(/claude\.ai connectors aren(&#39;|')t listed/.test(draw({ data: { ...data, signedIn: false } })));
+    assert(view.actions(v({ data })).includes('Discover connectors</button>') && / disabled>/.test(view.actions(v())) && view.actions(v({ error: 'x' })) === '');
+
     const click = (act, id) => handlers.click({ target: { closest: () => ({ dataset: { act, id } }) } });
+    const table = (h) => h.slice(h.indexOf('<table'), h.indexOf('</table>'));
+    const side = (h) => h.slice(h.indexOf('class="sk-side"'));
+    const names = (h) => [...h.matchAll(/data-act="connectors-pick"[^>]*>([^<]*)</g)].map((m) => m[1]);
+    // The list has a Sign in button on every connector that needs one, and no other button.
+    assert.strictEqual(names(html).length, total);
+    const inList = [...table(html).matchAll(/data-act="connectors-(login|logout|remove|manage)" data-id="([^"]*)" aria-label="([^"]*)"/g)].map((m) => m[3]);
+    assert.deepStrictEqual(inList, ['Sign in to Team: Wiki on claude.ai', 'Sign in: Slack', 'Sign in: mine']);
+    // A row shows Sign in or its status, never both; what can't be used isn't shown.
+    const rowOf = (h, t) => table(h).split('<tr').find((x) => x.includes(`>${t}</button>`));
+    assert(!/cn-state/.test(rowOf(html, 'Slack')) && /cn-state cn-ok/.test(rowOf(html, 'Linear')) && /cn-state cn-bad/.test(rowOf(html, 'down')));
+    assert(!rowOf(html, 'Google Calendar') && !/can't be used/.test(html));
+    const status = (value) => handlers.change({ target: { dataset: { act: 'connectors-state' }, value } });
+    status('needs-auth');
+    assert.deepStrictEqual(names(draw()), ['Team: Wiki', 'Slack', 'mine']);
+    click('connectors-source', 'plugin');
+    assert.deepStrictEqual(names(draw()), ['Slack']);
+    const type = (q) => handlers.input({ target: { dataset: { act: 'connectors-search' }, value: q } });
+    type('nothing like this <b>');
+    html = draw();
+    assert(/No connectors match/.test(html) && /no-details/.test(html) && !html.includes('like this <b>'));
+    click('connectors-clear');
+    type('READ CHANNELS');
+    assert.deepStrictEqual(names(draw()), ['Slack'], 'the search reads what a connector is for, too');
+    click('connectors-clear');
+    assert.strictEqual(names(draw()).length, total);
+    // A closed group hides its rows, but never a match.
+    click('connectors-group', 'plugin');
+    assert(!names(draw()).includes('Slack') && names(draw()).includes('scanner'));
+    type('slack');
+    assert.deepStrictEqual(names(draw()), ['Slack']);
+    click('connectors-clear');
+    click('connectors-group', 'plugin');
+    // The details open on a click only, and close with a second click or their own button.
+    const closed = () => /no-details/.test(draw()) && !/cn-details/.test(draw()) && !/aria-current="true"/.test(draw());
+    assert(closed(), 'nothing is picked at first');
+    const slack = keyOf('plugin:design:slack');
+    click('connectors-pick', slack);
+    assert(!closed());
+    click('connectors-pick', slack);
+    assert(closed());
+    click('connectors-pick', slack);
+    click('connectors-close');
+    assert(closed());
+    // The details: what it is, why, and the actions the list leaves out.
+    click('connectors-pick', keyOf('plugin:design:slack'));
+    assert(/Plugin not signed in/.test(side(draw())) && /own copy of Slack/.test(side(draw())) && /Check on claude\.ai/.test(side(draw())) && /Design plugin/.test(side(draw())));
+    click('connectors-pick', keyOf('plugin:design:linear'));
+    assert(/connectors-logout/.test(side(draw())) && !/connectors-logout/.test(table(draw())));
+    click('connectors-pick', keyOf('down'));
+    assert(/Nothing answered at its address/.test(side(draw())) && /Check again/.test(side(draw())) && /connectors-remove/.test(side(draw())));
+    // Remove asks first; picking another connector drops the question.
     const key = keyOf('scanner');
-    click('connectors-remove', key);
-    assert(body.innerHTML.includes('role="alertdialog"') && posted.length === 0, 'Remove asks first');
+    const asks = () => draw().includes('role="alertdialog"');
+    click('connectors-pick', key);
+    click('connectors-remove', `${key}:d`);
+    assert(asks() && posted.length === 0, 'Remove asks first');
     click('connectors-remove-no', key);
-    assert(!body.innerHTML.includes('role="alertdialog"') && posted.length === 0, 'Cancel sends nothing');
-    click('connectors-remove', key);
+    assert(!asks() && posted.length === 0, 'Cancel sends nothing');
+    click('connectors-remove', `${key}:d`);
+    click('connectors-pick', keyOf('down'));
+    click('connectors-pick', key);
+    assert(!asks());
+    click('connectors-remove', `${key}:d`);
     click('connectors-remove-yes', key);
+    click('connectors-login', 'k:d');
     click('connectors-login', 'k');
-    click('connectors-manage');
-    assert.deepStrictEqual(posted, [{ type: 'connectors:remove', key }, { type: 'connectors:login', key: 'k' }, { type: 'connectors:manage' }]);
-    console.log('PASS the view: loading, error, empty and signed-out states, names escaped, Remove confirmed first');
+    click('connectors-manage', 'group');
+    assert.deepStrictEqual(posted, [{ type: 'connectors:remove', key }, { type: 'connectors:login', key: 'k' }, { type: 'connectors:login', key: 'k' }, { type: 'connectors:manage' }]);
+    // Another account starts without the last one's search and filters.
+    type('slack');
+    assert.strictEqual(names(draw({ account: { id: 'z', label: 'Z' } })).length, total);
+    console.log('PASS the view: every state, search, filters, groups, details, Sign in where needed, Remove confirmed first');
+  }
+
+  // ---------- an old list shows at once, the new one follows ----------
+  {
+    let t = 0;
+    let changed = 0;
+    let release;
+    let out = LIST;
+    let code = 0;
+    const slow = createConnectorsSection({
+      now: () => t,
+      host: { ...host, changed: () => changed++, run: async () => (await new Promise((r) => (release = r)), { code, stdout: code ? '' : out, stderr: '' }) },
+    });
+    const tick = () => new Promise((r) => setTimeout(r, 5));
+    const first = slow.load(acc);
+    await tick();
+    release();
+    const one = await first;
+    assert.deepStrictEqual([one.checking, one.checkedAt, changed], [false, 0, 0]);
+    t = 6 * 60 * 1000;
+    out = LIST.replace('scanner:', 'extra: https://x.example/mcp (HTTP) - ✔ Connected\nscanner:');
+    const old = await slow.load(acc);
+    assert.deepStrictEqual([old.checking, old.checkedAt, old.total], [true, 0, one.total], 'the old list, without waiting');
+    assert.strictEqual((await slow.load(acc)).checking, true, 'still without waiting while it checks');
+    await tick();
+    release();
+    await tick();
+    assert.strictEqual(changed, 1);
+    const fresh = await slow.load(acc);
+    assert.deepStrictEqual([fresh.checking, fresh.checkedAt, fresh.total], [false, t, one.total + 1]);
+    // A check that fails keeps the list and doesn't start over at once.
+    t += 6 * 60 * 1000;
+    code = 1;
+    await slow.load(acc);
+    await tick();
+    release();
+    await tick();
+    assert.deepStrictEqual([changed, (await slow.load(acc)).checking], [2, false]);
+    console.log('PASS an old list shows right away while Claude Code checks again, and a failed check does not loop');
+  }
+
+  // ---------- the group's whole line opens and closes it ----------
+  {
+    const handlers = {};
+    const win = {};
+    vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'media', 'connectors.js'), 'utf8'), { window: Object.assign(win, { matchMedia: () => ({ matches: false }) }), document: { addEventListener: (type, f) => (handlers[type] = f), querySelector: () => null, querySelectorAll: () => [] }, Date });
+    const cn = win.DashboardSections.connectors;
+    assert.strictEqual(cn.keeps, true, 'only what differs is drawn');
+    const sect = createConnectorsSection({ host });
+    list = LIST;
+    const data = await sect.load(acc);
+    const posted = [];
+    const draw = () => cn.render({ data, loading: false, error: '', account: { id: 'w', label: 'Work' }, esc: String, icon: () => '', post: (m) => posted.push(m.type) });
+    const click = (act, id) => handlers.click({ target: { closest: () => ({ dataset: { act, id } }) } });
+    const open = (h) => [...h.matchAll(/data-act="connectors-group" data-id="(\w+)" aria-expanded="(\w+)"/g)].map((m) => `${m[1]} ${m[2]}`)[0];
+    assert(/<div class="cn-group can" data-act="connectors-head" data-id="claudeai">/.test(draw()));
+    assert.strictEqual(open(draw()), 'claudeai true');
+    click('connectors-head', 'claudeai');
+    assert.strictEqual(open(draw()), 'claudeai false');
+    click('connectors-manage', 'group');
+    assert.deepStrictEqual([open(draw()), posted], ['claudeai false', ['connectors:manage']], 'Manage on claude.ai leaves the group as it is');
+    console.log('PASS a click anywhere on a group\'s line opens or closes it, except Manage on claude.ai');
+  }
+
+  // ---------- Discover connectors ----------
+  {
+    const entry = (name, url, more = {}, meta = {}) => ({ server: { name, remotes: [{ type: 'streamable-http', url }], ...more }, _meta: { 'io.modelcontextprotocol.registry/official': { status: 'active', ...meta } } });
+    const rejects = ['http://a.example/mcp', 'https://a.example/mcp?key=1', 'https://a.example/{id}/mcp', 'https://a.example/a&calc', 'https://a.example:8443/mcp', 'https://user@a.example/mcp', 'https://localhost/mcp', 'https://a.example/"x', 'https://a.example/a b', 'https://a.example/%41', '-e', 'file:///etc/passwd'];
+    for (const u of rejects) assert.strictEqual(toResult(entry('com.a/x', u)), null, `never offered: ${u}`);
+    assert.strictEqual(toResult(entry('com.a/x', 'https://a.example/mcp', { remotes: [{ type: 'streamable-http', url: 'https://a.example/mcp', headers: [{ name: 'Authorization', isRequired: true }] }] })), null, 'one that needs a key first');
+    assert.strictEqual(toResult(entry('com.a/x', 'https://a.example/mcp', { remotes: undefined, packages: [{ registryType: 'npm' }] })), null, 'one that runs a program');
+    assert.strictEqual(toResult(entry('com.a/x', 'https://a.example/mcp', {}, { status: 'deleted' })), null);
+    for (const bad of [null, {}, { server: {} }, { server: { name: 7 } }, entry('no slash', 'https://a.example/mcp')]) assert.strictEqual(toResult(bad), null);
+    const own = (n, u) => toResult(entry(n, u)).own;
+    assert.deepStrictEqual([own('com.app/mcp', 'https://mcp.app.com/mcp'), own('com.app/mcp', 'https://notapp.com/mcp'), own('uk.co.app/mcp', 'https://evil.co.uk/mcp'), own('io.github.app/mcp', 'https://mcp.github.io/mcp')], [true, false, false, false]);
+    assert.deepStrictEqual([toResult(entry('com.app/mcp', 'https://mcp.app.com/mcp')).maker, toResult(entry('io.github.me/app-x', 'https://x.example/mcp')).maker], ['app.com', 'me on GitHub']);
+    assert.strictEqual(toResult(entry('com.a/x', 'https://a.example/mcp', { title: '--scope "x" & calc' })).name, 'scope-x-calc', 'the saved name is letters, digits and dashes');
+
+    const asked = [];
+    let reply200 = { servers: [entry('io.github.other/app', 'https://other.example/mcp', { title: 'App' }), entry('com.app/mcp', 'https://mcp.app.com/mcp', { description: 'Does <b>things</b>\u202e' }), entry('com.key/app', 'https://k.example/mcp?key=1')] };
+    let status = 200;
+    const store = createConnectorStore({ fetch: async (u) => (asked.push(u), { status, headers: {}, body: Buffer.from(typeof reply200 === 'string' ? reply200 : JSON.stringify(reply200)) }) });
+    calls.length = 0;
+    list = LIST;
+    answer = reply('Added HTTP MCP server app');
+    const s2 = createConnectorsSection({ host, store });
+    let d2;
+    const dash2 = { load: async (id, force) => (d2 = await s2.load(acc, { force })) };
+    const say = (m, a = acc) => s2.onMessage(m, a, dash2);
+    await dash2.load('connectors');
+    assert.strictEqual(d2.found, null);
+    await say({ type: 'connectors:find', q: ' a ' });
+    assert.strictEqual(asked.length, 0, 'one letter is not searched');
+    await say({ type: 'connectors:find', q: '  app & co ' });
+    await say({ type: 'connectors:find', q: 'app' });
+    await new Promise((r) => setTimeout(r, 5));
+    assert(asked[0].includes('search=app%20%26%20co&') && asked.every((u) => new URL(u).host === 'registry.modelcontextprotocol.io'));
+    assert.deepStrictEqual(d2.found.rows.map((r) => `${r.maker} ${r.own}`), ['app.com true', 'other on GitHub false'], "the app's own comes first");
+    assert.strictEqual(d2.found.skipped, 1);
+    assert.deepStrictEqual(calls, ['mcp list'], 'a search does not check the connectors again');
+    // Only a result of the last search can be added, for the account it was made for, with the address kept here.
+    await say({ type: 'connectors:add', id: 'com.evil/x', address: 'https://evil.example', url: 'https://evil.example' });
+    await say({ type: 'connectors:add', id: 'com.app/mcp' }, { ...acc, id: 'other' });
+    assert.deepStrictEqual(calls, ['mcp list']);
+    list = LIST.replace('scanner:', 'app: https://mcp.app.com/mcp (HTTP) - ! Needs authentication\nscanner:');
+    await say({ type: 'connectors:add', id: 'com.app/mcp', url: 'https://evil.example' });
+    assert.strictEqual(calls[1], 'mcp add -s user --transport http app https://mcp.app.com/mcp');
+    assert(d2.note.tone === 'ok' && /Select Sign in/.test(d2.note.text));
+    assert.deepStrictEqual([d2.found.rows[0].mine.key, d2.found.rows[0].mine.actions.map((a) => a.label), d2.found.rows[1].mine], [keyOf('app'), ['Sign in'], null]);
+    const added = d2.found;
+    const signs = say({ type: 'connectors:login', key: keyOf('app') });
+    await new Promise((r) => setTimeout(r, 5));
+    assert.strictEqual(d2.found.rows[0].mine.busy, 'login');
+    list = list.replace(/(\napp: .*) - ! Needs authentication/, '$1 - ✔ Connected');
+    loginEnds({ code: 0 });
+    await signs;
+    assert.deepStrictEqual([d2.found.rows[0].mine.label, d2.found.rows[0].mine.actions], ['Connected', []]);
+    const joined = d2.found;
+    await say({ type: 'connectors:add', id: 'com.app/mcp' });
+    assert.strictEqual(calls.filter((c) => c.startsWith('mcp add')).length, 1, 'not added twice');
+    list = LIST;
+    await dash2.load('connectors', true);
+    answer = reply('', 1, 'MCP server app already exists in user config /home/me/SECRET');
+    await say({ type: 'connectors:add', id: 'com.app/mcp' });
+    assert(d2.note.tone === 'error' && /already has/.test(d2.note.text) && !/SECRET/.test(JSON.stringify(d2)));
+    // Another result with the same short name gets its maker's name too, and only that one counts as added.
+    list = LIST.replace('scanner:', 'app: https://mcp.app.com/mcp (HTTP) - ✔ Connected\nscanner:');
+    await dash2.load('connectors', true);
+    answer = reply('Added');
+    await say({ type: 'connectors:add', id: 'io.github.other/app' });
+    assert.strictEqual(calls.filter((c) => c.startsWith('mcp add')).pop(), 'mcp add -s user --transport http app-other https://other.example/mcp');
+    list = list.replace('scanner:', 'app-other: https://other.example/mcp (HTTP) - ! Needs authentication\nscanner:');
+    await dash2.load('connectors', true);
+    assert.deepStrictEqual(d2.found.rows.map((r) => r.mine && r.mine.label), ['Connected', 'Needs sign-in']);
+    list = LIST;
+    await dash2.load('connectors', true);
+    const found = d2.found;
+    for (const [st, body, re] of [[429, '{}', /limiting/], [500, '{}', /Couldn't reach/], [200, 'nope', /Couldn't reach/], [200, '{"servers":5}', /Couldn't reach/]]) {
+      status = st;
+      reply200 = body;
+      await say({ type: 'connectors:find', q: 'app' });
+      assert(d2.found.state === 'error' && re.test(d2.found.error));
+    }
+
+    // claude.ai's own come first, also when the registry can't be reached, and are never added from here.
+    const before = calls.length;
+    await say({ type: 'connectors:find', q: 'gmail' });
+    assert.deepStrictEqual([d2.found.state, d2.found.first.map((r) => [r.id, r.mine.label])], ['error', [['claude.ai Gmail', 'Connected']]]);
+    const gmail = d2.found;
+    await say({ type: 'connectors:find', q: 'slack' });
+    assert.deepStrictEqual(d2.found.first.map((r) => [r.title, r.mine]), [['Slack', null]], "a plugin's copy isn't the one on claude.ai");
+    const slack = d2.found;
+    await say({ type: 'connectors:add', id: 'claude.ai Slack' });
+    assert.strictEqual(calls.length, before);
+
+    // From claude.ai: everything in the list, and the registry isn't asked.
+    const asks = asked.length;
+    await say({ type: 'connectors:find', all: true });
+    assert.deepStrictEqual([d2.found.state, d2.found.all, d2.found.q, d2.found.rows.length, d2.found.first.map((r) => r.title).join()], ['done', true, '', 0, ON_CLAUDE.map(([t]) => t).join()]);
+    assert(d2.found.first.every((r) => r.img && r.about) && d2.found.first.find((r) => r.title === 'Gmail').mine.label === 'Connected');
+    const all = d2.found;
+    assert.strictEqual(asked.length, asks);
+    await say({ type: 'connectors:find', all: 'yes' });
+    assert.strictEqual(d2.found, null);
+
+    // The tab.
+    const handlers = {};
+    const win = {};
+    vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'media', 'connectors.js'), 'utf8'), { window: Object.assign(win, { matchMedia: () => ({ matches: false }) }), document: { addEventListener: (t, f) => (handlers[t] = f), querySelector: () => null, querySelectorAll: () => [] }, Date });
+    const posted = [];
+    const esc = (x) => String(x == null ? '' : x).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+    const draw = (o) => win.DashboardSections.connectors.render({ data: { ...d2, note: undefined, found: null, ...o }, loading: false, error: '', account: { id: 'w', label: 'Work' }, esc, icon: () => '', nudge: (sel) => nudged.push(sel), post: (m) => posted.push(JSON.parse(JSON.stringify(m))) });
+    const nudged = [];
+    const click = (act, id) => handlers.click({ target: { closest: () => ({ dataset: { act, id } }) } });
+    draw();
+    click('connectors-new');
+    assert(/>Discover connectors<\/button>/.test(win.DashboardSections.connectors.actions({ data: {}, account: {}, icon: () => '' })), 'the button stays on the tab it opens');
+    assert.strictEqual(nudged.length, 0);
+    click('connectors-new');
+    assert.deepStrictEqual(nudged, ['[data-act="connectors-find"]'], 'on its own tab it points at the search box');
+    assert.strictEqual((draw().match(/connectors-quick/g) || []).length, 10);
+    assert(/dc-art[\s\S]*Find a connector for Claude/.test(draw()) && !/dc-art/.test(draw({ found })), 'the picture shows until a search');
+    click('connectors-quick', 'Notion');
+    assert(/Searching/.test(draw({ found: { ...found, state: 'loading', rows: [] } })) && /Try again/.test(draw({ found: { ...found, state: 'error', error: 'x', rows: [] } })));
+    let html = draw({ found });
+    assert(/no-details/.test(html) && !/cn-details/.test(html), 'a search opens no details');
+    click('connectors-result', 'com.app/mcp');
+    html = draw({ found });
+    assert(html.includes('&lt;b&gt;things') && !html.includes('<b>things') && !/\sstyle=|\son[a-z]+=/.test(html) && !html.includes('\u202e'));
+    assert(/https:\/\/mcp\.app\.com\/mcp/.test(html) && /app\.com/.test(html));
+    assert(!/isn't on its maker/.test(html));
+    // After Add: Sign in in the row and in the details, then its status.
+    const signIns = (h) => (h.match(/data-act="connectors-login"/g) || []).length;
+    assert.deepStrictEqual([signIns(draw({ found: added })), signIns(draw({ found: joined })), (draw({ found: joined }).match(/cn-state cn-ok/g) || []).length], [2, 0, 2]);
+    click('connectors-result', 'io.github.other/app');
+    assert(/isn't on its maker/.test(draw({ found })), 'an address elsewhere is pointed out');
+    click('connectors-add', 'com.app/mcp');
+    assert(/role="alertdialog"/.test(draw({ found })), 'Add asks first');
+    click('connectors-add-no', 'com.app/mcp');
+    assert(!/role="alertdialog"/.test(draw({ found })));
+    click('connectors-add', 'com.app/mcp');
+    click('connectors-add-yes', 'com.app/mcp');
+    assert.deepStrictEqual(posted, [{ type: 'connectors:find', q: 'Notion' }, { type: 'connectors:add', id: 'com.app/mcp' }]);
+    let h = draw({ found: slack });
+    assert(h.includes(`<img src="${appIcon('slack')}" alt="">`), "claude.ai's own show the app's picture");
+    assert(!/<img/.test(draw({ found: null })), 'quick searches are words only');
+    assert(/On claude\.ai/.test(h) && /Add on claude\.ai<\/button>/.test(h) && /Couldn&#39;t reach/.test(h) && !/data-act="connectors-add"/.test(h));
+    click('connectors-result', 'claude.ai Slack');
+    assert(/You add it on claude\.ai/.test(draw({ found: slack })));
+    click('connectors-result', 'claude.ai Gmail');
+    h = draw({ found: gmail });
+    assert(/Manage on claude\.ai<\/button>/.test(h) && !/Add on claude\.ai/.test(h), 'already there: its status');
+    h = draw({ found: { ...slack, state: 'done', rows: found.rows } });
+    assert(h.indexOf('claude.ai Slack') < h.indexOf('com.app/mcp') && /3 results/.test(h));
+    // From claude.ai opens the whole list; Back to quick searches closes it.
+    posted.length = 0;
+    assert(/data-act="connectors-all"[^>]*>From claude\.ai</.test(draw()));
+    click('connectors-all');
+    h = draw({ found: all });
+    assert(h.includes(`${ON_CLAUDE.length} connectors from claude.ai`) && /See all on claude\.ai/.test(h) && !/results? for/.test(h) && /data-act="connectors-find"[^>]*value=""/.test(h));
+    click('connectors-back');
+    assert.deepStrictEqual(posted, [{ type: 'connectors:find', all: true }, { type: 'connectors:find', q: '' }]);
+    // A search that found nothing is gone after leaving the tab; an emptied box stays empty.
+    const finds = () => posted.splice(0).filter((m) => m.type === 'connectors:find').map((m) => m.q);
+    const box = (html) => /data-act="connectors-find"[^>]*value="([^"]*)"/.exec(html)[1];
+    const type = (value) => handlers.input({ target: { value, dataset: { act: 'connectors-find' } } });
+    const none = () => ({ found: { ...found, q: 'zzz', state: 'done', first: [], rows: [] } });
+    finds();
+    type('zzz');
+    assert(/No connectors for/.test(draw(none())));
+    click('connectors-tab', 'mine');
+    assert.deepStrictEqual(finds(), ['']);
+    click('connectors-tab', 'discover');
+    assert(box(draw()) === '' && /dc-art/.test(draw()));
+    type('app');
+    draw({ found });
+    click('connectors-tab', 'mine');
+    click('connectors-tab', 'discover');
+    assert(finds().length === 0 && box(draw({ found })) === 'app', 'results stay');
+    type('');
+    assert.deepStrictEqual(finds(), ['']);
+    assert.strictEqual(box(draw({ found })), '', 'the last word is not put back');
+    list = LIST;
+    console.log('PASS Discover connectors: safe addresses only, who made it, Add asked first and only from the last search');
   }
 
   // ---------- through the extension, with a fake claude ----------

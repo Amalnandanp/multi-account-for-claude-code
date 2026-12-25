@@ -458,6 +458,21 @@ Body line one
     fs.symlinkSync(path.join(tmp, 'secret-icon.svg'), path.join(odd, 'icon.svg'));
     assert.strictEqual(await icons.pluginIcon(odd), '', 'too big, or a link out of the plugin');
     assert.strictEqual(await icons.dataUri(path.join(tmp, 'missing.svg')), '');
+    const deep = path.join(tmp, 'deep-plugin');
+    write(path.join(deep, 'skills', 'a', 'assets', 'slack-icon.svg'), '<svg id="no"/>');
+    write(path.join(deep, 'skills', 'b', 'assets', 'remo-icon.svg'), '<svg id="deep"/>');
+    assert.strictEqual(await icons.pluginIcon(deep, 'remo'), `data:image/svg+xml;base64,${Buffer.from('<svg id="deep"/>').toString('base64')}`, 'kept with a skill, named after the plugin');
+    assert.strictEqual(await icons.pluginIcon(deep), '');
+    // The Claude icon only for plugins by Anthropic that also come from its directory: anyone can write that author.
+    const made = path.join(tmp, 'made');
+    const by = async (author, more) => {
+      json(path.join(made, '.claude-plugin', 'plugin.json'), { name: 'made', author });
+      return (await sk.pluginInfo({ id: 'made', installPath: made, ...more })).byClaude;
+    };
+    assert.deepStrictEqual(
+      [await by({ name: 'Anthropic' }, { directory: true }), await by('Anthropic', { id: 'made@claude-plugins-official' }), await by({ name: 'Anthropic' }, { id: 'made@evil' }), await by({ name: 'Anthropic' }, { uploaded: true, directory: false }), await by({ name: 'Figma' }, { directory: true }), await by(null, { directory: true })],
+      [true, true, false, false, false, false]
+    );
 
     const namesFor = async (accountUuid) => (await sk.scan({ account: { configDir: shared, accountUuid }, home, managedDir: null })).skills.map((s) => s.name).sort();
     assert.deepStrictEqual(await namesFor(me), ['anthropic-skills:mine-now', 'anthropic-skills:pdf', 'figma:spec', 'figma:use', 'tools:lint'], 'own bucket synced last, own plugins, a plugin installed twice counts once');

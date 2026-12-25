@@ -212,7 +212,8 @@
   }
   /**
    * The Skills buttons on the title line: Create skill and Discover skills, on every tab. The Discover button has an
-   * action of its own, so a redraw never moves the keyboard from the Discover skills tab to it.
+   * action of its own, so a redraw never moves the keyboard from the Discover skills tab to it. It puts the cursor in the
+   * search box, and lights the box up when the tab is already open.
    */
   let canDiscover = false;
   function actions(v) {
@@ -484,11 +485,11 @@
     return `<div class="sk-checks">${roomCard}${clashCard}${problemCard}${safetyCard}${clear}</div>`;
   }
 
-  /** All skills | Checks | Share skills. The host only reads the other accounts while Share skills shows. */
+  /** All skills | Checks | Share skills (with two or more accounts) | Discover skills. The host only reads the other accounts while Share skills shows. */
   function tabs(d, esc) {
     const tab = (id, label, n) =>
       `<button type="button" class="sk-tab${ui.tab === id ? ' on' : ''}" role="tab" data-act="skills-tab" data-id="${esc(id)}" aria-selected="${ui.tab === id}">${esc(label)}${n ? `<span class="sk-tab-count">${esc(count(n))}</span>` : ''}</button>`;
-    return `<div class="sk-tabs" role="tablist" aria-label="Skills views">${tab('all', 'All skills', d.skills.length)}${tab('checks', 'Checks', d.checks ? d.checks.count : 0)}${tab('across', 'Share skills')}${d.canPlugins ? tab('discover', 'Discover skills') : ''}</div>`;
+    return `<div class="sk-tabs" role="tablist" aria-label="Skills views">${tab('all', 'All skills', d.skills.length)}${tab('checks', 'Checks', d.checks ? d.checks.count : 0)}${d.canShare === false ? '' : tab('across', 'Share skills')}${d.canPlugins ? tab('discover', 'Discover skills') : ''}</div>`;
   }
 
   /** The Skill runs cell: uses in the window and when it last ran; who started it in the tooltip. */
@@ -860,6 +861,8 @@
     // Another account may not have the plugin whose filter is on.
 
     if (!ui.tab) ui.tab = d.tab === 'across' || (d.tab === 'discover' && d.canPlugins) ? d.tab : 'all';
+    // Share skills needs two accounts: when the others are removed, its tab goes too.
+    if (ui.tab === 'across' && d.canShare === false) ui.tab = 'all';
     // A new answer from the host ends a plugin change in progress.
     if (ui.pluginBusy && d.note && String(d.note.id).startsWith('plugin-')) ui.pluginBusy = '';
     if (ui.tab === 'discover') return `<div class="sk sk-on-discover" data-scroll="discover-page">${tabs(d, esc)}${window.SkillsDiscover ? window.SkillsDiscover.render(v) : ''}${newDialog(d, esc, icon)}</div>`;
@@ -998,6 +1001,12 @@
         b.focus();
       }
     }
+    if (ui.focusFind) {
+      const b = root.querySelector && root.querySelector('[data-act="discover-q"]');
+      if (b || ui.tab !== 'discover') ui.focusFind = false;
+      // After the redraw has put the focus back where it was.
+      if (b) setTimeout(() => b.isConnected && b.focus({ preventScroll: true }));
+    }
     if (ui.focusUpload) {
       const b = root.querySelector && root.querySelector('.sk-upload .btn');
       if (b) {
@@ -1069,7 +1078,11 @@
     }
     let act = el.dataset.act;
     let key = el.dataset.id;
-    if (act === 'skills-discover') [act, key] = ['skills-tab', 'discover'];
+    const into = act === 'skills-discover';
+    if (into) {
+      if (ui.tab === 'discover') return view.nudge('[data-act="discover-q"]');
+      [act, key] = ['skills-tab', 'discover'];
+    }
     if (act === 'skills-pick') {
       ui.selected = key;
       return update(key);
@@ -1081,7 +1094,9 @@
       const hostTab = (t) => (t === 'across' || t === 'discover' ? t : 'list');
       if (hostTab(key) !== hostTab(ui.tab)) view.post({ type: 'skills:tab', tab: hostTab(key) });
       ui.tab = key;
-      return redrawAll(`[data-act="skills-tab"][data-id="${ui.tab}"]`);
+      // The first time, the search box comes with the host's answer: mounted() then moves there.
+      ui.focusFind = !!into;
+      return redrawAll(into ? '' : `[data-act="skills-tab"][data-id="${ui.tab}"]`);
     }
     if (act === 'skills-goto') {
       // Show that skill in All skills, clearing a search or filter that would hide it.

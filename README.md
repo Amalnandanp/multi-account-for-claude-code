@@ -16,7 +16,7 @@ Account Hub for Claude Code lets you switch the Claude Code extension in VS Code
 
 
 
-> **Unofficial.** This extension is a community project. It is not made, endorsed or supported by Anthropic. "Claude" and "Claude Code" are trademarks of Anthropic, PBC.
+> **Unofficial.** This extension is a community project. It is not made, endorsed or supported by Anthropic. "Claude" and "Claude Code" are trademarks of Anthropic, PBC. Other app names and icons belong to their owners.
 
 
 
@@ -29,7 +29,7 @@ Account Hub for Claude Code lets you switch the Claude Code extension in VS Code
 | [Manage your accounts](#manage-your-accounts) | • **Rename:** give an account a new name, right on its card.<br>• **Sign in and out:** sign in and out of any account right from the extension.<br>• **Remove:** sign out and move the account's folder to the Trash.<br>• **Pin to a project:** get a reminder to switch when you open that project with another account. |
 | [Usage and forecast](#usage-and-forecast) | • **Limits:** how much of the 5-hour session and the weekly limit each account has used.<br>• **Day:** usage for each hour of the day.<br>• **Week:** usage for each day, with a forecast for the rest of the week.<br>• **Models:** how much each model is used. |
 | [Status bar](#status-bar) | • **Live usage:** the active account's name and usage, always in view.<br>• **Account details:** hover to see its plan, both limits, when they reset and your weekly pace.<br>• **Quick switch:** click to pick any account and switch to it. |
-| [Dashboard and skills](#dashboard-and-skills) | • **Skills list:** every skill an account can use, where it comes from and how often it ran.<br>• **On or off:** set a skill to On, Name only, You only or Off, for the account or just this project.<br>• **Checks:** skill files with problems, name clashes and how full Claude's skill list is.<br>• **Share skills:** copy a personal skill from one account to another. |
+| [Dashboard and skills](#dashboard-and-skills) | • **Skills list:** every skill an account can use, where it comes from and how often it ran.<br>• **On or off:** set a skill to On, Name only, You only or Off, for the account or just this project.<br>• **Checks:** skill files with problems, name clashes and how full Claude's skill list is.<br>• **Share skills:** copy a personal skill from one account to another.<br>• **Connectors:** see which apps each account can use, sign in to them and add new ones. |
 | [Manage alerts](#manage-alerts) | • **Usage alerts:** a notification when the 5-hour or the weekly limit reaches 50%, 80% or 100%.<br>• **Sign-in expiry alert:** a warning a day before a sign-in expires.<br>• **Smart alerts:** a notification when a used-up limit resets, and an optional warning when usage runs much faster than usual.<br>• **Pinned account reminder:** a reminder to switch when you open a project with an account other than the one pinned to it.<br>*Highly customizable: turn any alert on or off and choose its levels in Settings.* |
 
 ## Getting started
@@ -107,19 +107,29 @@ History starts when you install the extension and is kept for 10 weeks. While yo
 
 ![The dashboard's Skills section. The list shows each skill with its runs, when it last ran and a state menu, grouped into Project, Design plugin and Personal, beside the details of deploy-check, with Create skill and Discover skills buttons at the top. Next to it, Discover skills with search results for changelog, their installs and stars and an Install button, and the Share skills table with Work and Personal: Has it, Copy here and Different copy. Handwritten notes: every skill your account can use, see how often each one runs, switch any skill on or off, find new skills and install them, copy a skill to your other account.](images/readme/feature-dashboard.webp)
 
-Click **Open Dashboard** under your accounts to open Account Hub in an editor tab. It starts with **Skills**; the sections marked **Later** come in later versions. Pick an account at the top to see its skills.
+Click **Open Dashboard** under your accounts to open Account Hub in an editor tab. It has **Skills** and **Connectors**; the sections marked **Later** come in later versions. With two or more accounts, pick one at the top to see what it can use.
+
+**Skills**
 
 - **All skills:** Every skill the account can use in the open project: personal, project, plugin, company and claude.ai skills, and older slash commands. Search, filter and sort them, and pick one to see its full description, folder, allowed tools and state. **Runs** shows how many times each skill ran in the last 30 days.
 - **Turn skills on or off:** Set a skill to **On**, **Name only**, **You only** or **Off**, for **This account** or **This project**. Tick several to set them all at once. Skills that can't be changed here say why.
 - **Create skill:** Choose **Account**, **Project** or **Local** (one copy for all your accounts), then **Open chat**. A Claude chat opens with the request filled in; nothing is sent until you send it.
 - **Review:** Claude lists a skill's problems, what's missing and what can be removed, then changes only what you pick. Plugin skills get a report only.
 - **Checks:** Shows which copy Claude Code uses when two skills share a name, skill files it can't read or load, skills that run commands, and how much of the room for the skill list is used.
-- **Share skills:** Shows your personal skills against every account. **Copy here** copies a skill to an account that doesn't have it. A different copy is replaced only after you confirm, and the old one is kept in a folder beside it.
+- **Share skills:** With two or more accounts, this shows your personal skills against every account. **Copy here** copies a skill to an account that doesn't have it. A different copy is replaced only after you confirm, and the old one is kept in a folder beside it.
 - **Discover skills:** Search Claude Code's plugins, skills.sh or both, or start with a quick search such as **UI design** or **Code review**. See what a skill does, who made it, its installs, stars and last update, read its SKILL.md, then install it for the account, the project or all your accounts.
 - **Delete:** Move a personal skill to the Trash, after a question. If several accounts use one copy, choose this account only or all of them. For a skill you uploaded to claude.ai, **Delete** in its claude.ai row opens your skills there.
 - **Upload to claude.ai:** Pack a personal skill into a ZIP and open your skills on claude.ai, where you pick it. The extension never signs in to claude.ai or uploads anything itself.
 - **Sync now:** See when the account's claude.ai skills were last synced, and have Claude Code download them right away.
 - **Turn off or uninstall a plugin:** Pick one of its skills in All skills. Uninstalling first lists everything that goes with it.
+
+**Connectors**
+
+![The dashboard's Connectors section. The list shows each connector with its app's icon, what it is for and its status, grouped into From claude.ai (Gmail, Google Drive, Google Calendar, Notion, Claude Docs) and From plugins (Figma, Slack, Linear), with Sign in buttons on Figma and Linear, beside the details of Slack with Sign out. Next to it, Discover connectors with its search box and quick searches such as From claude.ai, Notion and Figma, and the results for figma: one to add on claude.ai and one with an Add button. Handwritten notes: every app your account can use; from claude.ai, plugins or added by you; sign in right from the list; find new connectors and add them; pick an app, then sign in.](images/readme/feature-connectors.webp)
+
+- **My connectors:** Every connector (MCP server) the account can use in all its projects: from claude.ai, from plugins and the ones you added, with what each is for and whether it is connected. Click one for its details.
+- **Sign in, sign out, remove:** **Sign in** is in the row of a connector that needs it. **Sign out** and **Remove** are in the details. Connectors from claude.ai are managed there: **Manage on claude.ai** opens the page. Google's connectors say **Available** instead of **Connected**, because Claude Code can't tell if you are signed in to them.
+- **Discover connectors:** Search the public MCP Registry for an app, or start with a quick search such as **Notion** or **Figma**. See who made a connector and its address, select **Add**, then **Sign in**. Connectors that claude.ai offers, such as Gmail, come first; you add those on claude.ai. **From claude.ai** lists the well-known ones without a search.
 
 ### Terminals
 
@@ -182,7 +192,8 @@ Claude Code keeps its login, settings and history in a config folder. By default
 ## Security and privacy
 
 - **No credentials pass through this extension.** Signing in and out is done by Claude Code's own `claude auth` command. Logins stay where Claude Code keeps them (the system keychain or the account folder).
-- **The internet only when you search.** Account Hub makes no network calls of its own, except when you click **Search** in **Discover skills** with **skills.sh** ticked (it is ticked by default; untick it to search only Claude Code's own list). Then it sends your search words to skills.sh, and asks GitHub for stars, dates, descriptions, the makers' profile pictures and the files of a skill you open. No account details are sent, and anyone can publish on skills.sh, so read a skill before you install it.
+- **The internet only when you search.** Account Hub makes no network calls of its own, except when you click **Search** in **Discover skills** with **skills.sh** ticked (it is ticked by default; untick it to search only Claude Code's own list). Then it sends your search words to skills.sh, and asks GitHub for stars, dates, descriptions, the makers' profile pictures and the files of a skill you open. No account details are sent, and anyone can publish on skills.sh, so read a skill before you install it. **Search** and the quick searches (except **From claude.ai**) in **Discover connectors** send your search words to the public MCP Registry (`registry.modelcontextprotocol.io`) in the same way. Anyone can publish there too, so check who made a connector before you add it.
+- **Connectors are checked by Claude Code.** The Connectors list comes from Claude Code's own `claude mcp list`, which contacts each web connector to see if it works. It runs in an empty private folder, so it starts no program on your computer. Adding, removing and signing in are done by Claude Code too, and the addresses, commands and keys in its list are never shown.
 - **Usage comes from Claude Code.** Usage numbers are read from the copy Claude Code saves in each account folder. To refresh that copy the extension runs `claude -p /usage`, so the request is Claude Code's, with hooks, plugins, MCP servers and project settings off, in an empty private folder. The Models view reads token counts from Claude Code's session files; the text of your conversations is never read into the extension's history. The dashboard finds skill runs in the same files and keeps only the skill's name, the time, who started it, the app and the project folder. To learn a model's context size it runs `claude -p /context` in the same way, which starts no conversation. Only Anthropic sign-in links (`claude.ai`, `claude.com`, `anthropic.com`) are shown or opened.
 - **Projects can't take control.** A project's settings cannot choose which account is used or which `claude` program runs, and terminals only ever get a folder that belongs to one of your accounts.
 - **Your terminal's setup file.** It changes only if you tick **Show the account on every terminal line** and agree to the line shown. Unticking removes that line and nothing else.

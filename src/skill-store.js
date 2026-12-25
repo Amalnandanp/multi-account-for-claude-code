@@ -16,7 +16,7 @@ const skills = require('./skills');
 const checks = require('./skills-checks');
 const { WORK_DIR, CopyError, safeName } = require('./skills-across');
 
-const HOSTS = new Set(['skills.sh', 'www.skills.sh', 'api.github.com', 'raw.githubusercontent.com']);
+const HOSTS = new Set(['skills.sh', 'www.skills.sh', 'api.github.com', 'raw.githubusercontent.com', 'registry.modelcontextprotocol.io']);
 const LIMITS = { files: 200, bytes: 5 * 1024 * 1024, answer: 20 * 1024 * 1024, text: 40000, results: 30, headers: 60, trees: 3, spare: 30, kept: 500, open: 10 };
 const REPO = /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/;
 const SKILL_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
