@@ -1,0 +1,258 @@
+// The settings of Claude Code the dashboard's Claude settings section shows, and how each one is kept in a settings file.
+// Every setting says which value the file holds (`read`) and gives the changed file for a choice (`write`), without
+// touching other keys. Going back to Claude Code's default removes the key. Settings a person can't change here (their
+// organization set them) and values this list doesn't know are shown as they are. Run: npm test
+'use strict';
+const fsp = require('fs').promises;
+const path = require('path');
+const { modelName } = require('./history');
+const { parseFrontmatter } = require('./skills');
+
+const DEFAULT = 'default';
+const isObject = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
+const own = (o, k) => (isObject(o) && Object.prototype.hasOwnProperty.call(o, k) ? o[k] : undefined);
+const text = (x) => String(x).replace(/\s+/g, ' ').trim().slice(0, 80);
+
+const get = (settings, key) => key.split('.').reduce(own, settings);
+/** A copy of `settings` with one key set, or removed when `value` is undefined (and its parent, when that leaves it empty). */
+function put(settings, key, value) {
+  const [first, ...rest] = key.split('.');
+  const next = { ...settings };
+  let v = value;
+  if (rest.length) {
+    const inner = own(settings, first);
+    if (inner !== undefined && !isObject(inner)) throw new Error('bad-value');
+    v = put(inner || {}, rest.join('.'), value);
+    if (value === undefined && (inner === undefined || !Object.keys(v).length)) v = undefined;
+  }
+  if (v === undefined) delete next[first];
+  else next[first] = v;
+  return next;
+}
+
+/** A list of choices. choices: [id, label, note, value (the id when left out)]; `same`: values that mean the default. */
+function choice(o) {
+  const same = o.same || [];
+  const list = () => o.choices.map(([id, label, note, value]) => ({ id, label, note: note || '', value: value === undefined ? id : value }));
+  return {
+    kind: 'choice',
+    ...o,
+    options: () => [{ id: DEFAULT, label: 'Default', note: '', ...o.def }, ...list().map(({ value, ...x }) => x)],
+    read(settings) {
+      const v = get(settings, o.key);
+      if (v === undefined || same.includes(v)) return { id: DEFAULT };
+      const hit = list().find((x) => x.value === v);
+      return hit ? { id: hit.id } : { id: 'other', label: (o.other && o.other(v)) || (typeof v === 'object' ? 'Your own value' : text(v)) };
+    },
+    write(settings, id) {
+      if (id === DEFAULT) return put(settings, o.key, undefined);
+      const hit = list().find((x) => x.id === id);
+      return hit ? put(settings, o.key, hit.value) : null;
+    },
+  };
+}
+
+/** On or off, with what Claude Code does when the file says nothing. */
+const toggle = (o) => ({
+  kind: 'toggle',
+  ...o,
+  read(settings) {
+    const v = get(settings, o.key);
+    const on = typeof v === 'boolean' ? v : o.on;
+    return { id: on ? 'on' : 'off', isDefault: on === o.on };
+  },
+  write: (settings, id) => (id === DEFAULT || (id === 'on') === o.on ? put(settings, o.key, undefined) : id === 'on' || id === 'off' ? put(settings, o.key, id === 'on') : null),
+});
+
+const LANGUAGES = ['Arabic', 'Bengali', 'Chinese', 'Czech', 'Danish', 'Dutch', 'English', 'Finnish', 'French', 'German', 'Greek', 'Hebrew', 'Hindi', 'Hungarian', 'Indonesian', 'Italian', 'Japanese', 'Korean', 'Malayalam', 'Norwegian', 'Polish', 'Portuguese', 'Romanian', 'Russian', 'Spanish', 'Swedish', 'Tamil', 'Telugu', 'Thai', 'Turkish', 'Ukrainian', 'Urdu', 'Vietnamese'];
+const DAYS = [[7, '7 days'], [14, '14 days'], [60, '60 days'], [90, '90 days'], [180, '6 months'], [365, '1 year'], [3650, '10 years']];
+const KEEP_DEFAULT = 30;
+
+/** "claude-opus-5-6[1m]" and dated names as Claude Code's own key for that model; '' for anything else. */
+function canonical(model) {
+  const m = /^(claude-[a-z0-9]+(?:-[a-z0-9]+)*?)(?:-\d{8})?(?:\[[^\]]*\])?$/.exec(String(model || '').trim());
+  return m ? m[1] : '';
+}
+/** The entry of `modelSettings` for a model, whichever way its name is written there. */
+const entryOf = (settings, model) => Object.keys(isObject(own(settings, 'modelSettings')) ? settings.modelSettings : {}).find((k) => canonical(k) === model) || model;
+const LEVELS = [['low', 'Low', 'Fastest. For small, clear tasks.'], ['medium', 'Medium', 'Less thinking, uses less of your limit.'], ['high', 'High', 'More thinking for harder work.'], ['xhigh', 'Extra high', 'The most thinking you can save. Uses the most of your limit.']];
+const NO_CREDIT = { commit: '', pr: '', sessionUrl: false };
+
+const SETTINGS = [
+  // ---------- Model and thinking ----------
+  choice({
+    id: 'model', group: 'model', key: 'model', label: 'Model', about: 'The model new chats start with.', same: ['default'],
+    def: { note: 'What Claude Code picks for your plan.' },
+    choices: [['opus', 'Opus', 'For hard work.'], ['sonnet', 'Sonnet', 'For everyday work. Uses less of your limit.'], ['haiku', 'Haiku', 'The fastest, for small tasks.'], ['fable', 'Fable', 'The most capable. May use paid usage credits.'], ['opusplan', 'Opus to plan, Sonnet to build', 'Opus in plan mode, Sonnet for the rest.']],
+    other: (v) => (typeof v === 'string' ? `${modelName(v)}${/\[1m\]$/.test(v) ? ' (1M context)' : ''}`.replace(/^[a-z]/, (c) => c.toUpperCase()) : ''),
+  }),
+  {
+    id: 'effort', group: 'model', key: 'modelSettings', label: 'Effort', kind: 'choice', needsModel: true,
+    about: 'How much Claude thinks before it answers.',
+    options: () => [{ id: DEFAULT, label: 'Default', note: 'What Claude Code picks for this model.' }, ...LEVELS.map(([id, label, note]) => ({ id, label, note }))],
+    read(settings, { model }) {
+      const v = model ? get({ m: own(own(settings, 'modelSettings'), entryOf(settings, model)) }, 'm.effortLevel') : undefined;
+      if (v === undefined) return { id: DEFAULT };
+      return LEVELS.some(([id]) => id === v) ? { id: v } : { id: 'other', label: text(v) };
+    },
+    write(settings, id, { model }) {
+      if (!model || (id !== DEFAULT && !LEVELS.some(([l]) => l === id))) return null;
+      const all = own(settings, 'modelSettings');
+      if (all !== undefined && !isObject(all)) throw new Error('bad-value');
+      const name = entryOf(settings, model);
+      const entry = { ...(isObject(own(all, name)) ? all[name] : {}) };
+      if (id === DEFAULT) delete entry.effortLevel;
+      else entry.effortLevel = id;
+      const next = { ...(all || {}), [name]: entry };
+      if (!Object.keys(entry).length) delete next[name];
+      return put(settings, 'modelSettings', Object.keys(next).length ? next : undefined);
+    },
+  },
+  {
+    id: 'advisor', group: 'model', key: 'advisorModel', label: 'Advisor', kind: 'advisor',
+    // Claude Code retires it, so it can only be turned off here, and shows only while one is set.
+    hidden: (settings) => typeof own(settings, 'advisorModel') !== 'string',
+    warn: 'Claude Code is retiring the advisor. For Claude subscriptions it turns off on January 5, 2027.',
+    read: (settings) => ({ id: 'other', isDefault: true, label: modelName(settings.advisorModel).replace(/^[a-z]/, (c) => c.toUpperCase()) }),
+    write: (settings, id) => (id === DEFAULT ? put(settings, 'advisorModel', undefined) : null),
+  },
+  toggle({ id: 'fast', group: 'model', key: 'fastMode', on: false, label: 'Fast mode', about: 'Faster answers from the models that support it.', warn: 'On a Claude plan it uses paid usage credits.' }),
+  toggle({ id: 'summaries', group: 'model', key: 'showThinkingSummaries', on: false, label: 'Show thinking summaries', about: 'See a summary of what Claude thought about when you open its thinking.' }),
+
+  // ---------- How Claude answers ----------
+  choice({
+    id: 'style', group: 'answers', key: 'outputStyle', label: 'Output style', about: 'How Claude talks and works with you.', same: ['default'], styles: true,
+    def: { note: 'Gets the task done, with short explanations.' },
+    choices: [['Proactive', 'Proactive', 'Starts right away and asks less.'], ['Concise', 'Concise', 'Short answers, results first.'], ['Explanatory', 'Explanatory', 'Explains its choices and your code as it works.'], ['Learning', 'Learning', 'Leaves small pieces of code for you to write.']],
+  }),
+  choice({ id: 'language', group: 'answers', key: 'language', label: 'Language', about: 'The language Claude answers in.', def: { label: 'Same as you write' }, choices: LANGUAGES.map((l) => [l.toLowerCase(), l]), other: (v) => (typeof v === 'string' ? LANGUAGES.find((l) => l.toLowerCase() === v.trim().toLowerCase()) : '') }),
+  toggle({ id: 'suggestions', group: 'answers', key: 'promptSuggestionEnabled', on: true, label: 'Suggested next messages', about: 'A suggestion in the message box after each answer.' }),
+  {
+    id: 'credit', group: 'answers', key: 'attribution', label: 'Credit Claude in commits', kind: 'toggle', about: 'Adds Claude as a co-author to commits, and a line to pull requests.',
+    read(settings) {
+      const a = own(settings, 'attribution');
+      if (a === false || (isObject(a) && a.commit === '' && a.pr === '')) return { id: 'off' };
+      if (isObject(a) && (typeof a.commit === 'string' || typeof a.pr === 'string')) return { id: 'other', label: 'Your own text' };
+      return own(settings, 'includeCoAuthoredBy') === false ? { id: 'off' } : { id: 'on', isDefault: true };
+    },
+    write(settings, id) {
+      if (id === 'off') return put(settings, 'attribution', NO_CREDIT);
+      return id === 'on' || id === DEFAULT ? put(put(settings, 'attribution', undefined), 'includeCoAuthoredBy', undefined) : null;
+    },
+  },
+
+  // ---------- Permissions ----------
+  choice({
+    id: 'mode', group: 'permissions', key: 'permissions.defaultMode', label: 'Start new chats in', about: 'What Claude may do before it has to ask you. In the VS Code panel, the mode you last picked there comes first.', projectIn: 'in a terminal',
+    def: { note: 'What Claude Code starts with: Auto in recent versions.' },
+    choices: [['auto', 'Auto', 'Works on its own; a safety check stops risky steps.'], ['ask', 'Ask first', 'Asks before edits and most commands.', 'default'], ['acceptEdits', 'Accept edits', 'Edits files without asking, asks for the rest.'], ['plan', 'Plan', 'Only reads and plans until you say go.']],
+    other: (v) => ({ manual: 'Ask first', dontAsk: "Don't ask, refuse instead", bypassPermissions: 'Never ask (no safety checks)' })[v],
+  }),
+  { id: 'rules', group: 'permissions', key: 'permissions', label: 'Rules', kind: 'rules' },
+
+  // ---------- Memory and long chats ----------
+  toggle({ id: 'memory', group: 'memory', key: 'autoMemoryEnabled', on: true, label: 'Auto memory', about: 'Claude remembers useful things about your projects between chats.' }),
+  toggle({ id: 'compact', group: 'memory', key: 'autoCompactEnabled', on: true, label: 'Shorten long chats automatically', about: 'When a chat gets full, Claude sums up the older part so you can go on.' }),
+  toggle({ id: 'checkpoints', group: 'memory', key: 'fileCheckpointingEnabled', on: true, label: 'Undo file changes', about: 'Keeps copies of files Claude edits, so /rewind can bring them back.' }),
+  choice({ id: 'keep', group: 'memory', key: 'cleanupPeriodDays', label: 'Keep old chats for', about: 'Older chats are deleted when a new one starts.', same: [KEEP_DEFAULT], def: { label: '30 days' }, choices: DAYS.map(([n, label]) => [String(n), label, '', n]), other: (v) => (Number.isInteger(v) ? `${v} ${v === 1 ? 'day' : 'days'}` : '') }),
+
+  // ---------- Notifications ----------
+  choice({ id: 'push-ask', group: 'notifications', key: 'inputNeededNotifEnabled', label: 'Phone: Claude needs your answer', about: 'Needs Remote Control and the Claude app.', def: { label: 'As set in your Claude app' }, choices: [['on', 'On', '', true], ['off', 'Off', '', false]] }),
+  choice({ id: 'push-news', group: 'notifications', key: 'agentPushNotifEnabled', label: 'Phone: Claude has news for you', about: 'For example, when a long task is done. Needs Remote Control and the Claude app.', def: { label: 'As set in your Claude app' }, choices: [['on', 'On', '', true], ['off', 'Off', '', false]] }),
+  choice({
+    id: 'channel', group: 'notifications', key: 'preferredNotifChannel', label: 'Terminal', about: 'How a terminal tells you that Claude is done or waiting.', same: ['auto'],
+    def: { label: 'Automatic', note: 'A notification or a sound, in the terminals that can.' },
+    choices: [['terminal_bell', 'Sound', 'Rings the bell in any terminal.'], ['iterm2', 'iTerm2'], ['iterm2_with_bell', 'iTerm2 with sound'], ['kitty', 'Kitty'], ['ghostty', 'Ghostty'], ['notifications_disabled', 'Off']],
+  }),
+
+  // ---------- Terminal look ----------
+  choice({ id: 'theme', group: 'terminal', key: 'theme', label: 'Theme', about: 'Colors of Claude in a terminal.', def: { label: 'Default' }, choices: [['auto', 'Match the terminal'], ['dark', 'Dark'], ['light', 'Light'], ['dark-daltonized', 'Dark, colorblind-friendly'], ['light-daltonized', 'Light, colorblind-friendly'], ['dark-ansi', "Dark, terminal's own colors"], ['light-ansi', "Light, terminal's own colors"]], other: (v) => (typeof v === 'string' && v.startsWith('custom:') ? `Custom: ${text(v.slice(7))}` : '') }),
+  { ...toggle({ id: 'vim', group: 'terminal', key: 'editorMode', on: false, label: 'Vim keys', about: 'Vim shortcuts in the message box.' }), read: (s) => ({ id: own(s, 'editorMode') === 'vim' ? 'on' : 'off', isDefault: own(s, 'editorMode') !== 'vim' }), write: (s, id) => put(s, 'editorMode', id === 'on' ? 'vim' : undefined) },
+  choice({ id: 'time', group: 'terminal', key: 'timeFormat', label: 'Time format', about: 'How Claude writes the time.', same: ['auto'], def: { label: 'Automatic' }, choices: [['12-hour', '12-hour'], ['24-hour', '24-hour'], ['24-hour-utc', '24-hour, UTC']] }),
+  toggle({ id: 'motion', group: 'terminal', key: 'prefersReducedMotion', on: false, label: 'Less animation', about: 'Calmer spinner, no flashing.' }),
+  toggle({ id: 'tips', group: 'terminal', key: 'spinnerTipsEnabled', on: true, label: 'Tips while Claude works', about: 'Short tips next to the spinner.' }),
+];
+const GROUPS = [
+  { id: 'model', title: 'Model and thinking', short: 'Model', icon: 'sparkle' },
+  { id: 'answers', title: 'How Claude answers', short: 'Answers', icon: 'chat' },
+  { id: 'permissions', title: 'Permissions', short: 'Permissions', icon: 'shield' },
+  { id: 'memory', title: 'Memory and long chats', short: 'Memory', icon: 'history' },
+  { id: 'notifications', title: 'Notifications', short: 'Notifications', icon: 'bell' },
+  { id: 'terminal', title: 'Terminal look', short: 'Terminal', icon: 'terminal', note: 'Only in a terminal, not in the Claude Code panel' },
+];
+
+/** The person's own output styles: `<config folder>/output-styles/*.md`, as choices. */
+async function ownStyles(folder) {
+  const dir = path.join(folder, 'output-styles');
+  const out = [];
+  for (const f of (await fsp.readdir(dir).catch(() => [])).filter((n) => /\.md$/i.test(n)).sort().slice(0, 50)) {
+    try {
+      const file = path.join(dir, f);
+      const st = await fsp.stat(file);
+      if (!st.isFile() || st.size > 512 * 1024) continue;
+      const { fields } = parseFrontmatter(await fsp.readFile(file, 'utf8'));
+      const name = typeof fields.name === 'string' && fields.name.trim() ? fields.name.trim() : f.slice(0, -3);
+      out.push([name, text(name), typeof fields.description === 'string' ? text(fields.description) : 'Your own style.']);
+    } catch {}
+  }
+  return out;
+}
+/** The settings with the person's own output styles among the choices. */
+function withStyles(styles) {
+  const s = SETTINGS.find((x) => x.styles);
+  const known = new Set([DEFAULT, 'other', ...s.choices.map(([id]) => id)]);
+  const more = styles.filter(([id]) => !known.has(id) && known.add(id));
+  return more.length ? SETTINGS.map((x) => (x === s ? choice({ ...s, choices: [...s.choices, ...more] }) : x)) : SETTINGS;
+}
+
+// ---------- permission rules ----------
+const LISTS = ['allow', 'ask', 'deny'];
+const RULE_KINDS = ['command', 'read', 'edit', 'site', 'own'];
+const rulesOf = (settings, list) => {
+  const l = get(settings, `permissions.${list}`);
+  return Array.isArray(l) ? l.filter((r) => typeof r === 'string') : [];
+};
+/** A rule in plain words; one this doesn't know is shown as written. */
+function ruleText(rule) {
+  const m = /^([A-Za-z]+)(?:\(([\s\S]*)\))?$/.exec(rule.trim());
+  if (m) {
+    const [, tool, what] = m;
+    const all = what === undefined || what === '*' || what === '';
+    if (tool === 'Bash' || tool === 'PowerShell') return all ? 'Run any command' : /^[a-z_]+:/.test(what) && !what.endsWith(':*') && !/\s/.test(what.split(':')[0]) ? rule : `Run ${what.replace(/:\*$/, ' *')}`;
+    if (tool === 'Read' || tool === 'Edit') return all ? `${tool} any file` : `${tool} ${what.replace(/^\/\//, '/')}`;
+    if (tool === 'Write' && all) return 'Write any file';
+    if (tool === 'WebSearch') return 'Search the web';
+    if (tool === 'WebFetch') return all ? 'Open any website' : /^domain:/.test(what) ? `Open ${what.slice(7)}` : rule;
+  }
+  const mcp = /^mcp__([^_](?:.*?[^_])?)__(.+)$/.exec(rule.trim());
+  if (mcp) return mcp[2] === '*' ? `Use anything from ${mcp[1]}` : `Use ${mcp[2]} from ${mcp[1]}`;
+  return rule;
+}
+/** The rule for what a person typed, or null when it can't be one. */
+function makeRule(kind, typed) {
+  const t = typeof typed === 'string' ? typed.trim() : '';
+  if (!t || t.length > 500 || /[\u0000-\u001f]/.test(t)) return null;
+  if (kind === 'command') return `Bash(${t})`;
+  if (kind === 'read' || kind === 'edit') {
+    // One leading slash would mean "inside the settings folder"; a full path is written with two.
+    const p = /^[A-Za-z]:[\\/]/.test(t) ? `//${t[0].toLowerCase()}/${t.slice(3).replace(/\\/g, '/')}` : /^\/(?!\/)/.test(t) ? `/${t}` : t;
+    return `${kind === 'read' ? 'Read' : 'Edit'}(${p})`;
+  }
+  if (kind === 'site') {
+    const host = t.replace(/^[a-z]+:\/\//i, '').split(/[/?#:]/)[0].toLowerCase();
+    return /^(\*\.)?[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host) ? `WebFetch(domain:${host})` : null;
+  }
+  if (kind === 'own') return /^[A-Za-z][\w*-]*(\(.+\))?$/.test(t) ? t : null;
+  return null;
+}
+/** The changed file, or null when there is nothing to change. */
+function changeRule(settings, list, rule, add) {
+  const now = get(settings, `permissions.${list}`);
+  if (now !== undefined && !Array.isArray(now)) throw new Error('bad-value');
+  const has = (now || []).includes(rule);
+  if (has === add) return null;
+  const next = add ? [...(now || []), rule] : now.filter((r) => r !== rule);
+  return put(settings, `permissions.${list}`, next.length ? next : undefined);
+}
+
+module.exports = { DEFAULT, SETTINGS, GROUPS, LISTS, RULE_KINDS, KEEP_DEFAULT, get, put, canonical, ownStyles, withStyles, rulesOf, ruleText, makeRule, changeRule };

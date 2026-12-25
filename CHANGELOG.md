@@ -2,6 +2,18 @@
 
 All notable changes to Account Hub for Claude Code (formerly Account Hub for Claude, and Account Switcher for Claude). Each release groups its changes under **New features**, **Design and usability**, **Fixes**, **Security and privacy** and **Under the hood**.
 
+## 2.20.0 — 2026-12-25
+
+### New features
+- **Claude settings** in the dashboard: change what you can set in a Claude Code chat from one page, for each account. Settings are in six groups: Model and thinking, How Claude answers, Permissions, Memory and long chats, Notifications, and Terminal look.
+- Pick the model, effort and output style (such as Learning or Concise) from a list that says what each choice does. Your own output styles are in the list too.
+- Add and remove permission rules in plain words: Always allowed, Always ask and Never.
+- Each change is saved right away with **Undo**, and **Reset** goes back to Claude Code's default. A setting that the open project or your organization decides says so.
+- Keeping old chats for a shorter time asks first, because Claude Code then deletes the older ones.
+
+### Design and usability
+- A long drop-down in the dashboard opens at the current choice.
+
 ## 2.19.0 — 2026-12-25
 
 ### New features

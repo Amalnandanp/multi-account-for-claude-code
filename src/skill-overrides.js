@@ -110,27 +110,50 @@ async function writeAtomic(file, text) {
   }
 }
 
+/** One change at a time per file, so the sections that share a settings file never overwrite each other's change. */
+const writing = new Map();
+function oneAtATime(file, fn) {
+  const key = path.resolve(file);
+  const run = (writing.get(key) || Promise.resolve()).then(fn);
+  const settled = run.catch(() => {}).then(() => writing.get(key) === settled && writing.delete(key));
+  writing.set(key, settled);
+  return run;
+}
+
+/**
+ * Changes one settings file: edit(value) gets the object in the file and returns the new one, without touching the one
+ * it got. Nothing is written when that says the same, and a missing file isn't made for an empty object.
+ * Returns { file, changed }.
+ */
+function updateSettingsFile(file, edit) {
+  return oneAtATime(file, async () => {
+    const { exists, value, style } = await readSettingsFile(file);
+    const next = edit(value);
+    if (JSON.stringify(next) === JSON.stringify(value) || (!exists && !Object.keys(next).length)) return { file, changed: false };
+    await writeAtomic(file, formatSettings(next, style));
+    return { file, changed: true };
+  });
+}
+
 /**
  * Sets `skillOverrides[name]` in one settings file for each change ({ name, value }; value null removes the entry).
  * An empty map is removed. Returns { file, changed } (changed false when the file already said the same).
  */
-async function writeOverrides(file, changes) {
-  const { exists, value, style } = await readSettingsFile(file);
-  const before = value.skillOverrides;
-  if (before !== undefined && (!before || typeof before !== 'object' || Array.isArray(before))) throw new SettingsFileError(file, 'bad-overrides');
-  const map = { ...(before || {}) };
-  for (const { name, value: v } of changes) {
-    if (v === null || v === undefined) delete map[name];
-    else map[name] = v;
-  }
-  const same = JSON.stringify(map) === JSON.stringify(before || {});
-  if (same) return { file, changed: false };
-  const next = { ...value };
-  if (Object.keys(map).length) next.skillOverrides = map;
-  else delete next.skillOverrides;
-  if (!exists && !next.skillOverrides) return { file, changed: false };
-  await writeAtomic(file, formatSettings(next, style));
-  return { file, changed: true };
+function writeOverrides(file, changes) {
+  return updateSettingsFile(file, (value) => {
+    const before = value.skillOverrides;
+    if (before !== undefined && (!before || typeof before !== 'object' || Array.isArray(before))) throw new SettingsFileError(file, 'bad-overrides');
+    const map = { ...(before || {}) };
+    for (const { name, value: v } of changes) {
+      if (v === null || v === undefined) delete map[name];
+      else map[name] = v;
+    }
+    if (JSON.stringify(map) === JSON.stringify(before || {})) return value;
+    const next = { ...value };
+    if (Object.keys(map).length) next.skillOverrides = map;
+    else delete next.skillOverrides;
+    return next;
+  });
 }
 
 /**
@@ -166,4 +189,4 @@ async function setState(opts) {
   return writeOverrides(file, changes);
 }
 
-module.exports = { STATE_VALUE, STATES, SCOPES, SettingsFileError, targetFile, lockReason, styleOf, readSettingsFile, formatSettings, writeOverrides, plan, setState };
+module.exports = { STATE_VALUE, STATES, SCOPES, SettingsFileError, targetFile, lockReason, styleOf, readSettingsFile, formatSettings, updateSettingsFile, writeOverrides, plan, setState };

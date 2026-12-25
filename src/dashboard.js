@@ -16,6 +16,7 @@ const SECTIONS = [
   { id: 'skills', label: 'Skills', icon: 'sparkle' },
   { id: 'connectors', label: 'Connectors', icon: 'plug' },
   { id: 'plugins', label: 'Plugins', icon: 'package' },
+  { id: 'claude', label: 'Claude settings', icon: 'toggles' },
   { id: 'usage', label: 'Usage', icon: 'usage', later: true },
   { id: 'history', label: 'History', icon: 'history', later: true },
   { id: 'settings', label: 'Settings', icon: 'settings', later: true, divider: true },

@@ -15,6 +15,7 @@ const { createSkillsSection } = require('./skills-section');
 const { createConnectorsSection } = require('./connectors-section');
 const { pluginIcons, accountPlugins } = require('./skills');
 const { createPluginsSection } = require('./plugins-section');
+const { createClaudeSettingsSection } = require('./claude-settings-section');
 const { createPlugins } = require('./plugins');
 const { createStore: createSkillStore } = require('./skill-store');
 const { WEB_KEY } = require('./discover');
@@ -2966,6 +2967,20 @@ function activate(context) {
     },
   });
   context.subscriptions.push(dashboard.registerSection('plugins', pluginsSection, 'plugins.js'));
+  // Claude settings section: the picked account's own settings.json.
+  const claudeSettingsSection = createClaudeSettingsSection({
+    host: {
+      projectFolder: () => openFolders()[0] || '',
+      run: async (acc, args) => (fullAccount(acc) ? runInEmptyFolder(fullAccount(acc), args, { timeout: 20000 }) : undefined),
+      signedIn: (acc) => {
+        const full = fullAccount(acc);
+        return !!full && accountInfo(full).signedIn && !isExpired(full);
+      },
+      openFile: (file) => vscode.commands.executeCommand('vscode.open', vscode.Uri.file(file)),
+      changed: () => dashboard.section === 'claude' && dashboard.load('claude'),
+    },
+  });
+  context.subscriptions.push(claudeSettingsSection, dashboard.registerSection('claude', claudeSettingsSection, 'claude-settings.js'));
   // Right side, low priority: it sits near the right edge and doesn't move when other items (line, language) come and go.
   const bar = vscode.window.createStatusBarItem('claudeMultiAccount.status', vscode.StatusBarAlignment.Right, -100);
   bar.name = 'Account Hub for Claude Code';
