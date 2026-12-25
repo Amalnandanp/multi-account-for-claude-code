@@ -11,6 +11,7 @@ All notable changes to Account Hub for Claude Code (formerly Account Hub for Cla
 ### Design and usability
 - **Discover skills** has ten quick searches. Its button puts the cursor in the search box, and lights the box up when the tab is already open.
 - The account menu in the dashboard keeps the same width for every account name, so the buttons beside it no longer move when you pick another account.
+- With only one account, the dashboard no longer shows the account box or the **Share skills** tab, as there is nothing to pick or share with.
 
 ### Security and privacy
 - **Connectors** reads its list from Claude Code's own `claude mcp list`, which checks each web connector. It runs in an empty private folder, so it starts no program on your computer. Addresses, commands and keys from that list are never shown.

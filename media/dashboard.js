@@ -51,16 +51,14 @@
   function picker() {
     const list = state.accounts;
     const a = list.find((x) => x.id === state.accountId);
-    if (!a) return '';
+    // One account: nothing to pick, and everything here is its own.
+    if (!a || list.length < 2) return '';
     // Which account is shown, not which one Claude Code uses: no Active pill here, the shown one is shaded in the menu.
     const row = (x) =>
       `<span class="av" aria-hidden="true">${esc(x.initials)}</span><span class="nm">${esc(x.label)}</span>`;
     const items = list
       .map((x) => `<button type="button" role="menuitemradio" aria-checked="${x.id === a.id}" data-act="pick" data-id="${esc(x.id)}">${row(x)}</button>`)
       .join('');
-    const many = list.length > 1;
-    // One account: nothing to pick, so the same box shows its name with no arrow and is not a button.
-    if (!many) return `<div class="dash-picker"><span class="dash-pick dash-one">${row(a)}</span></div>`;
     return `
       <div class="dash-picker">
         <button type="button" class="dash-pick" data-act="menu" aria-haspopup="menu" aria-expanded="${menuOpen}"

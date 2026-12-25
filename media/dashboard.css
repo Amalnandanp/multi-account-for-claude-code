@@ -65,11 +65,10 @@ body.vscode-high-contrast .nav-item.on, body.vscode-high-contrast-light .nav-ite
 .dash-refreshed.bad { color: var(--error); }
 .dash-head .icon-btn.done { color: var(--ink); }
 
-/* With several accounts the box keeps one width, so the buttons before it never move when another account is picked. */
-.dash-picker { position: relative; min-width: 0; }
-.dash-picker:has(> button) { flex: none; width: 160px; }
-.dash-picker > button.dash-pick { width: 100%; max-width: none; }
-button.dash-pick .nm { flex: 1; min-width: 0; text-align: left; }
+/* Shown with several accounts only. The box keeps one width, so the buttons before it never move when another account is picked. */
+.dash-picker { position: relative; flex: none; width: 160px; }
+.dash-picker > .dash-pick { width: 100%; max-width: none; }
+.dash-pick .nm { flex: 1; min-width: 0; text-align: left; }
 .dash-pick {
   box-sizing: border-box;
   height: 28px;
@@ -85,9 +84,7 @@ button.dash-pick .nm { flex: 1; min-width: 0; text-align: left; }
   font-size: 11px;
   cursor: pointer;
 }
-/* One account: the same box, but nothing to click. */
-.dash-one { padding-right: 10px; cursor: default; }
-button.dash-pick:hover { border-color: var(--lilac); }
+.dash-pick:hover { border-color: var(--lilac); }
 .dash-pick:focus-visible { outline: 1px solid var(--vscode-focusBorder, var(--lilac)); outline-offset: 1px; }
 .dash-pick .nm { overflow: hidden; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
 .dash-pick .chev { display: inline-flex; flex: none; color: var(--muted); transform: rotate(90deg); }

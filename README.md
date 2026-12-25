@@ -107,7 +107,7 @@ History starts when you install the extension and is kept for 10 weeks. While yo
 
 ![The dashboard's Skills section. The list shows each skill with its runs, when it last ran and a state menu, grouped into Project, Design plugin and Personal, beside the details of deploy-check, with Create skill and Discover skills buttons at the top. Next to it, Discover skills with search results for changelog, their installs and stars and an Install button, and the Share skills table with Work and Personal: Has it, Copy here and Different copy. Handwritten notes: every skill your account can use, see how often each one runs, switch any skill on or off, find new skills and install them, copy a skill to your other account.](images/readme/feature-dashboard.webp)
 
-Click **Open Dashboard** under your accounts to open Account Hub in an editor tab. It has **Skills** and **Connectors**; the sections marked **Later** come in later versions. Pick an account at the top to see what it can use.
+Click **Open Dashboard** under your accounts to open Account Hub in an editor tab. It has **Skills** and **Connectors**; the sections marked **Later** come in later versions. With two or more accounts, pick one at the top to see what it can use.
 
 **Skills**
 
@@ -116,7 +116,7 @@ Click **Open Dashboard** under your accounts to open Account Hub in an editor ta
 - **Create skill:** Choose **Account**, **Project** or **Local** (one copy for all your accounts), then **Open chat**. A Claude chat opens with the request filled in; nothing is sent until you send it.
 - **Review:** Claude lists a skill's problems, what's missing and what can be removed, then changes only what you pick. Plugin skills get a report only.
 - **Checks:** Shows which copy Claude Code uses when two skills share a name, skill files it can't read or load, skills that run commands, and how much of the room for the skill list is used.
-- **Share skills:** Shows your personal skills against every account. **Copy here** copies a skill to an account that doesn't have it. A different copy is replaced only after you confirm, and the old one is kept in a folder beside it.
+- **Share skills:** With two or more accounts, this shows your personal skills against every account. **Copy here** copies a skill to an account that doesn't have it. A different copy is replaced only after you confirm, and the old one is kept in a folder beside it.
 - **Discover skills:** Search Claude Code's plugins, skills.sh or both, or start with a quick search such as **UI design** or **Code review**. See what a skill does, who made it, its installs, stars and last update, read its SKILL.md, then install it for the account, the project or all your accounts.
 - **Delete:** Move a personal skill to the Trash, after a question. If several accounts use one copy, choose this account only or all of them. For a skill you uploaded to claude.ai, **Delete** in its claude.ai row opens your skills there.
 - **Upload to claude.ai:** Pack a personal skill into a ZIP and open your skills on claude.ai, where you pick it. The extension never signs in to claude.ai or uploads anything itself.

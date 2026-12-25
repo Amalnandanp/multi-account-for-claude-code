@@ -210,11 +210,11 @@ write(path.join(W, 'notes.md'), 'loose file\n');
     await section.onMessage({ type: 'skills:copy-to', to: 'p', names: 'code-review' }, acc, dash);
     await section.onMessage({ type: 'skills:copy-to', to: 'p', names: [{ toString: () => 'x' }] }, acc, dash);
     assert.deepStrictEqual(snapshot(tmp), snap, 'nothing was written');
-    // Without an account list only the shown account is compared.
+    // With one account there is no Share skills.
     const solo = createSkillsSection({ host: { ...host, accounts: undefined }, cache });
     let soloData = null;
     await solo.onMessage({ type: 'skills:tab', tab: 'across' }, acc, { load: async () => (soloData = await solo.load(acc)) });
-    assert.strictEqual(soloData.across.accounts.length, 1);
+    assert(soloData.tab === 'list' && soloData.canShare === false && !('across' in soloData));
     // Back to the list.
     await section.onMessage({ type: 'skills:tab', tab: 'list' }, acc, dash);
     assert.strictEqual(last.tab, 'list');
@@ -364,6 +364,12 @@ write(path.join(W, 'notes.md'), 'loose file\n');
     assert(view.render({ ...v(), data: { ...base, tab: 'across', acrossError: 'No <read>' } }).includes('No &lt;read&gt;'), 'error');
     assert(view.render({ ...v(), data: { ...base, across: { accounts: [acc2[0]], rows: [], counts: {} } } }).includes('Add another account'), 'one account');
 
+    // One account: the tab is gone, and an open one falls back to All skills.
+    html = view.render({ ...v(), data: { ...base, tab: 'list', canShare: false } });
+    assert(!html.includes('Share skills') && /data-id="all"[^>]*aria-selected="true"/.test(html));
+    fire('click', { target: target({ act: 'skills-tab', id: 'across' }) });
+    posted.length = 0;
+    view.render(v());
     // Switching tabs tells the host, and the list comes back.
     fire('click', { target: target({ act: 'skills-tab', id: 'list' }) });
     assert.deepStrictEqual(posted.splice(0), [{ type: 'skills:tab', tab: 'list' }]);

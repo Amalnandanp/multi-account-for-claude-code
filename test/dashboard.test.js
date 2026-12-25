@@ -325,6 +325,8 @@ const last = (p, type) => [...p.sent].reverse().find((m) => m.type === type);
     tick();
     click(target({ act: 'nav', id: 'skills' }));
     assert.deepStrictEqual(plain(posted.pop()), { type: 'nav', id: 'skills' });
+    send({ ...state, accounts: state.accounts.slice(0, 1) });
+    assert(!app.innerHTML.includes('dash-pick') && app.innerHTML.includes('data-act="refresh"'), 'one account: no account box');
     send({ ...state, accounts: [] , accountId: '' });
     assert(app.innerHTML.includes('Add an account in the side panel'), 'no accounts: a pointer to the side panel');
     console.log('PASS the webview draws the menu, picker and section, escapes names and sends the right messages');

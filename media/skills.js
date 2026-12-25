@@ -485,11 +485,11 @@
     return `<div class="sk-checks">${roomCard}${clashCard}${problemCard}${safetyCard}${clear}</div>`;
   }
 
-  /** All skills | Checks | Share skills. The host only reads the other accounts while Share skills shows. */
+  /** All skills | Checks | Share skills (with two or more accounts) | Discover skills. The host only reads the other accounts while Share skills shows. */
   function tabs(d, esc) {
     const tab = (id, label, n) =>
       `<button type="button" class="sk-tab${ui.tab === id ? ' on' : ''}" role="tab" data-act="skills-tab" data-id="${esc(id)}" aria-selected="${ui.tab === id}">${esc(label)}${n ? `<span class="sk-tab-count">${esc(count(n))}</span>` : ''}</button>`;
-    return `<div class="sk-tabs" role="tablist" aria-label="Skills views">${tab('all', 'All skills', d.skills.length)}${tab('checks', 'Checks', d.checks ? d.checks.count : 0)}${tab('across', 'Share skills')}${d.canPlugins ? tab('discover', 'Discover skills') : ''}</div>`;
+    return `<div class="sk-tabs" role="tablist" aria-label="Skills views">${tab('all', 'All skills', d.skills.length)}${tab('checks', 'Checks', d.checks ? d.checks.count : 0)}${d.canShare === false ? '' : tab('across', 'Share skills')}${d.canPlugins ? tab('discover', 'Discover skills') : ''}</div>`;
   }
 
   /** The Skill runs cell: uses in the window and when it last ran; who started it in the tooltip. */
@@ -861,6 +861,8 @@
     // Another account may not have the plugin whose filter is on.
 
     if (!ui.tab) ui.tab = d.tab === 'across' || (d.tab === 'discover' && d.canPlugins) ? d.tab : 'all';
+    // Share skills needs two accounts: when the others are removed, its tab goes too.
+    if (ui.tab === 'across' && d.canShare === false) ui.tab = 'all';
     // A new answer from the host ends a plugin change in progress.
     if (ui.pluginBusy && d.note && String(d.note.id).startsWith('plugin-')) ui.pluginBusy = '';
     if (ui.tab === 'discover') return `<div class="sk sk-on-discover" data-scroll="discover-page">${tabs(d, esc)}${window.SkillsDiscover ? window.SkillsDiscover.render(v) : ''}${newDialog(d, esc, icon)}</div>`;
