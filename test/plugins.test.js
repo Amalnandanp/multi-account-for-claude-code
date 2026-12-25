@@ -49,6 +49,13 @@ Projected token cost
   put('acc/plugins/cache/away/.claude-plugin/plugin.json', { name: 'away' });
   put('acc/plugins/cache/firm/.claude-plugin/plugin.json', { name: 'firm' });
   put('acc/plugins/synced/org_acc/design/.claude-plugin/plugin.json', { name: 'design', displayName: 'Design kit' });
+  // Uploaded to claude.ai: a single skill isn't a plugin to the person; a bundle is.
+  for (const n of ['coach', 'bundle']) {
+    put(`acc/plugins/synced/org_acc/${n}.meta.json`, { marketplace_kind: 'account_uploads' });
+    put(`acc/plugins/synced/org_acc/${n}/.claude-plugin/plugin.json`, { name: n });
+    put(`acc/plugins/synced/org_acc/${n}/skills/${n}/SKILL.md`, '---\nname: x\n---\n');
+  }
+  put('acc/plugins/synced/org_acc/bundle/agents/a.md', 'a');
   put('shop/x', '');
   put('shop/.claude/settings.json', { enabledPlugins: { 'local@m': true, 'flip@m': false } });
   put('acc/plugins/cache/flip/.claude-plugin/plugin.json', { name: 'flip' });
@@ -69,7 +76,7 @@ Projected token cost
   const open = process.platform === 'win32' ? project : link;
   const read = () => accountPlugins({ account: { configDir: base }, workspaceFolders: [open], home: tmp, managedDir: path.join(tmp, 'managed') });
   const got = await read();
-  assert.deepStrictEqual(got.plugins.map((p) => p.name).sort(), ['design', 'firm', 'flip', 'local', 'tools'], "another project's plugin isn't listed");
+  assert.deepStrictEqual(got.plugins.map((p) => p.name).sort(), ['bundle', 'design', 'firm', 'flip', 'local', 'tools'], "another project's plugin and an uploaded skill aren't listed");
   const tools = got.plugins.find((p) => p.name === 'tools');
   assert.deepStrictEqual([tools.about, tools.version, tools.enabled, tools.parts], ['Tools for work', '1.2.0', true, { skills: 2, agents: 1, hooks: 2, connectors: 2, languages: 0 }]);
   const kind = (n) => {
@@ -139,7 +146,7 @@ Projected token cost
   const say = (m) => section.onMessage(m, acc, dash);
   const row = (t) => last.groups.flatMap((g) => g.rows).find((r) => r.title === t);
   await dash.load();
-  assert.deepStrictEqual([last.checking, last.groups.map((g) => `${g.id} ${g.rows.length}`)], [true, ['claudeai 1', 'added 3', 'company 1']], "the account's own show before Claude Code answers");
+  assert.deepStrictEqual([last.checking, last.groups.map((g) => `${g.id} ${g.rows.length}`)], [true, ['claudeai 2', 'added 3', 'company 1']], "the account's own show before Claude Code answers");
   slowBuiltIn();
   while (last.checking) await new Promise((r) => setTimeout(r, 1));
   assert.strictEqual(last.groups[3].rows.length, 2);

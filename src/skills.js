@@ -1144,7 +1144,9 @@ async function accountPlugins(opts = {}) {
       return { ...p, enabled: p.enabled !== false, name: info.name, label: info.label, byClaude: info.byClaude, about: text(info.manifest.description, 1000), version: text(info.manifest.version, 40), icon: await iconOf(p, info), parts: await pluginCounts(p.installPath, info) };
     })
   );
-  return { plugins, unread: errors.length };
+  // A skill the person uploaded to claude.ai comes wrapped as a plugin with that one skill; it is listed in Skills.
+  const isSkill = (p) => p.uploaded && p.parts.skills === 1 && !p.parts.agents && !p.parts.hooks && !p.parts.connectors && !p.parts.languages;
+  return { plugins: plugins.filter((p) => !isSkill(p)), unread: errors.length };
 }
 
 module.exports = {
