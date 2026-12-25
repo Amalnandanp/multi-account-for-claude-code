@@ -5,14 +5,20 @@ All notable changes to Account Hub for Claude Code (formerly Account Hub for Cla
 ## 2.20.0 — 2026-12-25
 
 ### New features
-- **Claude settings** in the dashboard: change what you can set in a Claude Code chat from one page, for each account. Settings are in six groups: Model and thinking, How Claude answers, Permissions, Memory and long chats, Notifications, and Terminal look.
-- Pick the model, effort and output style (such as Learning or Concise) from a list that says what each choice does. Your own output styles are in the list too.
+- **Claude settings** in the dashboard: change what you can set in a Claude Code chat from one page, for each account. **Everyday** has the choices people make most, with your setup in one sentence. **All settings** has everything, in six groups, and **Changed by you** only what you changed.
+- **Setups.** One click sets the models and effort for a kind of work: **Everyday coding**, **Plan, then build**, **Hard problems**, **Design and writing** or **Save my limit**. **Save as my setup** keeps your own, for every account.
+- **Which model does what.** Pick the main model, the planner for Plan mode and the model of Claude's helpers (subagents). The choices of the setup you picked say **(recommended)**, and a choice that wouldn't work says why. The advisor shows for accounts that have one set, with the day Claude Code turns it off.
+- **Latest advice from the Claude docs** shows when something about the models changes, and goes away by itself.
+- Pick the effort, starting mode and output style (such as Learning or Concise). Your own output styles are in the list too. When a style is set only in a project, the page says which one.
 - Add and remove permission rules in plain words: Always allowed, Always ask and Never.
 - Each change is saved right away with **Undo**, and **Reset** goes back to Claude Code's default. A setting that the open project or your organization decides says so.
 - Keeping old chats for a shorter time asks first, because Claude Code then deletes the older ones.
 
 ### Design and usability
 - A long drop-down in the dashboard opens at the current choice.
+
+### Security and privacy
+- While **Claude settings** is open, the extension reads one small public file from its own GitHub repository at most once a day, for new models, setups and advice. No account details are sent, and without internet the copy in the extension is used.
 
 ## 2.19.0 — 2026-12-25
 

@@ -76,16 +76,62 @@ function canonical(model) {
 /** The entry of `modelSettings` for a model, whichever way its name is written there. */
 const entryOf = (settings, model) => Object.keys(isObject(own(settings, 'modelSettings')) ? settings.modelSettings : {}).find((k) => canonical(k) === model) || model;
 const LEVELS = [['low', 'Low', 'Fastest. For small, clear tasks.'], ['medium', 'Medium', 'Less thinking, uses less of your limit.'], ['high', 'High', 'More thinking for harder work.'], ['xhigh', 'Extra high', 'The most thinking you can save. Uses the most of your limit.']];
+const HELPERS = 'CLAUDE_CODE_SUBAGENT_MODEL';
+const EVERY = 'CLAUDE_CODE_SUBAGENT_MODEL_FORCE';
+const PLANS = /^opusplan(\[1m\])?$/;
+const BUILDS = /^sonnet(\[1m\])?$/;
+const isYes = (v) => v === true || v === 1 || /^(1|true|yes|on)$/i.test(typeof v === 'string' ? v.trim() : '');
+const modelLabel = (v) => (typeof v === 'string' ? `${modelName(v.replace(/\[1m\]$/, ''))}${/\[1m\]$/.test(v) ? ' (1M context)' : ''}`.replace(/^[a-z]/, (c) => c.toUpperCase()) : '');
+/** The main model of "opusplan" is Sonnet: Opus only plans (the Planner setting). */
+const mainModel = (s) => ({
+  ...s,
+  read: (settings) => s.read(PLANS.test(own(settings, 'model')) ? { model: settings.model.replace(/^opusplan/, 'sonnet') } : settings),
+  write: (settings, id) => (id === 'sonnet' && PLANS.test(own(settings, 'model')) ? settings : s.write(settings, id)),
+});
+const ADVISORS = [['sonnet', 'Sonnet', 'A second look that costs less.'], ['opus', 'Opus', 'Guides plans and hard moments.'], ['fable', 'Fable', 'The most capable. May use paid usage credits.']];
 const NO_CREDIT = { commit: '', pr: '', sessionUrl: false };
 
 const SETTINGS = [
   // ---------- Model and thinking ----------
-  choice({
-    id: 'model', group: 'model', key: 'model', label: 'Model', about: 'The model new chats start with.', same: ['default'],
-    def: { note: 'What Claude Code picks for your plan.' },
-    choices: [['opus', 'Opus', 'For hard work.'], ['sonnet', 'Sonnet', 'For everyday work. Uses less of your limit.'], ['haiku', 'Haiku', 'The fastest, for small tasks.'], ['fable', 'Fable', 'The most capable. May use paid usage credits.'], ['opusplan', 'Opus to plan, Sonnet to build', 'Opus in plan mode, Sonnet for the rest.']],
-    other: (v) => (typeof v === 'string' ? `${modelName(v)}${/\[1m\]$/.test(v) ? ' (1M context)' : ''}`.replace(/^[a-z]/, (c) => c.toUpperCase()) : ''),
-  }),
+  mainModel(
+    choice({
+      id: 'model', group: 'model', key: 'model', label: 'Main model', about: 'Does the work. New chats start with it.', same: ['default'], models: true,
+      def: { note: 'What Claude Code picks for your plan.' },
+      choices: [['opus', 'Opus', 'For hard work.'], ['sonnet', 'Sonnet', 'For everyday work.'], ['haiku', 'Haiku', 'The fastest, for small tasks.'], ['fable', 'Fable', 'The most capable. May use paid usage credits.']],
+      other: modelLabel,
+    })
+  ),
+  {
+    // "opusplan" is one value in the file, shown as two choices: Sonnet does the work and Opus plans it.
+    id: 'planner', group: 'model', key: 'model', label: 'Planner', kind: 'choice', about: 'Thinks the work through in Plan mode.',
+    options: (settings) => {
+      const main = own(settings || {}, 'model');
+      const can = main === undefined || !settings || PLANS.test(main) || BUILDS.test(main);
+      return [{ id: DEFAULT, label: 'Same as main', note: 'Your main model also plans.' }, { id: 'opus', label: 'Opus', note: 'Opus thinks the plan through, then Sonnet builds it. Only in Plan mode.', ...(settings && (!can || main === undefined) && { off: /opus/i.test(String(main)) ? 'Your main model is already Opus.' : 'An Opus planner works only with Sonnet as the main model.' }) }];
+    },
+    read: (settings) => ({ id: PLANS.test(own(settings, 'model')) ? 'opus' : DEFAULT }),
+    write(settings, id) {
+      const main = own(settings, 'model');
+      if (id === 'opus') return BUILDS.test(main) || PLANS.test(main) ? put(settings, 'model', main.replace(/^sonnet/, 'opusplan')) : null;
+      return id !== DEFAULT ? null : PLANS.test(main) ? put(settings, 'model', main.replace(/^opusplan/, 'sonnet')) : settings;
+    },
+  },
+  (() => {
+    const s = choice({
+      id: 'helpers', group: 'model', key: `env.${HELPERS}`, label: 'Helpers', about: 'Do side tasks that Claude hands out (subagents).', same: ['inherit', ''], models: true,
+      def: { label: 'Same as main', note: 'Helpers use your main model.' },
+      choices: [['opus', 'Opus', ''], ['sonnet', 'Sonnet', ''], ['haiku', 'Haiku', '']],
+      other: modelLabel,
+    });
+    // Without a model of its own, "for every helper" has nothing to say.
+    return { ...s, write: (settings, id) => (id === DEFAULT ? put(put(settings, `env.${HELPERS}`, undefined), `env.${EVERY}`, undefined) : s.write(settings, id)) };
+  })(),
+  {
+    id: 'every', group: 'model', key: `env.${EVERY}`, label: 'Use it for every helper', kind: 'toggle', about: "Also for the helpers that look through your code or plan, and those with a model of their own.",
+    hidden: (settings) => !get(settings, `env.${HELPERS}`) && !isYes(get(settings, `env.${EVERY}`)),
+    read: (settings) => ({ id: isYes(get(settings, `env.${EVERY}`)) ? 'on' : 'off', isDefault: !isYes(get(settings, `env.${EVERY}`)) }),
+    write: (settings, id) => (id === 'on' ? put(settings, `env.${EVERY}`, '1') : id === 'off' || id === DEFAULT ? put(settings, `env.${EVERY}`, undefined) : null),
+  },
   {
     id: 'effort', group: 'model', key: 'modelSettings', label: 'Effort', kind: 'choice', needsModel: true,
     about: 'How much Claude thinks before it answers.',
@@ -109,12 +155,16 @@ const SETTINGS = [
     },
   },
   {
-    id: 'advisor', group: 'model', key: 'advisorModel', label: 'Advisor', kind: 'advisor',
-    // Claude Code retires it, so it can only be turned off here, and shows only while one is set.
+    id: 'advisor', group: 'model', key: 'advisorModel', label: 'Advisor', kind: 'choice', about: 'A second model Claude asks at hard moments.',
+    // Claude Code retires it, so it shows only while one is set.
     hidden: (settings) => typeof own(settings, 'advisorModel') !== 'string',
-    warn: 'Claude Code is retiring the advisor. For Claude subscriptions it turns off on January 5, 2027.',
-    read: (settings) => ({ id: 'other', isDefault: true, label: modelName(settings.advisorModel).replace(/^[a-z]/, (c) => c.toUpperCase()) }),
-    write: (settings, id) => (id === DEFAULT ? put(settings, 'advisorModel', undefined) : null),
+    options: () => [{ id: DEFAULT, label: 'Off', note: 'Claude works with your main model alone.' }, ...ADVISORS.map(([id, label, note]) => ({ id, label, note }))],
+    read(settings) {
+      const v = own(settings, 'advisorModel');
+      if (typeof v !== 'string') return { id: DEFAULT };
+      return ADVISORS.some(([id]) => id === v) ? { id: v } : { id: 'other', label: modelLabel(v) };
+    },
+    write: (settings, id) => (id === DEFAULT ? put(settings, 'advisorModel', undefined) : ADVISORS.some(([x]) => x === id) ? put(settings, 'advisorModel', id) : null),
   },
   toggle({ id: 'fast', group: 'model', key: 'fastMode', on: false, label: 'Fast mode', about: 'Faster answers from the models that support it.', warn: 'On a Claude plan it uses paid usage credits.' }),
   toggle({ id: 'summaries', group: 'model', key: 'showThinkingSummaries', on: false, label: 'Show thinking summaries', about: 'See a summary of what Claude thought about when you open its thinking.' }),
@@ -197,12 +247,65 @@ async function ownStyles(folder) {
   }
   return out;
 }
-/** The settings with the person's own output styles among the choices. */
-function withStyles(styles) {
-  const s = SETTINGS.find((x) => x.styles);
-  const known = new Set([DEFAULT, 'other', ...s.choices.map(([id]) => id)]);
-  const more = styles.filter(([id]) => !known.has(id) && known.add(id));
-  return more.length ? SETTINGS.map((x) => (x === s ? choice({ ...s, choices: [...s.choices, ...more] }) : x)) : SETTINGS;
+/** The settings with the person's own output styles and the guide's models among the choices. */
+function withChoices(styles, models = []) {
+  const more = (s, extra) => {
+    const known = new Set([DEFAULT, 'other', ...s.choices.map(([id]) => id)]);
+    return extra.filter(([id]) => !known.has(id) && known.add(id));
+  };
+  const noted = new Map(models.map((m) => [m.id, m]));
+  return SETTINGS.map((s) => {
+    if (s.styles && styles.length) return choice({ ...s, choices: [...s.choices, ...more(s, styles)] });
+    if (!s.models || !models.length) return s;
+    const choices = [...s.choices.map(([id, label, note]) => [id, label, (s.id === 'model' && noted.has(id) && noted.get(id).note) || note]), ...more(s, models.map((m) => [m.id, m.label, m.note]))];
+    const next = choice({ ...s, choices });
+    if (s.id === 'model') return mainModel(next);
+    const { read, options, write } = next;
+    return { ...s, choices, read, options, write: (settings, id) => (id === DEFAULT ? s.write(settings, id) : write(settings, id)) };
+  });
+}
+
+// ---------- setups: a model, effort, helpers and starting mode picked together ----------
+const MODES = ['default', 'auto', 'acceptEdits', 'plan'];
+const EFFORT = SETTINGS.find((s) => s.id === 'effort');
+const str = (v) => (typeof v === 'string' && v.trim() && v.length <= 100 ? v.trim() : undefined);
+/** What the file says now, as a setup. A starting mode that skips checks is never part of one. */
+function setupOf(settings, ctx) {
+  const e = EFFORT.read(settings, ctx).id;
+  const mode = get(settings, 'permissions.defaultMode');
+  const model = str(own(settings, 'model'));
+  const helpers = str(get(settings, `env.${HELPERS}`));
+  const out = { model: model === 'default' ? undefined : model, effort: LEVELS.some(([id]) => id === e) ? e : undefined, helpers: helpers === 'inherit' ? undefined : helpers, every: isYes(get(settings, `env.${EVERY}`)) || undefined, mode: MODES.includes(mode) ? mode : undefined };
+  return Object.fromEntries(Object.entries(out).filter(([, v]) => v !== undefined));
+}
+/** Is this setup what the file says? A setup that says nothing about the mode fits every mode but Plan. */
+function fits(settings, set, ctx) {
+  const now = setupOf(settings, ctx);
+  if (EFFORT.read(settings, ctx).id === 'other') return false;
+  const mode = get(settings, 'permissions.defaultMode');
+  return ['model', 'effort', 'helpers', 'every'].every((k) => now[k] === set[k]) && (set.mode ? mode === set.mode : mode !== 'plan');
+}
+/** The file with a setup's model, helpers and mode; its effort is saved apart, for the model that name stands for. */
+function applySetup(settings, set) {
+  let v = put(settings, 'model', set.model);
+  v = put(v, `env.${HELPERS}`, set.helpers);
+  v = put(v, `env.${EVERY}`, set.every ? '1' : undefined);
+  if (set.mode || get(v, 'permissions.defaultMode') === 'plan') v = put(v, 'permissions.defaultMode', set.mode);
+  return v;
+}
+/** An own setup as it was kept, or null. */
+function cleanSetup(s) {
+  if (!isObject(s) || !isObject(s.set) || typeof s.id !== 'string' || !str(s.title)) return null;
+  const { model, effort, helpers, every, mode } = s.set;
+  const set = { model: str(model), effort: LEVELS.some(([id]) => id === effort) ? effort : undefined, helpers: str(helpers), every: every === true || undefined, mode: MODES.includes(mode) ? mode : undefined };
+  return { id: s.id, title: text(s.title).slice(0, 30), set: Object.fromEntries(Object.entries(set).filter(([, v]) => v !== undefined)) };
+}
+/** "Opus plans, Sonnet builds, high effort" */
+function setupAbout(set) {
+  const parts = [PLANS.test(set.model || '') ? 'Opus plans, Sonnet builds' : set.model ? modelLabel(set.model) : 'Default model'];
+  if (set.effort) parts.push(`${LEVELS.find(([id]) => id === set.effort)[1].toLowerCase()} effort`);
+  if (set.helpers) parts.push(`${modelLabel(set.helpers)} helpers`);
+  return parts.join(', ');
 }
 
 // ---------- permission rules ----------
@@ -255,4 +358,4 @@ function changeRule(settings, list, rule, add) {
   return put(settings, `permissions.${list}`, next.length ? next : undefined);
 }
 
-module.exports = { DEFAULT, SETTINGS, GROUPS, LISTS, RULE_KINDS, KEEP_DEFAULT, get, put, canonical, ownStyles, withStyles, rulesOf, ruleText, makeRule, changeRule };
+module.exports = { DEFAULT, SETTINGS, GROUPS, LISTS, RULE_KINDS, KEEP_DEFAULT, get, put, canonical, ownStyles, withChoices, modelLabel, setupOf, fits, applySetup, cleanSetup, setupAbout, rulesOf, ruleText, makeRule, changeRule };

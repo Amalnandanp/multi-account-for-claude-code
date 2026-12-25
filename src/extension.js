@@ -16,6 +16,7 @@ const { createConnectorsSection } = require('./connectors-section');
 const { pluginIcons, accountPlugins } = require('./skills');
 const { createPluginsSection } = require('./plugins-section');
 const { createClaudeSettingsSection } = require('./claude-settings-section');
+const { createModelGuide } = require('./model-guide');
 const { createPlugins } = require('./plugins');
 const { createStore: createSkillStore } = require('./skill-store');
 const { WEB_KEY } = require('./discover');
@@ -2969,8 +2970,12 @@ function activate(context) {
   context.subscriptions.push(dashboard.registerSection('plugins', pluginsSection, 'plugins.js'));
   // Claude settings section: the picked account's own settings.json.
   const claudeSettingsSection = createClaudeSettingsSection({
+    guide: createModelGuide({ state: context.globalState }),
     host: {
       projectFolder: () => openFolders()[0] || '',
+      projects: (acc) => Object.keys((fullAccount(acc) && readConfig(fullAccount(acc)) || {}).projects || {}),
+      state: context.globalState,
+      openUrl: (url) => safeUrl(url) && vscode.env.openExternal(vscode.Uri.parse(url, true)),
       run: async (acc, args) => (fullAccount(acc) ? runInEmptyFolder(fullAccount(acc), args, { timeout: 20000 }) : undefined),
       signedIn: (acc) => {
         const full = fullAccount(acc);

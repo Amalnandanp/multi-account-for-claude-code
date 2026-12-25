@@ -1,12 +1,19 @@
-// Claude settings section of the dashboard: the picked account's Claude Code settings in groups that open and close, each
-// with a drop-down or a checkbox that saves at once. Data comes from src/claude-settings-section.js; controls send
+// Claude settings section of the dashboard, three tabs: Everyday (the setup in one sentence, advice from the Claude docs
+// when there is any, setups, which model does what, and the choices people make most), All settings and Changed by you
+// (cards). Every control saves at once. Data comes from src/claude-settings-section.js; controls send
 // { type: 'settings:set', id, value }, { type: 'settings:reset', id }, { type: 'settings:undo', id },
-// { type: 'settings:rule-add', list, kind, text } or { type: 'settings:rule-remove', list, rule }, never a path.
+// { type: 'settings:setup' | 'settings:setup-remove' | 'settings:advice-open' | 'settings:advice-close', id },
+// { type: 'settings:setup-save', title }, { type: 'settings:rule-add', list, kind, text } or
+// { type: 'settings:rule-remove', list, rule }, never a path.
 // Keeping old chats for a shorter time deletes chats, so that one asks first.
 (function () {
   'use strict';
-  const START = { q: '', group: 'all', only: 'all', ask: null, rules: false, adding: null, sent: false, before: 0 };
-  const ui = { ...START, account: '', closed: new Set(), closedNote: 0 };
+  const START = { q: '', ask: null, rules: false, adding: null, sent: false, before: 0, naming: null };
+  const ui = { ...START, tab: 'everyday', account: '', closedNote: 0 };
+  /** The choices each row of buttons shows; the rest are under More. */
+  const SHOW = { model: ['default', 'opus', 'sonnet', 'haiku'], helpers: ['default', 'opus', 'sonnet', 'haiku'], advisor: ['default', 'sonnet', 'opus', 'fable'], effort: ['default', 'low', 'medium', 'high'], mode: ['default', 'auto', 'plan'], style: ['default', 'Concise', 'Learning'] };
+  const ROLES = ['model', 'planner', 'helpers', 'advisor'];
+  const LEFT = ['model', 'answers', 'permissions'];
   const LIST_ABOUT = { allow: 'Claude does these without asking.', ask: 'Claude asks each time.', deny: "Claude can't do these." };
   const KINDS = [
     ['command', 'Run a command', 'npm test', 'Only this exact command. End it with a space and * to include anything after it, such as npm test *'],
@@ -20,40 +27,32 @@
 
   const rowsOf = (d) => d.groups.flatMap((g) => g.rows);
   const rowOf = (id) => rowsOf(view.data).find((r) => r.id === id);
-  const filtering = () => !!ui.q.trim() || ui.only !== 'all' || ui.group !== 'all';
-  const isOpen = (id) => filtering() || !ui.closed.has(id);
   const optionLabel = (r, id) => ((r.options || []).find((o) => o.id === id) || {}).label || r.other || id;
 
-  function toolbar(d, v) {
-    const { esc, icon } = v;
-    const chip = (id, label) => `<button type="button" class="sk-chip${ui.group === id ? ' on' : ''}" data-act="cs-chip" data-id="${id}" aria-pressed="${ui.group === id}">${esc(label)}</button>`;
-    return `
-      <div class="sk-toolbar">
-        <span class="sk-search-box">${icon('search', 'xs')}<input type="search" class="sk-search" data-act="cs-search" placeholder="Search settings" aria-label="Search settings" value="${esc(ui.q)}" spellcheck="false"></span>
-        <div class="sk-chips" role="group" aria-label="Group">${chip('all', 'All')}${d.groups.map((g) => chip(g.id, g.short)).join('')}</div>
-        <div class="sk-filters"><select class="sk-select" data-act="cs-only" aria-label="Show">${[['all', 'All settings'], ['changed', 'Changed']].map(([id, label]) => `<option value="${id}"${ui.only === id ? ' selected' : ''}>${label}</option>`).join('')}</select></div>
-      </div>`;
+  function tabs(d, v) {
+    const rows = rowsOf(d);
+    const tab = (id, label, n) => `<button type="button" class="sk-tab${ui.tab === id ? ' on' : ''}" role="tab" data-act="cs-tab" data-id="${id}" aria-selected="${ui.tab === id}">${label}${n ? `<span class="sk-tab-count">${n}</span>` : ''}</button>`;
+    return `<div class="sk-tabs" role="tablist" aria-label="Claude settings views">${tab('everyday', 'Everyday')}${tab('all', 'All settings', rows.length)}${tab('changed', 'Changed by you', rows.filter(isChanged).length)}</div>`;
   }
   const ruleCount = (r) => r.lists.reduce((n, l) => n + l.rules.length, 0);
   const isChanged = (r) => (r.kind === 'rules' ? ruleCount(r) > 0 : r.changed);
   function shown(d) {
     const q = ui.q.trim().toLowerCase();
     const words = (r) => [r.label, r.about, r.warn, r.other, ...(r.options || []).map((o) => o.label), ...(r.lists || []).flatMap((l) => [l.title, ...l.rules.map((x) => x.text)])].join(' ').toLowerCase();
-    const fits = (r) => (ui.group === 'all' || r.group === ui.group) && (ui.only === 'all' || isChanged(r)) && (!q || words(r).includes(q));
-    return d.groups.map((g) => ({ ...g, all: g.rows, rows: g.rows.filter(fits) })).filter((g) => g.rows.length);
+    const fits = (r) => (ui.tab === 'all' || isChanged(r)) && (!q || words(r).includes(q));
+    return d.groups.map((g) => ({ ...g, rows: g.rows.filter(fits) })).filter((g) => g.rows.length);
   }
 
   function control(r, v) {
     const { esc } = v;
     const off = r.locked || r.off ? ' disabled' : '';
-    if (r.kind === 'advisor') return `<span class="cs-value">${esc(r.other)}</span><button type="button" class="btn ghost" data-act="cs-reset" data-id="${r.id}"${off}>Turn off</button>`;
     if (r.kind === 'toggle') {
       if (r.value === 'other') return `<span class="cs-value">${esc(r.other)}</span>`;
       const on = r.value === 'on';
       return `<label class="check-row cs-check${off ? ' off' : ''}"><input type="checkbox" data-act="cs-check" data-id="${r.id}" aria-label="${esc(r.label)}"${on ? ' checked' : ''}${off}>${on ? 'On' : 'Off'}</label>`;
     }
     const picked = ui.ask && ui.ask.id === r.id ? ui.ask.value : r.value;
-    const opts = [...(r.value === 'other' ? [{ id: 'other', label: r.other, note: 'As written in the settings file.' }] : []), ...r.options];
+    const opts = [...(r.value === 'other' ? [{ id: 'other', label: r.other, note: 'As written in the settings file.' }] : []), ...r.options.filter((o) => !o.off || o.id === picked)];
     return `<select class="sk-select cs-select" data-act="cs-set" data-id="${r.id}" aria-label="${esc(r.label)}"${off}>${opts.map((o) => `<option value="${esc(o.id)}"${o.note ? ` data-note="${esc(o.note)}"` : ''}${o.id === picked ? ' selected' : ''}>${esc(o.label)}</option>`).join('')}</select>`;
   }
 
@@ -82,31 +81,121 @@
       ${l.rules.length ? `<ul>${l.rules.map((x, i) => `<li data-key="${esc(x.rule)}"><span${x.text === x.rule ? '' : ` data-tip="${esc(x.rule)}"`}>${esc(x.text)}</span><button type="button" class="icon-btn" data-act="cs-rule-remove" data-id="${l.id}:${i}" aria-label="Remove: ${esc(x.text)}">${icon('close', 'xs')}</button></li>`).join('')}</ul>` : ''}
       ${form(l)}</section>`;
     return `
-      <div class="cs-row" data-key="rules"><div class="cs-text"><h3 class="cs-name">${esc(r.label)}</h3><p>${sum}</p></div>
+      <div class="cs-row" data-key="rules"><h3 class="cs-name">${esc(r.label)}</h3><span class="cs-hint">${sum}</span>
         <div class="cs-control"><button type="button" class="btn ghost" data-act="cs-rules" aria-expanded="${ui.rules}">${ui.rules ? 'Close' : 'Edit rules'}</button></div></div>
       ${ui.rules ? `<div class="cs-under cs-rules">${r.lists.map(list).join('')}</div>` : ''}`;
   }
 
-  function row(r, v) {
-    if (r.kind === 'rules') return rules(r, v);
+  const tagsOf = (r, v) => [r.changed ? '<span class="cs-tag">Changed</span>' : '', r.locked ? '<span class="cs-tag">Set by your organization</span>' : ''].join('');
+  const reset = (r, v) => (r.changed && !r.locked && !r.off ? `<button type="button" class="link cs-reset" data-act="cs-reset" data-id="${r.id}" aria-label="Reset ${v.esc(r.label)}">Reset</button>` : '');
+  /** What the projects say about this setting, where it matters. */
+  function projects(r, v) {
     const { esc } = v;
-    const tags = [r.changed && r.kind !== 'advisor' ? '<span class="cs-tag">Changed</span>' : '', r.project ? `<span class="cs-tag warn" data-tip="The open project has its own setting, and it comes first there." data-tip-wide>This project uses ${esc(r.project)}</span>` : '', r.locked ? '<span class="cs-tag">Set by your organization</span>' : ''].join('');
-    return `
-      <div class="cs-row" data-key="${r.id}">
-        <div class="cs-text"><h3 class="cs-name">${esc(r.label)}${tags}</h3><p>${esc(r.about)}${r.warn ? `${r.about ? ' ' : ''}<span class="cs-warn">${esc(r.warn)}</span>` : ''}</p></div>
-        <div class="cs-control">${control(r, v)}${r.changed && !r.locked && !r.off ? `<button type="button" class="link" data-act="cs-reset" data-id="${r.id}" aria-label="Reset ${esc(r.label)}">Reset</button>` : ''}</div>
-      </div>${question(r, v)}`;
+    const out = [];
+    if (r.project) out.push(`<p class="cs-project warn">The open project uses its own: <b>${esc(r.project)}</b>. That comes first there.</p>`);
+    const others = r.elsewhere || [];
+    if (others.length) {
+      const styles = [...new Set(others.map((o) => o.style))];
+      const names = others.slice(0, 3).map((o) => esc(o.name)).join(', ') + (others.length > 3 ? ` and ${others.length - 3} more` : '');
+      out.push(`<p class="cs-project">${styles.length === 1 ? `<b>${esc(styles[0])}</b> is set only in ${others.length === 1 ? 'the project' : `${others.length} projects:`} ${names}. Pick it here to use it everywhere.` : `${others.length} projects have a style of their own: ${names}.`}</p>`);
+    }
+    return out.join('');
   }
 
-  function group(g, v) {
+  /** A setting as a card row: its name, what it does in a tooltip, and its control. */
+  function row(r, v) {
+    if (r.kind === 'rules') return rules(r, v);
     const { esc, icon } = v;
-    const open = isOpen(g.id);
-    const n = g.all.filter(isChanged).length;
+    const about = [r.about, r.warn].filter(Boolean).join(' ');
     return `
-      <section class="cs-group" data-key="${g.id}">
-        <div class="cn-group${filtering() ? '' : ' can'}" data-act="cs-head" data-id="${g.id}"><h2><button type="button" class="sk-group-btn" data-act="cs-group" data-id="${g.id}" aria-expanded="${open}"${filtering() ? ' aria-disabled="true"' : ''}><span>${icon('chevron-right', 'xs')}</span><span class="sk-ico" aria-hidden="true">${icon(g.icon, '')}</span>${esc(g.title)}<span class="cn-n">${g.rows.length}</span></button></h2><span class="cs-sum">${[g.note || '', n ? `${n} changed` : ''].filter(Boolean).map(esc).join(' · ')}</span></div>
-        ${open ? g.rows.map((r) => row(r, v)).join('') : ''}
-      </section>`;
+      <div class="cs-row" data-key="${r.id}">
+        <h3 class="cs-name">${esc(r.label)}</h3>${about ? `<span class="info" tabindex="0" data-tip="${esc(about)}" data-tip-wide aria-label="${esc(about)}">${icon('info', 'xs')}</span>` : ''}${tagsOf(r, v)}
+        <div class="cs-control">${reset(r, v)}${control(r, v)}</div>
+      </div>${projects(r, v) ? `<div class="cs-under">${projects(r, v)}</div>` : ''}${question(r, v)}`;
+  }
+  function card(g, v) {
+    const { esc, icon } = v;
+    return `<section class="cs-card" data-key="${g.id}"><h2 class="cs-card-head"><span class="cs-ico" aria-hidden="true">${icon(g.icon, '')}</span>${esc(g.title)}${g.note ? `<span class="cs-hint">${esc(g.note)}</span>` : ''}</h2>${g.rows.map((r) => row(r, v)).join('')}</section>`;
+  }
+
+  // ---------- Everyday ----------
+  /** A setting as a row of buttons: the common choices, and More for the rest. */
+  function buttons(r, v) {
+    const { esc } = v;
+    const off = r.locked || r.off;
+    const show = SHOW[r.id];
+    const all = r.options;
+    const main = show ? all.filter((o) => show.includes(o.id)) : all;
+    const rest = show ? all.filter((o) => !show.includes(o.id)) : [];
+    const odd = r.value === 'other';
+    const hidden = odd || rest.some((o) => o.id === r.value);
+    const one = (o) => {
+      const on = o.id === r.value;
+      const no = !!o.off && !on;
+      return `<button type="button" class="cs-seg${on ? ' on' : ''}" data-act="cs-pick" data-id="${r.id}:${esc(o.id)}" aria-pressed="${on}"${no ? ` aria-disabled="true" data-tip="${esc(o.off)}" data-tip-wide` : ''}${off ? ' disabled' : ''}><span>${esc(o.label)}</span>${r.recommended === o.id ? '<small>(recommended)</small>' : ''}</button>`;
+    };
+    const more = rest.length || odd ? `<select class="cs-seg cs-more${hidden ? ' on' : ''}" data-act="cs-set" data-id="${r.id}" aria-label="More choices for ${esc(r.label)}"${off ? ' disabled' : ''}>${hidden ? '' : '<option value="" selected>More…</option>'}${odd ? `<option value="other" selected data-note="As written in the settings file.">${esc(r.other)}</option>` : ''}${rest.map((o) => `<option value="${esc(o.id)}"${o.note ? ` data-note="${esc(o.note)}"` : ''}${o.id === r.value ? ' selected' : ''}>${esc(o.label)}</option>`).join('')}</select>` : '';
+    return `<div class="cs-segs" role="group" aria-label="${esc(r.label)}">${main.map(one).join('')}${more}</div>`;
+  }
+  /** What the picked choice means, in one line. */
+  const says = (r) => (r.value === 'other' ? 'As written in the settings file.' : (r.options.find((o) => o.id === r.value) || {}).note || '');
+
+  function sentence(d, v) {
+    const { esc } = v;
+    const get = (id) => rowOf(id) || {};
+    const b = (x) => `<b>${esc(x)}</b>`;
+    const name = (r) => optionLabel(r, r.value);
+    const [model, planner, helpers, effort, mode, style] = ['model', 'planner', 'helpers', 'effort', 'mode', 'style'].map(get);
+    const main = model.value === 'default' ? 'the default model' : name(model);
+    const thinks = effort.changed ? ` with ${b(`${name(effort).toLowerCase()} effort`)}` : '';
+    const parts = planner.value === 'opus' ? [`plan with ${b('Opus')}`, `build with ${b(main)}${thinks}`] : [`use ${b(main)}${thinks}`];
+    if (helpers.changed) parts.push(`give side tasks to ${b(name(helpers))}`);
+    if (mode.changed) parts.push(`start in ${b(`${name(mode)} mode`)}`);
+    if (style.changed) parts.push(`answer in the ${b(name(style))} style`);
+    const text = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0];
+    return `<p class="cs-sentence">${v.icon('sparkle', '')}<span>New chats ${text}.</span></p>`;
+  }
+  function advice(a, v) {
+    if (!a) return '';
+    const { esc, icon } = v;
+    return `<div class="cs-advice" data-key="advice">${icon('book', '')}<div><h2>Latest advice from the Claude docs<span class="cs-hint">Updated ${esc(a.updated)}</span></h2><p>${esc(a.text)}</p></div>
+      ${a.link ? `<button type="button" class="link" data-act="cs-advice-open" data-id="${esc(a.id)}">Read more</button>` : ''}<button type="button" class="icon-btn" data-act="cs-advice-close" data-id="${esc(a.id)}" aria-label="Close this advice">${icon('close', 'xs')}</button></div>`;
+  }
+  function setups(d, v) {
+    const { esc, icon } = v;
+    const one = (s) => `<div class="cs-setup${s.on ? ' on' : ''}" data-key="${esc(s.id)}"><button type="button" class="cs-setup-btn" data-act="cs-setup" data-id="${esc(s.id)}" aria-pressed="${s.on}"><b>${esc(s.title)}</b><span>${esc(s.about)}</span></button>${s.on ? icon('check', 'xs') : ''}${s.own ? `<button type="button" class="icon-btn" data-act="cs-setup-remove" data-id="${esc(s.id)}" aria-label="Remove the setup ${esc(s.title)}" data-tip="Remove this setup">${icon('trash', 'xs')}</button>` : ''}</div>`;
+    const add =
+      ui.naming === null
+        ? `<button type="button" class="cs-setup add" data-key="add" data-act="cs-name">${icon('add', 'xs')}Save as my setup</button>`
+        : `<div class="cs-setup naming" data-key="naming"><input type="text" class="cs-input" data-act="cs-title" maxlength="30" placeholder="Name, such as Reviews" aria-label="Name of your setup" autocomplete="off" value="${esc(ui.naming)}"><div class="btns"><button type="button" class="btn" data-act="cs-name-yes"${ui.naming.trim() ? '' : ' disabled'}>Save</button><button type="button" class="btn ghost" data-act="cs-name-no">Cancel</button></div></div>`;
+    return `<section data-key="setups"><h2 class="cs-h">Setups<span class="cs-hint">One click sets the models and effort. Suggestions from Account Hub, or your own.</span></h2><div class="cs-setups">${d.setups.map(one).join('')}${add}</div></section>`;
+  }
+  function roles(d, v) {
+    const { esc, icon } = v;
+    const list = ROLES.map(rowOf).filter(Boolean);
+    const every = rowOf('every');
+    const line = (r) => {
+      const no = r.options.find((o) => o.off && o.id !== r.value);
+      const extra = r.id === 'helpers' && every ? `<label class="check-row cs-check"><input type="checkbox" data-act="cs-check" data-id="every"${every.value === 'on' ? ' checked' : ''}${every.locked ? ' disabled' : ''}>Use for every helper<span class="info" tabindex="0" data-tip="${esc(every.about)}" data-tip-wide aria-label="${esc(every.about)}">${icon('info', 'xs')}</span></label>` : '';
+      const text = r.id === 'helpers' && r.changed ? '' : says(r);
+      return `<div class="cs-role" data-key="${r.id}"><div><h3 class="cs-name">${esc(r.label)}${tagsOf(r, v)}${reset(r, v)}</h3><p class="cs-hint">${esc(r.about)}</p>${r.warn ? `<p class="cs-warn">${esc(r.warn)}</p>` : ''}</div>${buttons(r, v)}<div class="cs-says">${text ? `<p>${esc(text)}</p>` : ''}${extra}${no ? `<p class="cs-hint">${esc(no.off)}</p>` : ''}${projects(r, v)}</div></div>`;
+    };
+    return `<section class="cs-card cs-roles" data-key="roles"><h2 class="cs-card-head"><span class="cs-ico" aria-hidden="true">${icon('organization', '')}</span>Which model does what${d.guided ? `<span class="cs-hint">Recommended for ${esc(d.guided)}</span>` : ''}</h2>${list.map(line).join('')}</section>`;
+  }
+  function tile(id, name, v) {
+    const r = rowOf(id);
+    if (!r) return '';
+    const { esc, icon } = v;
+    return `<section class="cs-card cs-tile" data-key="${id}"><h3 class="cs-name"><span class="cs-ico" aria-hidden="true">${icon(name, '')}</span>${esc(r.label)}${tagsOf(r, v)}<span class="cs-gap"></span>${reset(r, v)}</h3><p class="cs-hint">${esc(r.about)}</p>${buttons(r, v)}<div class="cs-says">${says(r) ? `<p>${esc(says(r))}</p>` : ''}${projects(r, v)}</div></section>`;
+  }
+  const everyday = (d, v) => `<div class="cs-page">${sentence(d, v)}${advice(d.advice, v)}${setups(d, v)}${roles(d, v)}<div class="cs-tiles">${tile('effort', 'usage', v)}${tile('mode', 'shield', v)}${tile('style', 'chat', v)}</div></div>`;
+
+  function lists(d, v) {
+    const groups = shown(d);
+    const search = `<div class="sk-toolbar"><span class="sk-search-box">${v.icon('search', 'xs')}<input type="search" class="sk-search" data-act="cs-search" placeholder="Search settings" aria-label="Search settings" value="${v.esc(ui.q)}" spellcheck="false"></span></div>`;
+    const none = ui.tab === 'changed' && !ui.q.trim() ? '<p>You changed nothing here: Claude Code uses its defaults.</p><button type="button" class="link" data-act="cs-tab" data-id="all">Show all settings</button>' : '<p>No settings match.</p><button type="button" class="link" data-act="cs-clear">Clear the search</button>';
+    const column = (left) => groups.filter((g) => LEFT.includes(g.id) === left).map((g) => card(g, v)).join('');
+    return `${search}${groups.length ? `<div class="cs-cols"><div data-key="left">${column(true)}</div><div data-key="right">${column(false)}</div></div>` : `<div class="sk-none">${none}</div>`}`;
   }
 
   function note(n, v) {
@@ -130,12 +219,11 @@
     }
     const file = `<button type="button" class="link" data-act="cs-open">Open the settings file</button>`;
     if (d.failed) return `<div class="sk cn cs">${note(d.note, v)}<div class="cn-says"><p class="sk-callout error">${icon('alert', 'xs')}<span>${esc(d.failed)} ${file}</span></p></div></div>`;
-    const groups = shown(d);
     return `
       <div class="sk cn cs" data-scroll="cs-page">
-        ${toolbar(d, v)}
+        ${tabs(d, v)}
         ${note(d.note, v)}
-        <div class="cs-list">${groups.length ? groups.map((g) => group(g, v)).join('') : `<div class="sk-none"><p>${ui.only === 'changed' && !ui.q.trim() ? 'Nothing is changed here: Claude Code uses its defaults.' : 'No settings match.'}</p><button type="button" class="link" data-act="cs-clear">Show all settings</button></div>`}</div>
+        <div role="tabpanel" data-key="${ui.tab}" aria-label="${{ everyday: 'Everyday', all: 'All settings', changed: 'Changed by you' }[ui.tab]}">${ui.tab === 'everyday' ? everyday(d, v) : lists(d, v)}</div>
         <p class="cs-foot">Saved in this account's own settings file; your other accounts keep theirs. Most changes work right away. The model, effort and starting mode count for new chats. ${file}</p>
       </div>`;
   }
@@ -157,22 +245,51 @@
     view.post({ type: 'settings:rule-add', list: a.list, kind: a.kind, text: a.text });
   }
 
+  function saveSetup() {
+    const title = (ui.naming || '').trim();
+    if (!title) return;
+    ui.naming = null;
+    view.post({ type: 'settings:setup-save', title });
+    update(at('name'));
+  }
+
   document.addEventListener('click', (e) => {
     const el = e.target.closest('[data-act]');
     if (!el || !view || !view.data || !/^cs-/.test(el.dataset.act)) return;
     const id = el.dataset.id;
     switch (el.dataset.act.slice(3)) {
-      case 'chip':
-        ui.group = id;
-        return update();
-      case 'head':
-      case 'group':
-        if (filtering()) return;
-        if (!ui.closed.delete(id)) ui.closed.add(id);
-        return update();
+      case 'tab':
+        Object.assign(ui, { tab: id, q: '', ask: null });
+        return update(at('tab', id));
       case 'clear':
-        Object.assign(ui, { q: '', group: 'all', only: 'all' });
+        ui.q = '';
         return update(at('search'));
+      case 'pick': {
+        const cut = id.indexOf(':');
+        const r = rowOf(id.slice(0, cut));
+        const value = id.slice(cut + 1);
+        const o = r && r.options.find((x) => x.id === value);
+        if (!o || o.off || r.locked || r.off || r.value === value) return;
+        return view.post({ type: 'settings:set', id: r.id, value });
+      }
+      case 'setup': {
+        const s = view.data.setups.find((x) => x.id === id);
+        return s && !s.on ? view.post({ type: 'settings:setup', id }) : undefined;
+      }
+      case 'setup-remove':
+        return view.post({ type: 'settings:setup-remove', id });
+      case 'name':
+        ui.naming = '';
+        return update(at('title'));
+      case 'name-yes':
+        return saveSetup();
+      case 'name-no':
+        ui.naming = null;
+        return update(at('name'));
+      case 'advice-open':
+        return view.post({ type: 'settings:advice-open', id });
+      case 'advice-close':
+        return view.post({ type: 'settings:advice-close', id });
       case 'reset':
         // The default can be shorter than what is set.
         if (id === 'keep') return keep('default');
@@ -230,16 +347,12 @@
     const { act, id } = (e.target && e.target.dataset) || {};
     if (!view || !view.data || !act) return;
     const value = e.target.value;
-    if (act === 'cs-only') {
-      ui.only = value;
-      return update();
-    }
     if (act === 'cs-kind') {
       ui.adding = { ...ui.adding, kind: value };
       return update(at('rule', id));
     }
     if (act === 'cs-check') return view.post({ type: 'settings:set', id, value: e.target.checked ? 'on' : 'off' });
-    if (act === 'cs-set' && value !== 'other') return id === 'keep' ? keep(value) : view.post({ type: 'settings:set', id, value });
+    if (act === 'cs-set' && value && value !== 'other') return id === 'keep' ? keep(value) : view.post({ type: 'settings:set', id, value });
   });
   document.addEventListener('input', (e) => {
     const { act } = (e.target && e.target.dataset) || {};
@@ -247,13 +360,25 @@
     if (act === 'cs-search') {
       ui.q = e.target.value;
       update();
+    } else if (act === 'cs-title' && ui.naming !== null) {
+      ui.naming = e.target.value;
+      update();
     } else if (act === 'cs-rule' && ui.adding) {
       ui.adding.text = e.target.value;
       update();
     }
   });
   document.addEventListener('keydown', (e) => {
-    if (!e.target || !e.target.dataset || e.target.dataset.act !== 'cs-rule' || e.isComposing) return;
+    const act = e.target && e.target.dataset && e.target.dataset.act;
+    if (act === 'cs-title' && !e.isComposing) {
+      if (e.key === 'Enter') saveSetup();
+      else if (e.key === 'Escape') {
+        ui.naming = null;
+        update(at('name'));
+      }
+      return;
+    }
+    if (act !== 'cs-rule' || e.isComposing) return;
     if (e.key === 'Enter') addRule();
     else if (e.key === 'Escape') {
       ui.adding = null;

@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "updated": "2026-12-26",
+  "advice": [
+    {
+      "id": "advisor-ends-2027-01",
+      "from": "2026-12-25",
+      "until": "2027-01-06",
+      "text": "The advisor turns off on January 5, 2027 for Claude subscriptions. The Claude docs suggest choosing one strong main model instead.",
+      "url": "https://code.claude.com/docs/en/advisor"
+    }
+  ],
+  "models": [
+    { "id": "opus", "label": "Opus", "note": "For hard work. Uses more of your limit." },
+    { "id": "sonnet", "label": "Sonnet", "note": "For everyday work. Uses less of your limit than Opus." },
+    { "id": "haiku", "label": "Haiku", "note": "The fastest, for small tasks." },
+    { "id": "fable", "label": "Fable", "note": "The most capable. May use paid usage credits." }
+  ],
+  "strength": ["haiku", "sonnet", "opus", "fable"],
+  "advisorEnds": "2027-01-05",
+  "setups": [
+    { "id": "everyday", "title": "Everyday coding", "about": "Sonnet, default effort", "set": { "model": "sonnet" } },
+    { "id": "plan", "title": "Plan, then build", "about": "Opus plans, Sonnet builds", "set": { "model": "opusplan", "mode": "plan" } },
+    { "id": "hard", "title": "Hard problems", "about": "Opus, high effort", "set": { "model": "opus", "effort": "high" } },
+    { "id": "design", "title": "Design and writing", "about": "Opus, medium effort", "set": { "model": "opus", "effort": "medium" } },
+    { "id": "save", "title": "Save my limit", "about": "Sonnet, low effort, Haiku helpers", "set": { "model": "sonnet", "effort": "low", "helpers": "haiku" } }
+  ]
+}
