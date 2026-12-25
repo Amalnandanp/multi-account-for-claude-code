@@ -339,7 +339,8 @@ function viewData(result, { hasWorkspace = false, home = os.homedir(), contextWi
     summary,
     sources: SOURCES.filter((s) => present.has(s)),
     // Icons by 'plugin:<name>' and 'claudeai' (data: images).
-    icons: { ...(result.icons || {}), ...(claudeIcon ? { claudeai: claudeIcon } : {}) },
+    // 'claude' stands for the Claude icon; without it the view draws the plugin's letter.
+    icons: Object.fromEntries([...Object.entries(result.icons || {}).map(([k, v]) => [k, v === 'claude' ? claudeIcon : v]), ['claudeai', claudeIcon]].filter(([, v]) => v)),
     hasCommands: rows.some((r) => r.kind === 'command'),
     errors: (result.errors || []).slice(0, 20).map((e) => `${tilde(e.file, home)}: ${e.error}`),
     errorCount: (result.errors || []).length,

@@ -29,12 +29,16 @@ async function dataUri(file, root = '') {
 /** Lower is better: colour before one-colour versions (which vanish on one of the themes), then SVG before PNG. */
 const rank = (f) => (/mono|black|white|dark|light/i.test(f) ? 2 : 0) + (/\.svg$/i.test(f) ? 0 : 1);
 
-/** The icon of the plugin in `root` as a data: URI, or ''. */
-async function pluginIcon(root) {
-  for (const folder of FOLDERS) {
+/** The icon of the plugin in `root` as a data: URI, or ''. `name`: the plugin's name. */
+async function pluginIcon(root, name = '') {
+  // Some keep it with a skill (`skills/<skill>/assets/<plugin>-icon.svg`); there only a file named after the plugin counts.
+  const own = String(name).toLowerCase();
+  const skills = own ? (await fsp.readdir(path.join(root, 'skills')).catch(() => [])).sort().slice(0, 50) : [];
+  const deeper = skills.map((s) => path.join('skills', s, 'assets'));
+  for (const folder of [...FOLDERS, ...deeper]) {
     const dir = path.join(root, folder);
     const names = await fsp.readdir(dir).catch(() => []);
-    const found = names.filter((f) => TYPES[path.extname(f).toLowerCase()] && NAME.test(path.basename(f, path.extname(f))));
+    const found = names.filter((f) => TYPES[path.extname(f).toLowerCase()] && NAME.test(path.basename(f, path.extname(f))) && (FOLDERS.includes(folder) || f.toLowerCase().startsWith(own)));
     found.sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
     for (const f of found.slice(0, 5)) {
       const uri = await dataUri(path.join(dir, f), root);

@@ -148,7 +148,7 @@ function toRow(s, { icons = {}, claudeIcon = '', busy = '', noSignIn = false } =
   const known = s.group === 'added' ? s.service || '' : title.toLowerCase();
   const about = Object.prototype.hasOwnProperty.call(ABOUT, known) ? ABOUT[known] : '';
   const state = s.status === 'partial' ? 'connected' : Object.prototype.hasOwnProperty.call(STATUS, shown) ? shown : 'unknown';
-  const img = s.group === 'claudeai' ? claudeIcon : s.group === 'plugin' ? icons[plugin] || '' : '';
+  const img = s.group === 'claudeai' ? claudeIcon : s.group === 'plugin' ? (icons[plugin] === 'claude' ? claudeIcon : icons[plugin] || '') : '';
   const symbol = s.group === 'claudeai' ? 'cloud' : s.group === 'added' ? (s.transport === 'local' ? 'terminal' : 'plug') : '';
   return { key: keyOf(s.name), group: s.group, title, from, about, type, img, symbol, state, label, tone, reason, actions: actionsOf(s, noSignIn), busy };
 }
@@ -163,7 +163,7 @@ const oldCli = (r) => /unknown command|unknown option|too many arguments/i.test(
  *                                 undefined: closed by hand)
  *   everConnected?(acc)           names of connectors Claude Code has seen connected through claude.ai
  *   changed?()                    draws the section again: a list read in the background is ready
- *   signedIn(acc), openUrl(url), claudeIcon?() (data: URI), pluginIcons?(acc) ({ <plugin>: data: URI })
+ *   signedIn(acc), openUrl(url), claudeIcon?() (data: URI), pluginIcons?(acc) ({ <plugin>: data: URI or 'claude' })
  * }
  */
 function createConnectorsSection({ host, now = Date.now, store = createConnectorStore() }) {
@@ -379,6 +379,7 @@ function createConnectorsSection({ host, now = Date.now, store = createConnector
         checking: reading.has(prefix),
         total: rows.length,
         unread: list.unread,
+        claudeIcon: list.claudeIcon,
         groups: GROUPS.map(([id, title, tip]) => ({ id, title, tip, rows: rows.filter((r) => r.group === id) })).filter((g) => g.rows.length),
       };
       data.found = foundData(acc, rows);

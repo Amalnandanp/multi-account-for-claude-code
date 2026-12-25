@@ -7,7 +7,7 @@ const { EventEmitter } = require('events');
 const ROOT = path.join(__dirname, '..');
 const store = require(path.join(ROOT, 'src', 'skill-store.js'));
 const plugins = require(path.join(ROOT, 'src', 'plugins.js'));
-const { WEB_KEY, PLUGINS_KEY } = require(path.join(ROOT, 'src', 'discover.js'));
+const { WEB_KEY, PLUGINS_KEY, byClaude } = require(path.join(ROOT, 'src', 'discover.js'));
 const { createSkillsSection } = require(path.join(ROOT, 'src', 'skills-section.js'));
 
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'discover-')));
@@ -117,6 +117,11 @@ const available = [
     assert.strictEqual(calls.length, 0, 'nothing was run');
     assert.deepStrictEqual(await p.act({ id: 'w' }, 'uninstall', 'a@b'), { ok: false, reason: 'failed', message: 'No such plugin' });
     assert.deepStrictEqual(calls[0][0], ['plugin', 'uninstall', 'a@b', '--scope', 'user', '--keep-data', '--json']);
+    assert.deepStrictEqual(
+      [{ repo: 'anthropics/skills' }, { repo: 'anthropics/claude-plugins-official', dir: 'plugins/a' }, { repo: 'anthropics/claude-plugins-official', dir: 'external_plugins/b' }, { repo: 'anthropics-x/skills' }, { repo: '' }, null].map(byClaude),
+      [true, true, false, false, false, false],
+      "the Claude icon is for Anthropic's own, not a partner's plugin in its marketplace"
+    );
     console.log('PASS plugins: checked ids and scopes, search order, Claude Code answers');
   }
 

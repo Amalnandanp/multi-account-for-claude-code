@@ -40,6 +40,9 @@ const PLUGIN_FAIL = {
 const PLUGIN_DONE = { install: 'installed in', disable: 'turned off for', enable: 'turned on for', uninstall: 'uninstalled from' };
 const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
+/** Anthropic's own: in its GitHub account, but not a partner's plugin kept in its marketplace. */
+const byClaude = (place) => !!place && /^anthropics\//i.test(place.repo || '') && !/^external_plugins(\/|$)/.test(place.dir || '');
+
 /**
  * host: the Skills section's host, with run(account, args, opts) for `claude`, state (a Memento), trusted(), openGitHub(url)
  * and openChat(prompt). changed(): draw the section again. patch(message): change some rows of
@@ -335,6 +338,7 @@ function createDiscover({ host, changed, patch = changed, places, reviewPrompt, 
       kind: r.kind,
       name: r.name,
       by: r.kind === 'plugin' ? (r.place ? r.place.repo.split('/')[0] : r.marketplace) : r.by,
+      claude: byClaude(r.kind === 'plugin' ? r.place : { repo: r.repo }),
       installs: r.installs,
       state: r.kind === 'plugin' ? (r.installed ? (r.enabled ? 'installed' : 'off') : '') : have(r.name) ? 'installed' : r.repo ? '' : 'gone',
       github: !!repoOf(r),
@@ -424,4 +428,4 @@ function createDiscover({ host, changed, patch = changed, places, reviewPrompt, 
   return { view, onMessage, change, search };
 }
 
-module.exports = { WEB_KEY, PLUGINS_KEY, createDiscover };
+module.exports = { WEB_KEY, PLUGINS_KEY, createDiscover, byClaude };

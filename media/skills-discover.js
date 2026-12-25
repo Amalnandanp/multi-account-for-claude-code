@@ -32,8 +32,10 @@
   const nameOf = (r) => (r.kind === 'skill' ? `/${r.name}` : r.name);
 
   const info = (text, { esc, icon }) => `<span class="info" tabindex="0" aria-label="${esc(text)}">${icon('info', 'xs')}<span class="tipbox" role="tooltip">${esc(text)}</span></span>`;
-  /** The maker's first letter; their GitHub picture takes its place when the row comes on screen and it has loaded. */
-  function avatar(r, { esc }) {
+  /** The Claude icon for Anthropic's own, else the maker's first letter; their GitHub picture takes its place when the row comes on screen and it has loaded. */
+  function avatar(r, { esc, data }) {
+    const claude = r.claude && data && data.icons && data.icons.claudeai;
+    if (claude) return `<span class="dc-av claude" aria-hidden="true"><img class="on" src="${esc(claude)}" alt=""></span>`;
     const pic = r.owner && pictures.get(r.owner) !== false;
     return `<span class="dc-av" aria-hidden="true">${esc((/[A-Za-z0-9]/.exec(r.by) || ['?'])[0].toUpperCase())}${pic ? `<img class="${pictures.get(r.owner) ? 'on' : ''}" src="https://avatars.githubusercontent.com/u/${Number(r.owner)}?s=40" alt="" width="20" height="20" loading="lazy" decoding="async" referrerpolicy="no-referrer" data-owner="${Number(r.owner)}">` : ''}</span>`;
   }

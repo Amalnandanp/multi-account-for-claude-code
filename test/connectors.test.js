@@ -80,6 +80,9 @@ For help configuring MCP servers, see: https://example.com
     ['gmail', ' GMAIL connector', 'email', 'jira', 'google', 'google cal', 'goo', 'notes', 'app', '…', 'box office <b>'].map((q) => onClaude(q).join()),
     ['Gmail', 'Gmail', 'Gmail', 'Atlassian', 'Gmail,Google Calendar,Google Docs,Google Drive,Google Sheets,Google Slides', 'Google Calendar', 'Gmail,Google Calendar,Google Docs,Google Drive,Google Sheets,Google Slides', '', '', '', 'Box']
   );
+  const linear = parseList(LIST).servers.find((s) => s.name === 'plugin:design:linear');
+  assert.deepStrictEqual([{ design: 'claude' }, { design: 'data:own' }, {}].map((icons) => toRow(linear, { icons, claudeIcon: 'data:claude' }).img), ['data:claude', 'data:own', '']);
+  assert.strictEqual(toRow(linear, { icons: { design: 'claude' } }).img, '', 'no Claude icon found: a letter');
   console.log('PASS the list: names with colons and spaces, commands with dashes, unknown and failed statuses, no secrets');
 
   // ---------- the section ----------
@@ -516,6 +519,11 @@ For help configuring MCP servers, see: https://example.com
     click('connectors-add-yes', 'com.app/mcp');
     assert.deepStrictEqual(posted, [{ type: 'connectors:find', q: 'Notion' }, { type: 'connectors:add', id: 'com.app/mcp' }]);
     let h = draw({ found: slack });
+    assert(h.includes(`<img src="${esc(d2.claudeIcon)}" alt="">`), "claude.ai's own show the Claude icon");
+    const quick = draw({ found: null });
+    const names = [...quick.matchAll(/data-act="connectors-quick" data-id="([^"]+)"[^>]*><img class="dc-claude"/g)].map((x) => x[1]);
+    assert(names.length === 10 && names.every((n) => onClaude(n).includes(n)), 'the badge is only on apps claude.ai offers');
+    assert(!/dc-claude/.test(draw({ found: null, claudeIcon: '' })));
     assert(/On claude\.ai/.test(h) && /Add on claude\.ai<\/button>/.test(h) && /Couldn&#39;t reach/.test(h) && !/data-act="connectors-add"/.test(h));
     click('connectors-result', 'claude.ai Slack');
     assert(/You add it on claude\.ai/.test(draw({ found: slack })));

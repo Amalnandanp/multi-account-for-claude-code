@@ -197,7 +197,7 @@
     return `<div class="sk-tabs" role="tablist" aria-label="Connectors views">${tab('mine', 'My connectors')}${tab('discover', 'Discover connectors')}</div>`;
   }
 
-  const letter = (r, v) => `<span class="sk-ico letter" aria-hidden="true">${v.esc(r.title.charAt(0).toUpperCase())}</span>`;
+  const letter = (r, v) => r.claude && v.data.claudeIcon ? `<span class="sk-ico" aria-hidden="true"><img src="${v.esc(v.data.claudeIcon)}" alt=""></span>` : `<span class="sk-ico letter" aria-hidden="true">${v.esc(r.title.charAt(0).toUpperCase())}</span>`;
   const addButton = (r, v, inList) => {
     if (r.busy) return busyButton(r, v, inList);
     if (r.claude && !r.mine) return `<button type="button" class="btn${inList ? ' ghost cn-btn' : ''}" data-act="connectors-manage" data-id="${v.esc(r.id)}${inList ? '' : ':d'}" aria-label="${v.esc(`Add ${r.title} on claude.ai`)}">${v.icon('open-external', 'xs')}Add on claude.ai</button>`;
@@ -251,7 +251,7 @@
     const bar = `<div class="dc-search" role="search"><span class="sk-search-box">${icon('search', 'xs')}<input type="search" class="sk-search" data-act="connectors-find" placeholder="Search for an app, such as Notion" aria-label="Search for connectors" value="${esc(ui.find)}" maxlength="100" spellcheck="false"></span><button type="button" class="btn" data-act="connectors-search-go">Search</button></div>
       <p class="cn-where">Searches the public MCP Registry. Anyone can publish there, so check who made a connector before you add it. <button type="button" class="link" data-act="connectors-manage" data-id="discover">Or add one on claude.ai</button></p>`;
     let body;
-    if (!f) body = `<div class="dc-start">${ART}<p><b>Find a connector for Claude</b></p><p>Connectors let Claude use other apps. Search by the app's name, or start with one of these.</p><div class="dc-quick" role="group" aria-label="Quick searches">${[QUICK.slice(0, 5), QUICK.slice(5)].map((l) => `<div class="dc-quick-row">${l.map((q) => `<button type="button" class="sk-chip" data-act="connectors-quick" data-id="${esc(q)}">${esc(q)}</button>`).join('')}</div>`).join('')}</div></div>`;
+    if (!f) body = `<div class="dc-start">${ART}<p><b>Find a connector for Claude</b></p><p>Connectors let Claude use other apps. Search by the app's name, or start with one of these.</p><div class="dc-quick" role="group" aria-label="Quick searches">${[QUICK.slice(0, 5), QUICK.slice(5)].map((l) => `<div class="dc-quick-row">${l.map((q) => `<button type="button" class="sk-chip" data-act="connectors-quick" data-id="${esc(q)}"${d.claudeIcon ? ` data-tip="You can add it on claude.ai"><img class="dc-claude" src="${esc(d.claudeIcon)}" alt="">` : '>'}${esc(q)}</button>`).join('')}</div>`).join('')}</div></div>`;
     else if (f.state === 'loading') body = `<div class="sk-none" aria-busy="true"><span class="spin">${icon('spinner')}</span><p>Searching…</p></div>`;
     else if (f.state === 'error' && !f.first.length) body = `<div class="sk-none"><p class="err-text">${esc(f.error)}</p><button type="button" class="btn ghost" data-act="connectors-search-go">Try again</button></div>`;
     else {

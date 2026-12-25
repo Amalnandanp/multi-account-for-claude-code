@@ -10,6 +10,7 @@ All notable changes to Account Hub for Claude Code (formerly Account Hub for Cla
 
 ### Design and usability
 - **Discover skills** has ten quick searches. Its button puts the cursor in the search box, and lights the box up when the tab is already open.
+- Skills and connectors from Anthropic's own plugins show the Claude logo instead of a letter, and more plugins show their own picture. In **Discover skills**, results from Anthropic have the Claude logo too.
 - The account menu in the dashboard keeps the same width for every account name, so the buttons beside it no longer move when you pick another account.
 - With only one account, the dashboard no longer shows the account box or the **Share skills** tab, as there is nothing to pick or share with.
 
