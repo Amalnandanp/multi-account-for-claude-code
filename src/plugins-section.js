@@ -30,6 +30,18 @@ const GROUPS = [
   ['builtin', 'Built into Claude Code', "These come with Claude Code itself. Most people never need to change them."],
 ];
 
+/** What the built-in ones do, in plain words; Claude Code's own descriptions are written for plugin makers. */
+const BUILT_IN = {
+  'cc-plugin-agents-md@builtin': "Claude reads a project's AGENTS.md file as its instructions when the project has no CLAUDE.md.",
+  'cc-plugin-flag-gate@builtin': "Feature flags are Claude Code's switches for new features. This lets only built-in and official plugins read them.",
+  'cc-plugin-flag@builtin': "Feature flags are Claude Code's switches for new features. This keeps nearly all of them the same for a whole session, so plugins don't change how they work halfway.",
+  'cc-plugin-plugin-authoring@builtin': 'Teaches Claude how to write, check and fix plugins for this version of Claude Code.',
+  'cc-plugin-privacy@builtin': "Stops calls that would send your account's or git's email address as your ID. It also stops plugins you added from reading who is signed in.",
+  'cc-plugin-telemetry@builtin': 'Lets plugins record analytics events, such as which feature was used. They are sent in batches.',
+  'cc-plugin-verbs@builtin': 'The playful words shown while Claude works and when it finishes. Turned off, they read Working and Worked.',
+};
+const longer = (a, b) => ((b || '').length > (a || '').length ? b : a);
+
 const keyOf = (p) => crypto.createHash('sha256').update(`${p.scope}\n${p.id}\n${p.projectPath || ''}`).digest('hex').slice(0, 16);
 /** A version people can read; Claude Code uses a commit's id for a plugin without one. */
 const versionOf = (v) => (typeof v === 'string' && /\d/.test(v) && !/^[0-9a-f]{7,40}$/i.test(v) ? v : '');
@@ -54,6 +66,9 @@ function toRow(p, { claudeIcon = '', busy = '', known = null } = {}) {
     // The plugin's own display name, unless it only repeats its name.
     title: p.name && p.label.toLowerCase() === titleOf(p.name).toLowerCase() ? titleOf(p.name) : p.label,
     about: p.about,
+    // For the details: the fullest description there is.
+    full: (p.builtin && Object.prototype.hasOwnProperty.call(BUILT_IN, p.id) && BUILT_IN[p.id]) || longer(p.about, known && known.about),
+    names: (known && known.names) || null,
     version: versionOf(p.version),
     on: p.enabled,
     img: p.builtin ? claudeIcon : p.icon === 'claude' ? claudeIcon : p.icon || (group === 'claudeai' || String(p.id).endsWith(`@${OFFICIAL}`) ? appIcon(p.label) : ''),
@@ -201,11 +216,11 @@ function createPluginsSection({ host, plugins, store, now = Date.now }) {
     return redraw(dash);
   }
 
-  /** Counts from Claude Code for a plugin whose details open: they include what its list entry adds, and the tokens. */
+  /** Counts from Claude Code for a plugin whose details open: they include what its list entry adds, its full description, the names and the tokens. */
   async function count(acc, p, dash) {
     const id = knownOf(acc, p);
-    if (p.builtin || p.scope === 'claudeai' || !p.enabled || known.has(id)) return;
-    const project = p.scope !== 'user';
+    if (p.scope === 'claudeai' || known.has(id)) return;
+    const project = !p.builtin && p.scope !== 'user';
     if (project && !host.trusted()) return;
     known.set(id, null);
     const d = await plugins.details(acc, p.id, project ? { cwd: p.projectPath } : {}).catch(() => null);

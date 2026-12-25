@@ -32,10 +32,10 @@
   const working = (r, v, inList) => `<button type="button" class="btn ghost${inList ? ' cn-btn' : ''}" disabled><span class="spin">${v.icon('spinner', 'xs')}</span>${BUSY[r.busy] || 'Working…'}</button>`;
   const callout = (v, text, tone) => `<p class="sk-callout${tone ? ` ${tone}` : ''}">${v.icon(tone ? 'alert' : 'info', 'xs')}<span>${v.esc(text)}</span></p>`;
   const closeButton = (v) => `<button type="button" class="icon-btn" data-act="plugins-close" aria-label="Close details">${v.icon('close', 'xs')}</button>`;
-  function inside(p, v) {
+  function inside(p, v, names) {
     const l = p ? PARTS.filter(([k]) => p[k]) : [];
     if (!l.length) return '';
-    return `<h3 class="pg-h">What's inside</h3><ul class="pg-in">${l.map(([k, label, , ic]) => `<li>${v.icon(ic, 'sm')}<span>${label}</span>${p[k] === true ? '' : `<span class="n">${count(p[k])}</span>`}</li>`).join('')}</ul>`;
+    return `<h3 class="pg-h">What's inside</h3><ul class="pg-in">${l.map(([k, label, , ic]) => `<li>${v.icon(ic, 'sm')}<span>${label}</span>${p[k] === true ? '' : `<span class="n">${count(p[k])}</span>`}${names && names[k] && names[k].length ? `<span class="pg-names">${v.esc(names[k].join(', '))}</span>` : ''}</li>`).join('')}</ul>`;
   }
 
   // ---------- My plugins ----------
@@ -135,8 +135,8 @@
     return `
       <div class="sk-details cn-details">
         <div class="cn-head"><h2>${esc(r.title)}</h2>${state(r.on)}${closeButton(v)}</div>
-        ${r.about ? `<p class="sk-full">${esc(r.about)}</p>` : ''}
-        ${inside(r.parts, v)}
+        ${r.full ? `<p class="sk-full">${esc(r.full)}</p>` : ''}
+        ${inside(r.parts, v, r.names)}
         <dl class="sk-dl">${facts.map(([k, x]) => `<dt>${k}</dt><dd>${esc(x)}</dd>`).join('')}</dl>
         ${why ? callout(v, why) : ''}
         ${end}

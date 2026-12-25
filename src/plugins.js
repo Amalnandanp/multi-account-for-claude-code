@@ -41,16 +41,23 @@ function answerOf(out) {
   return null;
 }
 
-/** `claude plugin details`: { parts: { skills, agents, hooks, connectors, languages }, tokens }, or null when it reads differently. */
+/**
+ * `claude plugin details`: { about, parts: { skills, agents, hooks, connectors, languages }, names: { the same: [name] },
+ * tokens }, or null when it reads differently.
+ */
 function detailsOf(text) {
-  const n = (label) => {
-    const m = new RegExp(`^\\s*${label} \\((\\d+)\\)`, 'm').exec(text);
+  const names = {};
+  const n = (label, key) => {
+    const m = new RegExp(`^[ \\t]*${label} \\((\\d+)\\)(.*)$`, 'm').exec(text);
+    // After the names comes a remark in brackets, such as "(harness-only …)".
+    names[key] = m ? m[2].replace(/\s+\(.*$/, '').split(',').map((x) => x.trim().slice(0, 80)).filter(Boolean).slice(0, 60) : [];
     return m ? Number(m[1]) : null;
   };
-  const parts = { skills: n('Skills'), agents: n('Agents'), hooks: n('Hooks'), connectors: n('MCP servers'), languages: n('LSP servers') };
+  const parts = { skills: n('Skills', 'skills'), agents: n('Agents', 'agents'), hooks: n('Hooks', 'hooks'), connectors: n('MCP servers', 'connectors'), languages: n('LSP servers', 'languages') };
   if (parts.skills === null) return null;
   const t = /^\s*Always-on:\s*~?([\d.,]+)(k?)\s+tok/m.exec(text);
-  return { parts: Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, v || 0])), tokens: t ? Math.round(Number(t[1].replace(/,/g, '')) * (t[2] ? 1000 : 1)) : null };
+  const about = /^[ \t]*Description:[ \t]*(\S.*)$/m.exec(text);
+  return { about: about ? about[1].trim().slice(0, 1000) : '', names, parts: Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, v || 0])), tokens: t ? Math.round(Number(t[1].replace(/,/g, '')) * (t[2] ? 1000 : 1)) : null };
 }
 
 /** Rows for a search: every word is in the name or description; names first, then the most installed. */

@@ -20,7 +20,7 @@ const DETAILS = `tools 1.2.0
 Component inventory
   Skills (15)  a, b
   Agents (2)
-  Hooks (1)  SessionStart
+  Hooks (1)  SessionStart  (harness-only — no model context cost)
   MCP servers (3)
   LSP servers (0)
 
@@ -30,7 +30,7 @@ Projected token cost
 
 (async () => {
   // ---------- Claude Code's answers ----------
-  assert.deepStrictEqual(detailsOf(DETAILS), { parts: { skills: 15, agents: 2, hooks: 1, connectors: 3, languages: 0 }, tokens: 1600 });
+  assert.deepStrictEqual(detailsOf(DETAILS), { about: 'x', names: { skills: ['a', 'b'], agents: [], hooks: ['SessionStart'], connectors: [], languages: [] }, parts: { skills: 15, agents: 2, hooks: 1, connectors: 3, languages: 0 }, tokens: 1600 });
   assert.strictEqual(detailsOf(DETAILS.replace('~1.6k', '~706')).tokens, 706);
   assert.strictEqual(detailsOf(DETAILS.replace(/Projected[\s\S]*/, '')).tokens, null);
   assert.strictEqual(detailsOf('Plugin not found'), null);
@@ -232,6 +232,7 @@ Projected token cost
   p.click('pick', row('Tools').key);
   p.click('uninstall', row('Tools').key);
   html = p.draw(last);
+  assert(/Tools for work<\/p>/.test(html) && /pg-names">a, b</.test(html), 'the fuller description, and the names of what is inside');
   assert(/Uninstall Tools from Work\?/.test(html) && !p.posted.some((m) => m.type === 'plugins:uninstall'), 'Uninstall asks first');
   p.click('uninstall-yes', row('Tools').key);
   assert.deepStrictEqual(p.posted.pop(), { type: 'plugins:uninstall', key: row('Tools').key });

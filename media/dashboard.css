@@ -859,10 +859,11 @@ body.vscode-light .dc-state.ok .i, body.vscode-high-contrast-light .dc-state.ok 
 .cn-confirm.cn-ask { border-color: var(--lilac); }
 .pg-h { margin: 2px 0 -4px; color: var(--muted); font-size: 11px; font-weight: 400; }
 .pg-in { display: grid; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 6px; list-style: none; }
-.pg-in li { display: flex; align-items: center; gap: 8px; padding: 7px 10px; color: var(--ink); font-size: 12px; line-height: 16px; }
+.pg-in li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 7px 10px; color: var(--ink); font-size: 12px; line-height: 16px; }
 .pg-in li + li { border-top: 1px solid var(--line); }
 .pg-in .i, .pg-in .n { color: var(--muted); }
 .pg-in .n { margin-left: auto; }
+.pg-names { flex-basis: 100%; min-width: 0; color: var(--muted); font-size: 11px; line-height: 16px; overflow-wrap: anywhere; }
 .pg-num { margin-right: 12px; vertical-align: middle; color: var(--muted); font-size: 11px; }
 .pg .cn-act { white-space: nowrap; }
 .pg-art { fill: none; stroke: var(--lilac); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
