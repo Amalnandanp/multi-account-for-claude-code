@@ -323,8 +323,9 @@
 
   /** Beside the page's title. */
   function actions(v) {
-    if (!v.data) return '';
-    return `<button type="button" class="btn line" data-act="connectors-new">${v.icon('search', 'xs')}Discover connectors</button>`;
+    if (v.error || !v.account) return '';
+    // Waits for the list but keeps its place, so nothing moves while another account loads.
+    return `<button type="button" class="btn line" data-act="connectors-new"${v.data ? '' : ' disabled'}>${v.icon('search', 'xs')}Discover connectors</button>`;
   }
 
   /** Draws the section again, changing only what differs, so the search box keeps focus while typing. */

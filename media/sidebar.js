@@ -511,7 +511,7 @@
   }
 
   /** The New tag on Open Dashboard: true in a release that adds something to the dashboard, false in the others. */
-  const DASHBOARD_NEW = false;
+  const DASHBOARD_NEW = true;
   /** Under the accounts: opens the dashboard tab, where there is room for more. */
   function dashboardLink() {
     return `

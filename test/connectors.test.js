@@ -236,7 +236,7 @@ For help configuring MCP servers, see: https://example.com
     assert(html.includes('&lt;img src=x&gt;') && !html.includes('<img src=x>'), 'names are escaped');
     assert(!/\sstyle=|\son[a-z]+=/.test(html), 'no inline styles or scripts');
     assert(/claude\.ai connectors aren(&#39;|')t listed/.test(draw({ data: { ...data, signedIn: false } })));
-    assert(view.actions(v({ data })).includes('Discover connectors</button>') && view.actions(v()) === '');
+    assert(view.actions(v({ data })).includes('Discover connectors</button>') && / disabled>/.test(view.actions(v())) && view.actions(v({ error: 'x' })) === '');
 
     const click = (act, id) => handlers.click({ target: { closest: () => ({ dataset: { act, id } }) } });
     const table = (h) => h.slice(h.indexOf('<table'), h.indexOf('</table>'));
@@ -466,7 +466,7 @@ For help configuring MCP servers, see: https://example.com
     const click = (act, id) => handlers.click({ target: { closest: () => ({ dataset: { act, id } }) } });
     draw();
     click('connectors-new');
-    assert(/>Discover connectors<\/button>/.test(win.DashboardSections.connectors.actions({ data: {}, icon: () => '' })), 'the button stays on the tab it opens');
+    assert(/>Discover connectors<\/button>/.test(win.DashboardSections.connectors.actions({ data: {}, account: {}, icon: () => '' })), 'the button stays on the tab it opens');
     assert.strictEqual(nudged.length, 0);
     click('connectors-new');
     assert.deepStrictEqual(nudged, ['[data-act="connectors-find"]'], 'on its own tab it points at the search box');
