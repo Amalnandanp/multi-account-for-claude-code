@@ -302,6 +302,7 @@ body.vscode-high-contrast .nav-item.on, body.vscode-high-contrast-light .nav-ite
 .dc-art .star { fill: var(--lilac); }
 .dc-quick { display: grid; gap: 8px; margin-top: 10px; }
 .dc-quick-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.dc-quick .sk-chip .i { margin-right: 5px; vertical-align: -2px; }
 
 .sk-src {
   display: inline-flex;

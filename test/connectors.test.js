@@ -490,6 +490,16 @@ For help configuring MCP servers, see: https://example.com
     await say({ type: 'connectors:add', id: 'claude.ai Slack' });
     assert.strictEqual(calls.length, before);
 
+    // From claude.ai: everything in the list, and the registry isn't asked.
+    const asks = asked.length;
+    await say({ type: 'connectors:find', all: true });
+    assert.deepStrictEqual([d2.found.state, d2.found.all, d2.found.q, d2.found.rows.length, d2.found.first.map((r) => r.title).join()], ['done', true, '', 0, ON_CLAUDE.map(([t]) => t).join()]);
+    assert(d2.found.first.every((r) => r.img && r.about) && d2.found.first.find((r) => r.title === 'Gmail').mine.label === 'Connected');
+    const all = d2.found;
+    assert.strictEqual(asked.length, asks);
+    await say({ type: 'connectors:find', all: 'yes' });
+    assert.strictEqual(d2.found, null);
+
     // The tab.
     const handlers = {};
     const win = {};
@@ -539,6 +549,14 @@ For help configuring MCP servers, see: https://example.com
     assert(/Manage on claude\.ai<\/button>/.test(h) && !/Add on claude\.ai/.test(h), 'already there: its status');
     h = draw({ found: { ...slack, state: 'done', rows: found.rows } });
     assert(h.indexOf('claude.ai Slack') < h.indexOf('com.app/mcp') && /3 results/.test(h));
+    // From claude.ai opens the whole list; Back to quick searches closes it.
+    posted.length = 0;
+    assert(/data-act="connectors-all"[^>]*>From claude\.ai</.test(draw()));
+    click('connectors-all');
+    h = draw({ found: all });
+    assert(h.includes(`${ON_CLAUDE.length} connectors from claude.ai`) && /See all on claude\.ai/.test(h) && !/results? for/.test(h) && /data-act="connectors-find"[^>]*value=""/.test(h));
+    click('connectors-back');
+    assert.deepStrictEqual(posted, [{ type: 'connectors:find', all: true }, { type: 'connectors:find', q: '' }]);
     // A search that found nothing is gone after leaving the tab; an emptied box stays empty.
     const finds = () => posted.splice(0).filter((m) => m.type === 'connectors:find').map((m) => m.q);
     const box = (html) => /data-act="connectors-find"[^>]*value="([^"]*)"/.exec(html)[1];

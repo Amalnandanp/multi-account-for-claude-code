@@ -1,7 +1,7 @@
 // Connectors section of the dashboard, in two tabs. My connectors: search and filters, the picked account's connectors in
 // three groups that open and close, and the picked one's details. Discover connectors: a search of the MCP Registry and
 // Add. Data comes from src/connectors-section.js; buttons send { type: 'connectors:manage' }, { type: 'connectors:login' |
-// 'connectors:logout' | 'connectors:remove', key }, { type: 'connectors:find', q } or { type: 'connectors:add', id }, never a
+// 'connectors:logout' | 'connectors:remove', key }, { type: 'connectors:find', q | all } or { type: 'connectors:add', id }, never a
 // name, address or command. A row shows Sign in or its status, never both; Sign out and Remove are in the details. Remove
 // and Add ask first. Laid out with the Skills section's styles (media/dashboard.css).
 (function () {
@@ -255,7 +255,7 @@
     const bar = `<div class="dc-search" role="search"><span class="sk-search-box">${icon('search', 'xs')}<input type="search" class="sk-search" data-act="connectors-find" placeholder="Search for an app, such as Notion" aria-label="Search for connectors" value="${esc(ui.find)}" maxlength="100" spellcheck="false"></span><button type="button" class="btn" data-act="connectors-search-go">Search</button></div>
       <p class="cn-where">Searches the public MCP Registry. Anyone can publish there, so check who made a connector before you add it. <button type="button" class="link" data-act="connectors-manage" data-id="discover">Or add one on claude.ai</button></p>`;
     let body;
-    if (!f) body = `<div class="dc-start">${ART}<p><b>Find a connector for Claude</b></p><p>Connectors let Claude use other apps. Search by the app's name, or start with one of these.</p><div class="dc-quick" role="group" aria-label="Quick searches">${[QUICK.slice(0, 5), QUICK.slice(5)].map((l) => `<div class="dc-quick-row">${l.map((q) => `<button type="button" class="sk-chip" data-act="connectors-quick" data-id="${esc(q)}">${esc(q)}</button>`).join('')}</div>`).join('')}</div></div>`;
+    if (!f) body = `<div class="dc-start">${ART}<p><b>Find a connector for Claude</b></p><p>Connectors let Claude use other apps. Search by the app's name, or start with one of these.</p><div class="dc-quick" role="group" aria-label="Quick searches">${[QUICK.slice(0, 5), QUICK.slice(5)].map((l, i) => `<div class="dc-quick-row">${i ? '' : `<button type="button" class="sk-chip" data-act="connectors-all">${icon('cloud', 'xs')}From claude.ai</button>`}${l.map((q) => `<button type="button" class="sk-chip" data-act="connectors-quick" data-id="${esc(q)}">${esc(q)}</button>`).join('')}</div>`).join('')}</div></div>`;
     else if (f.state === 'loading') body = `<div class="sk-none" aria-busy="true"><span class="spin">${icon('spinner')}</span><p>Searching…</p></div>`;
     else if (f.state === 'error' && !f.first.length) body = `<div class="sk-none"><p class="err-text">${esc(f.error)}</p><button type="button" class="btn ghost" data-act="connectors-search-go">Try again</button></div>`;
     else {
@@ -272,8 +272,8 @@
           </tr>`;
         body = `
           <div class="sk-split dc-split${r ? '' : ' no-details'}">
-            <div class="sk-list"><div class="sk-count" role="status">${all.length === 1 ? '1 result' : `${all.length} results`} for “${esc(f.q)}”</div>
-              <div class="dc-wrap" data-scroll="connectors-found"><table class="sk-table cn-table"><thead><tr><th scope="col">Connector</th><th scope="col"><span class="sr-only">Add</span></th></tr></thead><tbody>${all.map(row).join('')}</tbody></table><div class="cn-foot">${failed}${skipped}</div></div></div>
+            <div class="sk-list"><div class="sk-count" role="status">${f.all ? `${all.length} connectors from claude.ai · <button type="button" class="link" data-act="connectors-back">Back to quick searches</button>` : `${all.length === 1 ? '1 result' : `${all.length} results`} for “${esc(f.q)}”`}</div>
+              <div class="dc-wrap" data-scroll="connectors-found"><table class="sk-table cn-table"><thead><tr><th scope="col">Connector</th><th scope="col"><span class="sr-only">Add</span></th></tr></thead><tbody>${all.map(row).join('')}</tbody></table><div class="cn-foot">${f.all ? '<p>claude.ai may offer more than these. <button type="button" class="link" data-act="connectors-manage" data-id="all">See all on claude.ai</button></p>' : ''}${failed}${skipped}</div></div></div>
             <div class="sk-side" data-scroll="connectors-found-side">${r ? resultDetails(r, v) : ''}</div>
           </div>`;
       }
@@ -457,6 +457,15 @@
       case 'connectors-quick':
         ui.find = id;
         return find();
+      case 'connectors-all':
+        ui.find = '';
+        ui.found = '';
+        ui.adding = '';
+        return view.post({ type: 'connectors:find', all: true });
+      case 'connectors-back':
+        ui.find = '';
+        clearFind();
+        return update('[data-act="connectors-find"]');
       case 'connectors-search-go':
         return find();
       case 'connectors-result':

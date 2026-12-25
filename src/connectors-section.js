@@ -170,7 +170,7 @@ const oldCli = (r) => /unknown command|unknown option|too many arguments/i.test(
  * }
  */
 function createConnectorsSection({ host, now = Date.now, store = createConnectorStore() }) {
-  /** The search of Discover connectors, for the account it was made for: { account, q, state, rows, skipped, error }. */
+  /** The search of Discover connectors, for the account it was made for: { account, q, state, rows, skipped, error }; all: the From claude.ai list. */
   let found = null;
   let searchSeq = 0;
   /** `<account>\n<result id>` -> the name it was added under. Results can share a short name, so the name alone doesn't say which one was added. */
@@ -303,6 +303,15 @@ function createConnectorsSection({ host, now = Date.now, store = createConnector
     });
   }
 
+  /** Everything in ON_CLAUDE, without a search: nothing is asked from the internet. */
+  function findAll(acc, dash) {
+    searchSeq++;
+    const kept = lists.get(idOf(acc));
+    if (kept) kept.used = now();
+    found = { account: acc.id, q: '', all: true, state: 'done', rows: [], skipped: 0, error: '' };
+    return redraw(dash);
+  }
+
   /** Searches the registry. The list of connectors that is shown stays: only the search changed. */
   async function find(q, acc, dash) {
     const words = typeof q === 'string' ? q.replace(/\s+/g, ' ').trim().slice(0, 100) : '';
@@ -343,7 +352,7 @@ function createConnectorsSection({ host, now = Date.now, store = createConnector
     const titles = new Set(rows.map((r) => r.title.toLowerCase()));
     // claude.ai's own first: added there, never here. One already in the list shows its status.
     const there = new Map(rows.filter((r) => r.group === 'claudeai').map((r) => [r.title.toLowerCase(), r]));
-    const first = found.state === 'loading' ? [] : onClaude(found.q).map((title) => {
+    const first = found.state === 'loading' ? [] : (found.all ? ON_CLAUDE.map(([title]) => title) : onClaude(found.q)).map((title) => {
       const r = there.get(title.toLowerCase());
       return { id: `claude.ai ${title}`, title, about: ABOUT[title.toLowerCase()], claude: true, img: appIcon(title) || claudeIcon, mine: r ? { key: r.key, title, state: r.state, label: r.label, tone: r.tone, reason: r.reason, actions: r.actions.filter((a) => a.label === 'Sign in'), busy: '' } : null };
     });
@@ -395,7 +404,7 @@ function createConnectorsSection({ host, now = Date.now, store = createConnector
         notes.delete(acc.id);
         return;
       }
-      if (m.type === 'connectors:find') return find(m.q, acc, dash);
+      if (m.type === 'connectors:find') return m.all === true ? findAll(acc, dash) : find(m.q, acc, dash);
       if (m.type === 'connectors:add') {
         const x = found && found.account === acc.id && found.rows.find((r) => r.id === m.id);
         const list = lists.get(idOf(acc));
