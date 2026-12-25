@@ -7,6 +7,28 @@
 (function () {
   'use strict';
   const ui = { confirm: '', closedNote: 0, account: '', q: '', source: 'all', state: 'all', selected: '', closed: new Set(), tab: 'mine', find: '', found: '', adding: '' };
+  /** Claude's card and an app's card joined by a plug and a socket, in the Discover skills picture's style (dashboard.css). */
+  const ART = `
+    <svg class="dc-art" viewBox="0 0 240 150" width="240" height="150" aria-hidden="true" focusable="false">
+      <ellipse class="glow" cx="120" cy="78" rx="104" ry="64"/>
+      <g transform="rotate(-9 52 76)"><rect class="card back" x="14" y="34" width="72" height="80" rx="9"/></g>
+      <g transform="rotate(9 188 76)"><rect class="card back" x="154" y="34" width="72" height="80" rx="9"/></g>
+      <rect class="card" x="20" y="36" width="68" height="78" rx="11"/>
+      <rect class="chip on" x="37" y="47" width="34" height="34" rx="9"/>
+      <path class="spark" d="M54 54l2.8 7.2 7.2 2.8-7.2 2.8-2.8 7.2-2.8-7.2-7.2-2.8 7.2-2.8z"/>
+      <path class="line strong" d="M39 92h30"/><path class="line" d="M44 103h20"/>
+      <rect class="card" x="152" y="36" width="68" height="78" rx="11"/>
+      <rect class="chip" x="165" y="47" width="18" height="18" rx="5"/><rect class="chip on" x="189" y="47" width="18" height="18" rx="5"/>
+      <rect class="chip" x="165" y="71" width="18" height="18" rx="5"/><rect class="chip" x="189" y="71" width="18" height="18" rx="5"/>
+      <path class="line" d="M168 102h36"/>
+      <path class="cable" d="M88 75h8M144 75h8"/>
+      <path class="plug" d="M96 66a4 4 0 0 1 4-4h9v26h-9a4 4 0 0 1-4-4z"/>
+      <path class="cable" d="M111 69h6M111 81h6"/>
+      <path class="lens" d="M124 62h12a8 8 0 0 1 8 8v10a8 8 0 0 1-8 8h-12z"/>
+      <path class="tick" d="M120 50v-9M108 52l-5-7M132 52l5-7"/>
+      <path class="star" d="M36 10l1.9 5.1 5.1 1.9-5.1 1.9-1.9 5.1-1.9-5.1-5.1-1.9 5.1-1.9zM206 8l1.5 4 4 1.5-4 1.5-1.5 4-1.5-4-4-1.5 4-1.5z"/>
+      <circle class="star" cx="228" cy="26" r="2"/><circle class="star" cx="12" cy="30" r="2"/>
+    </svg>`;
   const QUICK = ['Notion', 'Figma', 'Sentry', 'Stripe', 'Linear', 'Atlassian'];
   let view = null;
 
@@ -43,6 +65,7 @@
     return `<span class="sk-ico${r.img || r.symbol ? '' : ' letter'}" aria-hidden="true">${inner}</span>`;
   }
 
+  const closeButton = (v) => `<button type="button" class="icon-btn" data-act="connectors-close" aria-label="Close details">${v.icon('close', 'xs')}</button>`;
   const status = (r, v) => `<span class="cn-state cn-${v.esc(r.tone)}">${v.esc(r.label)}</span>`;
 
   function button(r, a, v, inList) {
@@ -143,7 +166,7 @@
     ].filter(([, x]) => x);
     return `
       <div class="sk-details cn-details">
-        <div class="cn-head"><h2>${esc(r.title)}</h2>${status(r, v)}</div>
+        <div class="cn-head"><h2>${esc(r.title)}</h2>${status(r, v)}${closeButton(v)}</div>
         ${r.about ? `<p class="sk-full">${esc(r.about)}.</p>` : ''}
         ${r.busy ? `<div class="btns">${busyButton(r, v)}</div>` : buttons(todo)}
         ${why ? `<p class="sk-callout">${icon(r.tone === 'bad' ? 'alert' : 'info', 'xs')}<span>${esc(why)}</span></p>` : ''}
@@ -153,15 +176,14 @@
       </div>`;
   }
 
-  /** The list and the details, with something picked whenever anything shows. */
+  /** The list, and the details of the picked one. Nothing is picked until the person picks it. */
   function parts(v) {
     const d = v.data;
     const groups = shown(d);
     const rows = groups.filter((g) => isOpen(g.id)).flatMap((g) => g.rows);
-    let r = rows.find((x) => x.key === ui.selected);
+    const r = rows.find((x) => x.key === ui.selected);
     if (!r) {
-      r = rows[0];
-      ui.selected = r ? r.key : '';
+      ui.selected = '';
       ui.confirm = '';
     }
     return { list: list(d, groups, v), details: r ? details(r, d, v) : '' };
@@ -188,7 +210,7 @@
     const asking = ui.adding === r.id && !r.mine && !r.busy;
     return `
       <div class="sk-details cn-details">
-        <div class="cn-head"><h2>${esc(r.title)}</h2></div>
+        <div class="cn-head"><h2>${esc(r.title)}</h2>${closeButton(v)}</div>
         ${r.about ? `<p class="sk-full">${esc(r.about)}</p>` : ''}
         <dl class="sk-dl"><dt>Made by</dt><dd>${esc(r.maker)}</dd><dt>Address</dt><dd>${esc(r.address)}</dd></dl>
         ${r.mine && r.mine.reason ? `<p class="sk-callout">${icon(r.mine.tone === 'bad' ? 'alert' : 'info', 'xs')}<span>${esc(r.mine.reason)}</span></p>` : ''}
@@ -211,25 +233,24 @@
     const bar = `<div class="dc-search" role="search"><span class="sk-search-box">${icon('search', 'xs')}<input type="search" class="sk-search" data-act="connectors-find" placeholder="Search for an app, such as Notion" aria-label="Search for connectors" value="${esc(ui.find)}" maxlength="100" spellcheck="false"></span><button type="button" class="btn" data-act="connectors-search-go">Search</button></div>
       <p class="cn-where">Searches the public MCP Registry. Anyone can publish there, so check who made a connector before you add it. <button type="button" class="link" data-act="connectors-manage" data-id="discover">Or add one on claude.ai</button></p>`;
     let body;
-    if (!f) body = `<div class="dc-start"><p><b>Find a connector for Claude</b></p><p>Connectors let Claude use other apps. Search by the app's name, or start with one of these.</p><div class="dc-quick" role="group" aria-label="Quick searches"><div class="dc-quick-row">${QUICK.map((q) => `<button type="button" class="sk-chip" data-act="connectors-quick" data-id="${esc(q)}">${esc(q)}</button>`).join('')}</div></div></div>`;
+    if (!f) body = `<div class="dc-start">${ART}<p><b>Find a connector for Claude</b></p><p>Connectors let Claude use other apps. Search by the app's name, or start with one of these.</p><div class="dc-quick" role="group" aria-label="Quick searches"><div class="dc-quick-row">${QUICK.map((q) => `<button type="button" class="sk-chip" data-act="connectors-quick" data-id="${esc(q)}">${esc(q)}</button>`).join('')}</div></div></div>`;
     else if (f.state === 'loading') body = `<div class="sk-none" aria-busy="true"><span class="spin">${icon('spinner')}</span><p>Searching…</p></div>`;
     else if (f.state === 'error') body = `<div class="sk-none"><p class="err-text">${esc(f.error)}</p><button type="button" class="btn ghost" data-act="connectors-search-go">Try again</button></div>`;
     else {
       const skipped = f.skipped ? `<p>${f.skipped === 1 ? "1 more isn't" : `${esc(f.skipped)} more aren't`} shown: they run a program on your computer, need a key first or have an address that can't be used here.</p>` : '';
-      const r = f.rows.find((x) => x.id === ui.found) || f.rows[0];
-      if (!r) body = `<div class="sk-none"><p>No connectors for “${esc(f.q)}” that can be added here.</p></div><div class="cn-foot">${skipped}</div>`;
+      const r = f.rows.find((x) => x.id === ui.found);
+      if (!f.rows.length) body = `<div class="sk-none"><p>No connectors for “${esc(f.q)}” that can be added here.</p></div><div class="cn-foot">${skipped}</div>`;
       else {
-        ui.found = r.id;
         const row = (x) => `
           <tr class="sk-row${x === r ? ' on' : ''}" aria-selected="${x === r}">
             <td class="sk-c-name">${letter(x, v)}<button type="button" class="sk-name" data-act="connectors-result" data-id="${esc(x.id)}" aria-current="${x === r}">${esc(x.title)}</button><span class="cn-maker">${esc(x.maker)}</span>${x.about ? `<span class="sk-desc">${esc(x.about)}</span>` : ''}</td>
             <td class="cn-act">${addButton(x, v, true)}</td>
           </tr>`;
         body = `
-          <div class="sk-split dc-split">
+          <div class="sk-split dc-split${r ? '' : ' no-details'}">
             <div class="sk-list"><div class="sk-count" role="status">${f.rows.length === 1 ? '1 result' : `${f.rows.length} results`} for “${esc(f.q)}”</div>
               <div class="dc-wrap" data-scroll="connectors-found"><table class="sk-table cn-table"><thead><tr><th scope="col">Connector</th><th scope="col"><span class="sr-only">Add</span></th></tr></thead><tbody>${f.rows.map(row).join('')}</tbody></table><div class="cn-foot">${skipped}</div></div></div>
-            <div class="sk-side" data-scroll="connectors-found-side">${resultDetails(r, v)}</div>
+            <div class="sk-side" data-scroll="connectors-found-side">${r ? resultDetails(r, v) : ''}</div>
           </div>`;
       }
     }
@@ -302,7 +323,7 @@
   /** Beside the page's title. */
   function actions(v) {
     if (!v.data) return '';
-    return `<button type="button" class="btn sk-new cn-new"${ui.tab === 'discover' ? ' hidden' : ''} data-act="connectors-tab" data-id="discover">${v.icon('add', 'xs')}Add connector</button>`;
+    return `<button type="button" class="btn sk-new" data-act="connectors-new">${v.icon('add', 'xs')}Add connector</button>`;
   }
 
   /** Draws the section again, changing only what differs, so the search box keeps focus while typing. */
@@ -310,8 +331,6 @@
     const body = document.querySelector('.dash-body');
     if (!body || !view || !view.data) return;
     view.sync(body, render(view));
-    const add = document.querySelector('.dash-head .cn-new');
-    if (add) add.hidden = ui.tab === 'discover';
     const el = focusSel && body.querySelector(focusSel);
     if (!el) return;
     if (el !== document.activeElement) el.focus({ preventScroll: true });
@@ -327,6 +346,25 @@
     if (key !== ui.selected) sideToTop();
     ui.selected = key;
     update(focus ? `[data-act="connectors-pick"][data-id="${key}"]` : '');
+  };
+  /** In a narrow window the details are under the list, so a click brings them into view. */
+  const showSide = () => {
+    const side = document.querySelector('.dash-body .sk-side');
+    if (side && window.matchMedia('(max-width: 900px)').matches) side.scrollIntoView({ block: 'nearest' });
+  };
+  const close = () => {
+    const [act, id] = ui.tab === 'discover' ? ['result', ui.found] : ['pick', ui.selected];
+    Object.assign(ui, ui.tab === 'discover' ? { found: '', adding: '' } : { selected: '', confirm: '' });
+    update(`[data-act="connectors-${act}"][data-id="${id}"]`);
+  };
+  const nudge = () => {
+    const box = document.querySelector('[data-act="connectors-find"]');
+    if (!box) return;
+    box.focus();
+    box.scrollIntoView({ block: 'nearest' });
+    box.classList.remove('cn-nudge');
+    void box.offsetWidth; // starts the animation again on a second click
+    box.classList.add('cn-nudge');
   };
   const cancel = () => {
     const key = ui.confirm;
@@ -357,7 +395,11 @@
         view.post({ type: 'connectors:remove', key });
         return update();
       case 'connectors-pick':
-        return pick(key, true);
+        if (key === ui.selected) return close();
+        pick(key, true);
+        return showSide();
+      case 'connectors-close':
+        return close();
       case 'connectors-head':
       case 'connectors-group':
         if (filtering()) return;
@@ -366,6 +408,12 @@
       case 'connectors-source':
         ui.source = id;
         return update();
+      case 'connectors-new':
+        // Already on that tab: the search box lights up, so the button never seems to do nothing.
+        if (ui.tab === 'discover') return nudge();
+        ui.tab = 'discover';
+        ui.adding = '';
+        return update('[data-act="connectors-find"]');
       case 'connectors-tab':
         ui.tab = id;
         ui.adding = '';
@@ -376,10 +424,12 @@
       case 'connectors-search-go':
         return find();
       case 'connectors-result':
-        if (ui.found !== id) sideToTop();
+        if (ui.found === id) return close();
+        sideToTop();
         ui.found = id;
         ui.adding = '';
-        return update(`[data-act="connectors-result"][data-id="${id}"]`);
+        update(`[data-act="connectors-result"][data-id="${id}"]`);
+        return showSide();
       case 'connectors-add':
         ui.found = id;
         ui.adding = id;
@@ -432,6 +482,7 @@
       ui.adding = '';
       return update(`[data-act="connectors-result"][data-id="${id}"]`);
     }
+    if (e.key === 'Escape' && act !== 'connectors-search' && act !== 'connectors-find' && (ui.tab === 'discover' ? ui.found : ui.selected) && document.querySelector('.cn-details')) return close();
     if (act !== 'connectors-search' && act !== 'connectors-pick') return;
     if (act === 'connectors-search' && e.key === 'Escape' && el.value) {
       el.value = '';
@@ -444,7 +495,9 @@
     const next = e.key === 'ArrowDown' ? all[i + 1] : act === 'connectors-search' ? null : e.key === 'ArrowUp' ? all[i - 1] : e.key === 'Home' ? all[0] : e.key === 'End' ? all[all.length - 1] : null;
     if (!next) return;
     e.preventDefault();
-    pick(next.dataset.id, true);
+    // The arrow keys move along the list; open details follow, closed ones stay closed.
+    if (ui.selected) return pick(next.dataset.id, true);
+    next.focus();
   });
 
   window.DashboardSections = window.DashboardSections || {};

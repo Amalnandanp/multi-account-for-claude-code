@@ -215,7 +215,7 @@ button.dash-pick:hover { border-color: var(--lilac); }
 }
 .sk-problems { display: flex; align-items: center; gap: 6px; margin: 0; padding: 0 24px; color: var(--error); font-size: 11px; }
 
-.sk-split { display: grid; grid-template-columns: minmax(0, 1fr) max(320px, 30vw); border-top: 1px solid var(--line); }
+.sk-split { display: grid; grid-template-columns: minmax(0, 1fr) var(--side, max(320px, 30vw)); border-top: 1px solid var(--line); }
 .sk-split.no-details { grid-template-columns: minmax(0, 1fr); }
 .sk-list { min-width: 0; }
 .sk-count { padding: 8px 24px 0; color: var(--faint); font-size: 11px; }
@@ -296,6 +296,8 @@ button.dash-pick:hover { border-color: var(--lilac); }
 .dc-art .lens { fill: var(--bg); stroke: var(--lilac); stroke-width: 4; }
 .dc-art .handle { stroke: var(--lilac); stroke-width: 7; }
 .dc-art .tick { stroke: var(--lilac-text); stroke-width: 3.5; }
+.dc-art .cable { stroke: var(--lilac); stroke-width: 4; }
+.dc-art .plug { fill: var(--lilac); }
 .dc-art .star { fill: var(--lilac); }
 .dc-quick { display: grid; gap: 8px; margin-top: 10px; }
 .dc-quick-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
@@ -651,10 +653,10 @@ body.vscode-high-contrast .sk-tab.on, body.vscode-high-contrast-light .sk-tab.on
   .sk-on-all { container-type: normal; height: 100%; overflow: auto; }
   .sk.sk-on-all { padding-top: 0; }
   .sk-on-all > .sk-tabs { margin-top: 0; }
-  .sk-on-all:has(.sk-split:not(.no-details)) { margin-right: max(320px, 30vw); }
+  .sk-on-all:has(.sk-split:not(.no-details)) { margin-right: var(--side, max(320px, 30vw)); }
   .sk-on-all > * { flex: none; }
   .sk-on-all .sk-split { grid-template-columns: minmax(0, 1fr); }
-  .sk-on-all .sk-side { position: absolute; inset: 0 0 0 auto; align-self: stretch; width: max(320px, 30vw); max-height: none; border-top: 1px solid var(--line); }
+  .sk-on-all .sk-side { position: absolute; inset: 0 0 0 auto; align-self: stretch; width: var(--side, max(320px, 30vw)); max-height: none; border-top: 1px solid var(--line); }
   .sk-on-all .no-details .sk-side { display: none; }
   .sk-on-all .sk-table thead th { position: sticky; top: 0; z-index: 2; background: var(--bg); box-shadow: inset 0 -1px 0 var(--line); }
 }
@@ -669,10 +671,10 @@ body.vscode-high-contrast .sk-tab.on, body.vscode-high-contrast-light .sk-tab.on
   .sk-on-discover { container-type: normal; height: 100%; overflow: auto; }
   .sk.sk-on-discover { padding-top: 0; }
   .sk-on-discover > .sk-tabs { margin-top: 0; }
-  .sk-on-discover:has(.sk-split:not(.no-details)) { margin-right: max(320px, 30vw); }
+  .sk-on-discover:has(.sk-split:not(.no-details)) { margin-right: var(--side, max(320px, 30vw)); }
   .sk-on-discover > *, .dc > * { flex: none; }
   .sk-on-discover .sk-split { grid-template-columns: minmax(0, 1fr); }
-  .sk-on-discover .sk-side { position: absolute; inset: 0 0 0 auto; align-self: stretch; width: max(320px, 30vw); max-height: none; border-top: 1px solid var(--line); }
+  .sk-on-discover .sk-side { position: absolute; inset: 0 0 0 auto; align-self: stretch; width: var(--side, max(320px, 30vw)); max-height: none; border-top: 1px solid var(--line); }
   .sk-on-discover .no-details .sk-side { display: none; }
   .sk-on-discover .dc-wrap { overflow: visible; }
   .sk-on-discover .dc-table thead th { position: sticky; top: 0; z-index: 2; background: var(--bg); }
@@ -807,6 +809,13 @@ body.vscode-light .dc-state.ok .i, body.vscode-high-contrast-light .dc-state.ok 
 /* ---------- Connectors section (media/connectors.js) ----------
    The tabs, filters, table and details are the Skills section's (.sk-*); only what differs is here. */
 .btn[hidden] { display: none; }
+/* A connector has little to say, so its details are narrower than a skill's, and there only while one is picked. */
+.cn { --side: max(280px, 20vw); }
+.cn .no-details > .sk-side { display: none; }
+.cn .sk-dl { grid-template-columns: 78px minmax(0, 1fr); }
+.sk-search.cn-nudge { animation: cn-nudge .9s ease-out; }
+@keyframes cn-nudge { 0%, 100% { box-shadow: 0 0 0 0 transparent; } 25% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--lilac) 45%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .sk-search.cn-nudge { animation-timing-function: step-end; } }
 .cn-says { display: grid; gap: 8px; padding: 0 24px; }
 .cn .spin { display: inline-flex; }
 .cn .sk-count .spin { margin-right: 4px; vertical-align: -2px; }
@@ -839,7 +848,8 @@ body.vscode-light .dc-state.ok .i, body.vscode-high-contrast-light .dc-state.ok 
 .cn-btn { padding: 4px 10px; white-space: nowrap; }
 .cn-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
 .cn-head .cn-state { margin-top: 2px; }
-.cn-head h2 { min-width: 0; font-family: inherit; font-size: 15px; line-height: 20px; }
+.cn-head .icon-btn { flex: none; margin: -2px -6px 0 0; }
+.cn-head h2 { flex: 1; min-width: 0; font-family: inherit; font-size: 15px; line-height: 20px; }
 .cn-confirm { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--error); border-radius: 6px; font-size: 12px; }
 .cn-confirm p { margin: 0; line-height: 16px; }
 .cn-confirm.cn-ask { border-color: var(--lilac); }

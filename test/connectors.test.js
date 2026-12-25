@@ -217,7 +217,7 @@ For help configuring MCP servers, see: https://example.com
     const handlers = {};
     const win = {};
     const document = { addEventListener: (t, f) => (handlers[t] = f), querySelector: () => null, querySelectorAll: () => [] };
-    vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'media', 'connectors.js'), 'utf8'), { window: win, document, Date });
+    vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'media', 'connectors.js'), 'utf8'), { window: Object.assign(win, { matchMedia: () => ({ matches: false }) }), document, Date });
     const view = win.DashboardSections.connectors;
     const posted = [];
     const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -271,6 +271,17 @@ For help configuring MCP servers, see: https://example.com
     assert.deepStrictEqual(names(draw()), ['Slack']);
     click('connectors-clear');
     click('connectors-group', 'plugin');
+    // The details open on a click only, and close with a second click or their own button.
+    const closed = () => /no-details/.test(draw()) && !/cn-details/.test(draw()) && !/aria-current="true"/.test(draw());
+    assert(closed(), 'nothing is picked at first');
+    const slack = keyOf('plugin:design:slack');
+    click('connectors-pick', slack);
+    assert(!closed());
+    click('connectors-pick', slack);
+    assert(closed());
+    click('connectors-pick', slack);
+    click('connectors-close');
+    assert(closed());
     // The details: what it is, why, and the actions the list leaves out.
     click('connectors-pick', keyOf('plugin:design:slack'));
     assert(/Plugin not signed in/.test(side(draw())) && /own copy of Slack/.test(side(draw())) && /Check on claude\.ai/.test(side(draw())) && /Design plugin/.test(side(draw())));
@@ -345,7 +356,7 @@ For help configuring MCP servers, see: https://example.com
   {
     const handlers = {};
     const win = {};
-    vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'media', 'connectors.js'), 'utf8'), { window: win, document: { addEventListener: (type, f) => (handlers[type] = f), querySelector: () => null, querySelectorAll: () => [] }, Date });
+    vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'media', 'connectors.js'), 'utf8'), { window: Object.assign(win, { matchMedia: () => ({ matches: false }) }), document: { addEventListener: (type, f) => (handlers[type] = f), querySelector: () => null, querySelectorAll: () => [] }, Date });
     const cn = win.DashboardSections.connectors;
     assert.strictEqual(cn.keeps, true, 'only what differs is drawn');
     const sect = createConnectorsSection({ host });
@@ -447,17 +458,22 @@ For help configuring MCP servers, see: https://example.com
     // The tab.
     const handlers = {};
     const win = {};
-    vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'media', 'connectors.js'), 'utf8'), { window: win, document: { addEventListener: (t, f) => (handlers[t] = f), querySelector: () => null, querySelectorAll: () => [] }, Date });
+    vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'media', 'connectors.js'), 'utf8'), { window: Object.assign(win, { matchMedia: () => ({ matches: false }) }), document: { addEventListener: (t, f) => (handlers[t] = f), querySelector: () => null, querySelectorAll: () => [] }, Date });
     const posted = [];
     const esc = (x) => String(x == null ? '' : x).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
     const draw = (o) => win.DashboardSections.connectors.render({ data: { ...d2, note: undefined, found: null, ...o }, loading: false, error: '', account: { id: 'w', label: 'Work' }, esc, icon: () => '', post: (m) => posted.push(JSON.parse(JSON.stringify(m))) });
     const click = (act, id) => handlers.click({ target: { closest: () => ({ dataset: { act, id } }) } });
     draw();
-    click('connectors-tab', 'discover');
-    assert(/Find a connector for Claude/.test(draw()));
+    click('connectors-new');
+    assert(/>Add connector<\/button>/.test(win.DashboardSections.connectors.actions({ data: {}, icon: () => '' })), 'the button stays on the tab it opens');
+    click('connectors-new');
+    assert(/dc-art[\s\S]*Find a connector for Claude/.test(draw()) && !/dc-art/.test(draw({ found })), 'the picture shows until a search');
     click('connectors-quick', 'Notion');
     assert(/Searching/.test(draw({ found: { ...found, state: 'loading', rows: [] } })) && /Try again/.test(draw({ found: { ...found, state: 'error', error: 'x', rows: [] } })));
     let html = draw({ found });
+    assert(/no-details/.test(html) && !/cn-details/.test(html), 'a search opens no details');
+    click('connectors-result', 'com.app/mcp');
+    html = draw({ found });
     assert(html.includes('&lt;b&gt;things') && !html.includes('<b>things') && !/\sstyle=|\son[a-z]+=/.test(html) && !html.includes('\u202e'));
     assert(/https:\/\/mcp\.app\.com\/mcp/.test(html) && /app\.com/.test(html));
     assert(!/isn't on its maker/.test(html));
