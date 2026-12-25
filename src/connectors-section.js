@@ -8,12 +8,15 @@
 //   Sign in              `claude mcp login <name>`, in a terminal: Claude Code refuses to start it without one
 //   Sign out             `claude mcp logout <name>`, which clears the saved sign-in
 //   Remove               `claude mcp remove -s user <name>`, after the view asked
+//   Add                  `claude mcp add -s user --transport <http|sse> <name> <address>`, for a result of the last search
+//                        (src/connector-store.js), after the view showed the address and asked
 //
 // Every command runs in a new empty folder (host.run, host.login). Claude Code doesn't trust that folder, so the list
 // starts no local program and a project's own connectors are not part of it. Run: npm test
 'use strict';
 const crypto = require('crypto');
 const { parseList, readable, words, SAFE_NAME } = require('./connectors');
+const { createConnectorStore } = require('./connector-store');
 
 /** The claude.ai page that lists your connectors (the address Claude Code itself gives for them). */
 const MANAGE_URL = 'https://claude.ai/customize/connectors';
@@ -23,7 +26,7 @@ const LIST_TIMEOUT_MS = 90000;
 
 const GROUPS = [
   ['claudeai', 'From claude.ai', 'Connected in your claude.ai account. Claude uses them on every device you sign in to.'],
-  ['plugin', 'From plugins', 'These come with plugins you installed in Claude Code. Turn a plugin off with /plugin to lose its connectors.'],
+  ['plugin', 'From plugins', 'These come with plugins you installed in Claude Code. To lose them, remove the plugin on claude.ai if you added it there, otherwise with /plugin in Claude Code.'],
   ['added', 'Added by you', "Saved in this account's Claude Code settings, so it has them in every project."],
 ];
 const STATUS = {
@@ -121,7 +124,10 @@ const oldCli = (r) => /unknown command|unknown option|too many arguments/i.test(
  *   signedIn(acc), openUrl(url), claudeIcon?() (data: URI), pluginIcons?(acc) ({ <plugin>: data: URI })
  * }
  */
-function createConnectorsSection({ host, now = Date.now }) {
+function createConnectorsSection({ host, now = Date.now, store = createConnectorStore() }) {
+  /** The search of Discover connectors, for the account it was made for: { account, q, state, rows, skipped, error }. */
+  let found = null;
+  let searchSeq = 0;
   /** Account id and folder -> { at, servers, unread, icons, claudeIcon }. */
   const lists = new Map();
   const reading = new Map();
@@ -154,7 +160,7 @@ function createConnectorsSection({ host, now = Date.now }) {
     const id = idOf(acc);
     const kept = lists.get(id);
     if (reading.has(id)) return reading.get(id);
-    if (kept && !force && now() - kept.at < KEEP_MS) return Promise.resolve(kept);
+    if (kept && !force && now() - Math.max(kept.at, kept.used || 0) < KEEP_MS) return Promise.resolve(kept);
     const p = read(acc).then(
       (l) => {
         // A change made meanwhile forgets this read (forget()), so an old answer never replaces a newer one.
@@ -238,6 +244,48 @@ function createConnectorsSection({ host, now = Date.now }) {
     });
   }
 
+  /** Searches the registry. The list of connectors that is shown stays: only the search changed. */
+  async function find(q, acc, dash) {
+    const words = typeof q === 'string' ? q.replace(/\s+/g, ' ').trim().slice(0, 100) : '';
+    const mine = ++searchSeq;
+    const kept = lists.get(idOf(acc));
+    if (kept) kept.used = now();
+    found = words.length < 2 ? null : { account: acc.id, q: words, state: 'loading', rows: [], skipped: 0, error: '' };
+    redraw(dash);
+    if (!found) return;
+    let next;
+    try {
+      next = { ...found, state: 'done', ...(await store.search(words)) };
+    } catch (e) {
+      next = { ...found, state: 'error', error: e && e.reason === 'limit' ? 'The MCP Registry is limiting requests from this computer. Try again in a while.' : "Couldn't reach the MCP Registry. Check your internet connection and try again." };
+    }
+    if (mine !== searchSeq) return;
+    found = next;
+    return redraw(dash);
+  }
+
+  /** Adds a result to the account's own settings. The address comes from the search kept here, never from the webview. */
+  function add(x, acc, dash) {
+    const s = { name: x.name };
+    return act('add', s, acc, dash, () => host.run(acc, ['mcp', 'add', '-s', 'user', '--transport', x.transport, x.name, x.url], {}), (r, after, read) => {
+      if (r && r.code === 0 && after) return note(acc, 'ok', after.status === 'needs-auth' ? `Added ${x.title}. Sign in to it under My connectors, and Claude can use it.` : `Added ${x.title}. Claude Code sessions you start from now on can use it.`);
+      if (r && r.code === 0 && !read) return note(acc, 'warn', `Added ${x.title}, but the list couldn't be read again. Select Refresh.`);
+      if (r && /already exists/i.test(r.stderr + r.stdout)) return note(acc, 'error', `This account already has a connector called ${x.name}.`);
+      note(acc, 'error', failed(r, `Couldn't add ${x.title}.`));
+    });
+  }
+
+  /** What Discover connectors shows, or null before a search. */
+  function foundData(acc, rows) {
+    if (!found || found.account !== acc.id) return null;
+    const names = new Set(rows.filter((r) => r.group === 'added').map((r) => r.title));
+    const titles = new Set(rows.map((r) => r.title.toLowerCase()));
+    return {
+      ...found,
+      rows: found.rows.map((x) => ({ id: x.id, title: x.title, about: x.about, maker: x.maker, own: x.own, address: x.url, name: x.name, added: names.has(x.name), have: titles.has(x.title.toLowerCase()), busy: busy.has(`${idOf(acc)}\n${keyOf(x.name)}`) ? 'add' : '' })),
+    };
+  }
+
   /** Claude Code's own words can hold paths and addresses, so they are not shown. */
   function failed(r, text) {
     if (!r) return `${text} Claude Code wasn't found.`;
@@ -267,6 +315,7 @@ function createConnectorsSection({ host, now = Date.now }) {
         unread: list.unread,
         groups: GROUPS.map(([id, title, tip]) => ({ id, title, tip, rows: rows.filter((r) => r.group === id) })).filter((g) => g.rows.length),
       };
+      data.found = foundData(acc, rows);
       const n = notes.get(acc.id);
       if (n) data.note = n;
       return data;
@@ -276,6 +325,14 @@ function createConnectorsSection({ host, now = Date.now }) {
       if (m.type === 'connectors:note-close') {
         notes.delete(acc.id);
         return;
+      }
+      if (m.type === 'connectors:find') return find(m.q, acc, dash);
+      if (m.type === 'connectors:add') {
+        const x = found && found.account === acc.id && found.rows.find((r) => r.id === m.id);
+        const list = lists.get(idOf(acc));
+        if (!x || !list || list.servers.some((s) => s.name === x.name)) return;
+        notes.delete(acc.id);
+        return add(x, acc, dash);
       }
       const kind = { 'connectors:login': 'login', 'connectors:logout': 'logout', 'connectors:remove': 'remove' }[m.type];
       const list = lists.get(idOf(acc));
@@ -290,6 +347,8 @@ function createConnectorsSection({ host, now = Date.now }) {
     onClose() {
       lists.clear();
       notes.clear();
+      found = null;
+      searchSeq++;
     },
   };
 }

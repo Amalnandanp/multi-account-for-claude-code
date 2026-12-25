@@ -805,15 +805,16 @@ body.vscode-light .dc-state.ok .i, body.vscode-high-contrast-light .dc-state.ok 
 }
 
 /* ---------- Connectors section (media/connectors.js) ----------
-   The bar, filters, table and details are the Skills section's (.sk-*); only what differs is here. */
-.sk-dot-failed { background: var(--error); }
-.sk-summary.cn-summary { grid-template-columns: minmax(0, 1fr); }
+   The tabs, filters, table and details are the Skills section's (.sk-*); only what differs is here. */
+.btn[hidden] { display: none; }
 .cn-says { display: grid; gap: 8px; padding: 0 24px; }
 .cn .spin { display: inline-flex; }
 .cn .sk-count .spin { margin-right: 4px; vertical-align: -2px; }
 .sk-table.cn-table th:first-child { width: auto; }
-.sk-table.cn-table th:nth-child(2) { width: 150px; }
-.sk-table.cn-table th:last-child { width: 132px; }
+.sk-table.cn-table th:last-child { width: 170px; }
+.cn-maker { display: block; margin-top: 1px; overflow: hidden; color: var(--ink); font-size: 11px; white-space: nowrap; text-overflow: ellipsis; }
+.cn-where { margin: 0; padding: 0 24px; color: var(--muted); font-size: 11px; line-height: 16px; }
+.cn .dc-start .dc-quick { margin-top: 6px; }
 .sk-table.cn-table th.sk-group-head { width: auto; padding: 0; }
 .cn-table .sk-row td.sk-c-name { height: 32px; padding-left: 64px; }
 .cn-table .sk-row .sk-ico { left: 24px; }
@@ -828,7 +829,7 @@ body.vscode-light .dc-state.ok .i, body.vscode-high-contrast-light .dc-state.ok 
 .cn-state { display: inline-flex; flex: none; align-items: center; gap: 6px; color: var(--ink); font-size: 11px; line-height: 16px; white-space: nowrap; }
 .cn-state::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 2px; background: var(--faint); }
 .cn-ok::before { background: color-mix(in srgb, var(--ok-bg) 55%, var(--ok-fg)); }
-.cn-todo::before { background: var(--lilac); }
+.cn-todo::before { box-sizing: border-box; border: 1px solid var(--muted); background: none; }
 .cn-warn::before { background: var(--full-warm); }
 .cn-bad::before { background: var(--error); }
 .cn-off { color: var(--muted); }
@@ -838,12 +839,15 @@ body.vscode-light .dc-state.ok .i, body.vscode-high-contrast-light .dc-state.ok 
 .cn-head h2 { min-width: 0; font-family: inherit; font-size: 15px; line-height: 20px; }
 .cn-confirm { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--error); border-radius: 6px; font-size: 12px; }
 .cn-confirm p { margin: 0; line-height: 16px; }
+.cn-confirm.cn-ask { border-color: var(--lilac); }
+.cn-foot p { margin: 0; }
+.cn-foot p + p { margin-top: 6px; }
 .cn-foot { margin: 0; padding: 12px 24px; color: var(--muted); font-size: 11px; line-height: 15px; }
 .cn-empty { max-width: 520px; margin: 0 auto; }
 @media (max-width: 560px) {
   .cn-says, .cn .sk-note-bar { padding: 0 16px; }
-  .sk-table.cn-table th:nth-child(2) { width: 118px; }
-  .sk-table.cn-table th:last-child { width: 92px; }
+  .sk-table.cn-table th:last-child { width: 124px; }
+  .cn-where { padding: 0 16px; }
   .cn-table .sk-row td.sk-c-name { padding-left: 52px; }
   .cn-table .sk-row .sk-ico { left: 16px; }
   .cn-manage { margin-right: 16px; }
