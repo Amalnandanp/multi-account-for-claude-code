@@ -50,14 +50,21 @@ const FAIL_TEXT = {
 
 const keyOf = (name) => crypto.createHash('sha256').update(name).digest('hex').slice(0, 16);
 
-/** What people use the best-known connectors for. Claude Code gives no description, so others show where they come from. */
+/** What people use the best-known connectors for, in a few words. Claude Code gives no description. */
 const ABOUT = {
+  airtable: 'Read and update bases',
   asana: 'Read and update tasks',
   atlassian: 'Work with Jira and Confluence',
   box: 'Find and read your files',
   canva: 'Find and create designs',
+  'claude data': 'Work with dashboards in Claude',
+  'claude docs': 'Work with documents in Claude',
+  clickup: 'Read and update tasks',
+  cloudflare: 'Work with your Cloudflare account',
+  exa: 'Search the web',
   figma: 'Read and edit designs',
   github: 'Work with repositories, issues and pull requests',
+  gitlab: 'Work with projects and merge requests',
   gmail: 'Read, search and draft emails',
   'google calendar': 'See and create events',
   'google docs': 'Read and write documents',
@@ -67,11 +74,19 @@ const ABOUT = {
   hubspot: 'Look up contacts and deals',
   intercom: 'Read customer conversations',
   linear: 'Read and update issues',
+  meetings: 'Look up your meetings',
   'monday.com': 'Read and update boards',
   notion: 'Search and edit pages',
+  paypal: 'Work with payments and invoices',
   sentry: 'Look into errors',
   slack: 'Read channels and send messages',
+  stripe: 'Work with payments and customers',
+  supabase: 'Work with databases and projects',
+  vercel: 'Look into projects and deployments',
   webflow: 'Edit sites and their content',
+  xobin: 'Work with hiring tests',
+  zapier: 'Run actions in other apps',
+  'zoho crm': 'Work with leads, contacts and deals',
 };
 
 /**
@@ -104,8 +119,9 @@ function toRow(s, { icons = {}, claudeIcon = '', busy = '', noSignIn = false } =
   if (s.group === 'claudeai' && s.status === 'needs-auth') reason = 'You sign in to it on claude.ai. When you are done there, select Refresh here.';
   const type = s.transport === 'local' ? 'Program on this computer' : s.transport === 'web' ? 'Web address' : '';
   const from = s.group === 'claudeai' ? 'claude.ai' : s.group === 'plugin' ? `${words(plugin)} plugin` : 'Added by you';
-  // A name someone typed can be anything, so only connectors from claude.ai and plugins are described.
-  const about = s.group === 'added' ? '' : (Object.prototype.hasOwnProperty.call(ABOUT, title.toLowerCase()) && ABOUT[title.toLowerCase()]) || '';
+  // A name someone typed can be anything, so a connector they added is described only when its address is a known service's.
+  const known = s.group === 'added' ? s.service || '' : title.toLowerCase();
+  const about = Object.prototype.hasOwnProperty.call(ABOUT, known) ? ABOUT[known] : '';
   const state = s.status === 'partial' ? 'connected' : Object.prototype.hasOwnProperty.call(STATUS, s.status) ? s.status : 'unknown';
   const img = s.group === 'claudeai' ? claudeIcon : s.group === 'plugin' ? icons[plugin] || '' : '';
   const symbol = s.group === 'claudeai' ? 'cloud' : s.group === 'added' ? (s.transport === 'local' ? 'terminal' : 'plug') : '';

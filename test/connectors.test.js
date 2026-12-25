@@ -4,7 +4,7 @@
 'use strict';
 const fs = require('fs'), path = require('path'), os = require('os'), vm = require('vm'), Module = require('module'), assert = require('assert');
 const { parseList, readable } = require('../src/connectors');
-const { createConnectorsSection, keyOf, MANAGE_URL } = require('../src/connectors-section');
+const { createConnectorsSection, toRow, keyOf, MANAGE_URL } = require('../src/connectors-section');
 const { createConnectorStore, toResult } = require('../src/connector-store');
 const ROOT = path.join(__dirname, '..');
 
@@ -61,6 +61,14 @@ For help configuring MCP servers, see: https://example.com
   assert.deepStrictEqual(readable('plugin:design:google calendar'), { title: 'Google Calendar', plugin: 'design' });
   assert.deepStrictEqual(readable('claude.ai Gmail'), { title: 'Gmail', plugin: '' });
   assert.deepStrictEqual(readable('my-tool'), { title: 'my-tool', plugin: '' });
+  const svc = (address) => parseList(`x: ${address} (HTTP) - ✔ Connected`).servers[0].service;
+  assert.deepStrictEqual(
+    ['https://mcp.notion.com/mcp', 'https://notion.com.evil.example/mcp', 'https://evilnotion.com/mcp', 'http://mcp.notion.com/mcp', 'https://notion.com@evil.example/', 'https://constructor/', 'npx notion.com'].map(svc),
+    ['notion', undefined, undefined, undefined, undefined, undefined, undefined],
+    "a service is known only by its own domain"
+  );
+  assert.strictEqual(toRow({ name: 'my notes', group: 'added', transport: 'web', status: 'connected', service: 'notion' }).about, 'Search and edit pages');
+  assert.strictEqual(toRow({ name: 'notion', group: 'added', transport: 'local', status: 'connected' }).about, '', 'a typed name alone says nothing');
   console.log('PASS the list: names with colons and spaces, commands with dashes, unknown and failed statuses, no secrets');
 
   // ---------- the section ----------

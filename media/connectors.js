@@ -83,7 +83,7 @@
     const { esc } = v;
     const on = r.key === ui.selected;
     const todo = r.actions.find((a) => a.label === 'Sign in');
-    const sub = [r.about || (r.group === 'claudeai' ? '' : r.type), r.group === 'plugin' ? r.from : ''].filter(Boolean).join(' · ');
+    const sub = [r.about || (r.group === 'claudeai' ? 'From claude.ai' : r.type), r.group === 'plugin' ? r.from : ''].filter(Boolean).join(' · ');
     return `
       <tr class="sk-row${on ? ' on' : ''}" data-key="${esc(r.key)}" aria-selected="${on}">
         <td class="sk-c-name">${mark(r, v)}<button type="button" class="sk-name" data-act="connectors-pick" data-id="${esc(r.key)}" aria-label="${esc(`${r.title}, ${r.from}, ${r.label}`)}" aria-current="${on}">${esc(r.title)}</button>${sub ? `<span class="sk-desc">${esc(sub)}</span>` : ''}</td>
