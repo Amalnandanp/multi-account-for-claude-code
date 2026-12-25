@@ -232,7 +232,11 @@ Projected token cost
   p.click('pick', row('Tools').key);
   p.click('uninstall', row('Tools').key);
   html = p.draw(last);
-  assert(/Tools for work<\/p>/.test(html) && /pg-names">a, b</.test(html), 'the fuller description, and the names of what is inside');
+  assert(/Tools for work<\/p>/.test(html) && !/pg-names/.test(html), 'the fuller description; what is inside starts closed');
+  p.click('part', 'skills');
+  assert(/aria-expanded="true"[\s\S]*pg-names"><li>a<\/li><li>b<\/li>/.test(p.draw(last)), 'a click shows the names');
+  p.click('part', 'skills');
+  assert(!/pg-names/.test(p.draw(last)));
   assert(/Uninstall Tools from Work\?/.test(html) && !p.posted.some((m) => m.type === 'plugins:uninstall'), 'Uninstall asks first');
   p.click('uninstall-yes', row('Tools').key);
   assert.deepStrictEqual(p.posted.pop(), { type: 'plugins:uninstall', key: row('Tools').key });

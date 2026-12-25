@@ -8,7 +8,7 @@
 (function () {
   'use strict';
   const START = { confirm: '', q: '', source: 'all', state: 'all', selected: '', find: null, found: '', install: '' };
-  const ui = { ...START, account: '', closed: new Set(['builtin']), tab: 'mine', place: 'account', closedNote: 0, dialog: false, opened: 0, alone: false };
+  const ui = { ...START, account: '', closed: new Set(['builtin']), tab: 'mine', place: 'account', closedNote: 0, dialog: false, opened: 0, alone: false, parts: new Set() };
   const ART = `<svg class="dc-art" viewBox="0 0 240 150" width="240" height="150" aria-hidden="true" focusable="false"><ellipse class="glow" cx="120" cy="78" rx="104" ry="64"/><g transform="rotate(-10 70 80)"><rect class="card back" x="34" y="42" width="66" height="74" rx="10"/></g><g transform="rotate(10 170 80)"><rect class="card back" x="140" y="42" width="66" height="74" rx="10"/></g><rect class="card" x="74" y="28" width="92" height="98" rx="13"/><rect class="chip on" x="87" y="41" width="30" height="30" rx="8"/><rect class="chip" x="123" y="41" width="30" height="30" rx="8"/><rect class="chip" x="87" y="77" width="30" height="30" rx="8"/><rect class="chip" x="123" y="77" width="30" height="30" rx="8"/><path class="spark" d="M102 48l2.2 5.8 5.8 2.2-5.8 2.2-2.2 5.8-2.2-5.8-5.8-2.2 5.8-2.2z"/><g class="pg-art"><path d="M135.500 49v4M140.500 49v4M133 53h10v3a5 5 0 0 1-10 0zM138 61v3"/><circle cx="102" cy="88.500" r="3.500"/><path d="M95.500 100a6.500 6.500 0 0 1 13 0"/><path d="M139.500 84l-6 9h5l-1.500 7 6-9h-5z"/></g><path class="line" d="M106 116h28"/><path class="star" d="M44 24l1.900 5.100 5.100 1.900-5.100 1.900-1.900 5.100-1.900-5.100-5.100-1.900 5.100-1.900zM198 22l1.500 4 4 1.500-4 1.500-1.500 4-1.500-4-4-1.500 4-1.500z"/><circle class="star" cx="28" cy="46" r="2"/><circle class="star" cx="214" cy="42" r="2"/></svg>`;
   const QUICK = [['Code review', 'Frontend design', 'Testing', 'Documentation', 'Security'], ['Git', 'Database', 'Deploy', 'TypeScript', 'Browser']];
   const BUSY = { install: 'Installing…', update: 'Updating…', enable: 'Turning on…', disable: 'Turning off…', uninstall: 'Uninstalling…' };
@@ -35,7 +35,15 @@
   function inside(p, v, names) {
     const l = p ? PARTS.filter(([k]) => p[k]) : [];
     if (!l.length) return '';
-    return `<h3 class="pg-h">What's inside</h3><ul class="pg-in">${l.map(([k, label, , ic]) => `<li>${v.icon(ic, 'sm')}<span>${label}</span>${p[k] === true ? '' : `<span class="n">${count(p[k])}</span>`}${names && names[k] && names[k].length ? `<span class="pg-names">${v.esc(names[k].join(', '))}</span>` : ''}</li>`).join('')}</ul>`;
+    const part = ([k, label, , ic]) => {
+      const list = (names && names[k]) || [];
+      const n = p[k] === true ? '' : `<span class="n">${count(p[k])}</span>`;
+      const line = `${v.icon(ic, 'sm')}<span>${label}</span>${n}`;
+      if (!list.length) return `<li data-key="${k}"><div class="pg-part">${line}</div></li>`;
+      const open = ui.parts.has(k);
+      return `<li data-key="${k}"><button type="button" class="pg-part" data-act="plugins-part" data-id="${k}" aria-expanded="${open}">${line}${v.icon('chevron-right', 'xs')}</button>${open ? `<ul class="pg-names">${list.map((x) => `<li>${v.esc(x)}</li>`).join('')}</ul>` : ''}</li>`;
+    };
+    return `<h3 class="pg-h">What's inside</h3><ul class="pg-in">${l.map(part).join('')}</ul>`;
   }
 
   // ---------- My plugins ----------
@@ -345,6 +353,7 @@
   function pick(key) {
     if (key !== ui.selected) {
       ui.confirm = '';
+      ui.parts.clear();
       sideToTop();
       view.post({ type: 'plugins:open', key });
     }
@@ -408,6 +417,9 @@
         if (filtering()) return;
         if (!ui.closed.delete(id)) ui.closed.add(id);
         return update(at('group', id));
+      case 'plugins-part':
+        if (!ui.parts.delete(id)) ui.parts.add(id);
+        return update(at('part', id));
       case 'plugins-source':
         ui.source = id;
         return update();

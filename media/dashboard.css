@@ -858,12 +858,17 @@ body.vscode-light .dc-state.ok .i, body.vscode-high-contrast-light .dc-state.ok 
 .cn-confirm p { margin: 0; line-height: 16px; }
 .cn-confirm.cn-ask { border-color: var(--lilac); }
 .pg-h { margin: 2px 0 -4px; color: var(--muted); font-size: 11px; font-weight: 400; }
-.pg-in { display: grid; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 6px; list-style: none; }
-.pg-in li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 7px 10px; color: var(--ink); font-size: 12px; line-height: 16px; }
-.pg-in li + li { border-top: 1px solid var(--line); }
-.pg-in .i, .pg-in .n { color: var(--muted); }
-.pg-in .n { margin-left: auto; }
-.pg-names { flex-basis: 100%; min-width: 0; color: var(--muted); font-size: 11px; line-height: 16px; overflow-wrap: anywhere; }
+.pg-in { display: grid; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; list-style: none; }
+.pg-in > li + li { border-top: 1px solid var(--line); }
+.pg-part { display: flex; box-sizing: border-box; width: 100%; align-items: center; gap: 8px; margin: 0; padding: 7px 10px; border: 0; background: none; color: var(--ink); font: inherit; font-size: 12px; line-height: 16px; text-align: left; }
+button.pg-part { cursor: pointer; }
+button.pg-part:hover { background: var(--soft); }
+button.pg-part:focus-visible { outline: 1px solid var(--lilac); outline-offset: -1px; }
+.pg-part .i, .pg-part .n { color: var(--muted); }
+.pg-part .n { margin-left: auto; }
+.pg-part > .i:last-child { transition: transform .12s; }
+.pg-part[aria-expanded="true"] > .i:last-child { transform: rotate(90deg); }
+.pg-names { display: grid; gap: 4px; margin: 0; padding: 2px 10px 10px 34px; color: var(--muted); font-size: 11px; line-height: 16px; list-style: none; overflow-wrap: anywhere; }
 .pg-num { margin-right: 12px; vertical-align: middle; color: var(--muted); font-size: 11px; }
 .pg .cn-act { white-space: nowrap; }
 .pg-art { fill: none; stroke: var(--lilac); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
