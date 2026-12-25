@@ -29,7 +29,7 @@
     return `${h % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`;
   };
   const allOf = (d) => d.groups.flatMap((g) => g.rows);
-  /** Not configured: the plugin gives no address, so there is nothing to do with them. They get one line under the list. */
+  /** Not configured: the plugin gives no address, so there is nothing to do with them. They aren't shown. */
   const usable = (r) => r.state !== 'not-configured';
   const rowsOf = (d) => allOf(d).filter(usable);
   const count = (n) => (n === 1 ? '1 connector' : `${n} connectors`);
@@ -97,8 +97,7 @@
     const all = rowsOf(d).length;
     const checked = v.loading ? `<span class="spin">${icon('spinner', 'xs')}</span>Checking…` : `Checked at ${esc(clock(d.checkedAt))}`;
     const head = `<div class="sk-count" role="status">${n === all ? count(n) : `${n} of ${count(all)}`} · ${checked}</div>`;
-    const no = allOf(d).filter((r) => !usable(r));
-    const foot = `<div class="cn-foot">${no.length ? `<p>${count(no.length)} from plugins can't be used: ${esc(no.map((r) => r.title).join(', '))}. The plugin gives no address for ${no.length === 1 ? 'it' : 'them'}.</p>` : ''}<p>Connectors that only one project uses aren't listed here: type /mcp in Claude Code in that project to see them.</p></div>`;
+    const foot = `<div class="cn-foot"><p>Connectors that only one project uses aren't listed here: type /mcp in Claude Code in that project to see them.</p></div>`;
     if (!n) return `${head}<div class="sk-none"><p>No connectors match.</p><button type="button" class="link" data-act="connectors-clear">Clear search and filters</button></div>${foot}`;
     const group = (g) => {
       const open = isOpen(g.id);
@@ -177,20 +176,24 @@
   const letter = (r, v) => `<span class="sk-ico letter" aria-hidden="true">${v.esc(r.title.charAt(0).toUpperCase())}</span>`;
   const addButton = (r, v, inList) => {
     if (r.busy) return busyButton(r, v, inList);
-    if (r.added) return `<span class="cn-state cn-ok">Added</span>`;
+    if (r.mine) {
+      if (r.mine.busy) return busyButton(r.mine, v, inList);
+      return r.mine.actions.length ? button(r.mine, r.mine.actions[0], v, inList) : status(r.mine, v);
+    }
     return `<button type="button" class="btn${inList ? ' ghost cn-btn' : ''}" data-act="connectors-add" data-id="${v.esc(r.id)}" aria-label="${v.esc(`Add ${r.title}, from ${r.maker}`)}">Add</button>`;
   };
 
   function resultDetails(r, v) {
     const { esc, icon } = v;
-    const asking = ui.adding === r.id && !r.added && !r.busy;
+    const asking = ui.adding === r.id && !r.mine && !r.busy;
     return `
       <div class="sk-details cn-details">
         <div class="cn-head"><h2>${esc(r.title)}</h2></div>
         ${r.about ? `<p class="sk-full">${esc(r.about)}</p>` : ''}
         <dl class="sk-dl"><dt>Made by</dt><dd>${esc(r.maker)}</dd><dt>Address</dt><dd>${esc(r.address)}</dd></dl>
-        ${r.have && !r.added ? `<p class="sk-callout">${icon('info', 'xs')}<span>You already have a connector called ${esc(r.title)}. Check My connectors first.</span></p>` : ''}
-        ${r.own ? '' : `<p class="sk-callout warn">${icon('alert', 'xs')}<span>Its address isn't on its maker's own website. Add it only if you know who runs it.</span></p>`}
+        ${r.mine && r.mine.reason ? `<p class="sk-callout">${icon(r.mine.tone === 'bad' ? 'alert' : 'info', 'xs')}<span>${esc(r.mine.reason)}</span></p>` : ''}
+        ${r.have && !r.mine ? `<p class="sk-callout">${icon('info', 'xs')}<span>You already have a connector called ${esc(r.title)}. Check My connectors first.</span></p>` : ''}
+        ${r.own || r.mine ? '' : `<p class="sk-callout warn">${icon('alert', 'xs')}<span>Its address isn't on its maker's own website. Add it only if you know who runs it.</span></p>`}
         ${asking
           ? `<div class="cn-confirm cn-ask" role="alertdialog" aria-labelledby="cn-add-t" aria-describedby="cn-add-d">
           <p id="cn-add-t"><b>Add ${esc(r.title)} to ${esc(v.account.label)}?</b></p>
@@ -297,7 +300,7 @@
     ].join('');
     const messages = `${note(d.note, v)}${says ? `<div class="cn-says">${says}</div>` : ''}`;
     if (ui.tab === 'discover') return discover(d, v, messages);
-    if (!allOf(d).length) return `<div class="sk">${tabs()}${messages}${empty(d, v)}</div>`;
+    if (!rows.length) return `<div class="sk">${tabs()}${messages}${empty(d, v)}</div>`;
     // A filter whose last connector is gone (signed in, removed) would leave an empty list behind.
     if (ui.source !== 'all' && !rows.some((r) => r.group === ui.source)) ui.source = 'all';
     if (ui.state !== 'all' && !rows.some((r) => r.state === ui.state)) ui.state = 'all';

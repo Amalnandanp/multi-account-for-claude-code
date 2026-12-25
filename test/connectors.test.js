@@ -238,10 +238,10 @@ For help configuring MCP servers, see: https://example.com
     assert.strictEqual(names(html).length, total);
     const inList = [...table(html).matchAll(/data-act="connectors-(login|logout|remove|manage)" data-id="([^"]*)" aria-label="([^"]*)"/g)].map((m) => m[3]);
     assert.deepStrictEqual(inList, ['Sign in to Team: Wiki on claude.ai', 'Sign in: Slack', 'Sign in: mine']);
-    // A row shows Sign in or its status, never both; what can't be used is one line under the list.
+    // A row shows Sign in or its status, never both; what can't be used isn't shown.
     const rowOf = (h, t) => table(h).split('<tr').find((x) => x.includes(`>${t}</button>`));
     assert(!/cn-state/.test(rowOf(html, 'Slack')) && /cn-state cn-ok/.test(rowOf(html, 'Linear')) && /cn-state cn-bad/.test(rowOf(html, 'down')));
-    assert(!rowOf(html, 'Google Calendar') && /1 connector from plugins can't be used: Google Calendar\./.test(html));
+    assert(!rowOf(html, 'Google Calendar') && !/can't be used/.test(html));
     const status = (value) => handlers.change({ target: { dataset: { act: 'connectors-state' }, value } });
     status('needs-auth');
     assert.deepStrictEqual(names(draw()), ['Team: Wiki', 'Slack', 'mine']);
@@ -337,7 +337,17 @@ For help configuring MCP servers, see: https://example.com
     list = LIST.replace('scanner:', 'app: https://mcp.app.com/mcp (HTTP) - ! Needs authentication\nscanner:');
     await say({ type: 'connectors:add', id: 'com.app/mcp', url: 'https://evil.example' });
     assert.strictEqual(calls[1], 'mcp add -s user --transport http app https://mcp.app.com/mcp');
-    assert(d2.note.tone === 'ok' && /Sign in to it/.test(d2.note.text) && d2.found.rows[0].added);
+    assert(d2.note.tone === 'ok' && /Select Sign in/.test(d2.note.text));
+    assert.deepStrictEqual([d2.found.rows[0].mine.key, d2.found.rows[0].mine.actions.map((a) => a.label), d2.found.rows[1].mine], [keyOf('app'), ['Sign in'], null]);
+    const added = d2.found;
+    const signs = say({ type: 'connectors:login', key: keyOf('app') });
+    await new Promise((r) => setTimeout(r, 5));
+    assert.strictEqual(d2.found.rows[0].mine.busy, 'login');
+    list = list.replace(/(\napp: .*) - ! Needs authentication/, '$1 - ✔ Connected');
+    loginEnds({ code: 0 });
+    await signs;
+    assert.deepStrictEqual([d2.found.rows[0].mine.label, d2.found.rows[0].mine.actions], ['Connected', []]);
+    const joined = d2.found;
     await say({ type: 'connectors:add', id: 'com.app/mcp' });
     assert.strictEqual(calls.filter((c) => c.startsWith('mcp add')).length, 1, 'not added twice');
     list = LIST;
@@ -345,6 +355,17 @@ For help configuring MCP servers, see: https://example.com
     answer = reply('', 1, 'MCP server app already exists in user config /home/me/SECRET');
     await say({ type: 'connectors:add', id: 'com.app/mcp' });
     assert(d2.note.tone === 'error' && /already has/.test(d2.note.text) && !/SECRET/.test(JSON.stringify(d2)));
+    // Another result with the same short name gets its maker's name too, and only that one counts as added.
+    list = LIST.replace('scanner:', 'app: https://mcp.app.com/mcp (HTTP) - ✔ Connected\nscanner:');
+    await dash2.load('connectors', true);
+    answer = reply('Added');
+    await say({ type: 'connectors:add', id: 'io.github.other/app' });
+    assert.strictEqual(calls.filter((c) => c.startsWith('mcp add')).pop(), 'mcp add -s user --transport http app-other https://other.example/mcp');
+    list = list.replace('scanner:', 'app-other: https://other.example/mcp (HTTP) - ! Needs authentication\nscanner:');
+    await dash2.load('connectors', true);
+    assert.deepStrictEqual(d2.found.rows.map((r) => r.mine && r.mine.label), ['Connected', 'Needs sign-in']);
+    list = LIST;
+    await dash2.load('connectors', true);
     const found = d2.found;
     for (const [st, body, re] of [[429, '{}', /limiting/], [500, '{}', /Couldn't reach/], [200, 'nope', /Couldn't reach/], [200, '{"servers":5}', /Couldn't reach/]]) {
       status = st;
@@ -370,6 +391,9 @@ For help configuring MCP servers, see: https://example.com
     assert(html.includes('&lt;b&gt;things') && !html.includes('<b>things') && !/\sstyle=|\son[a-z]+=/.test(html) && !html.includes('\u202e'));
     assert(/https:\/\/mcp\.app\.com\/mcp/.test(html) && /app\.com/.test(html));
     assert(!/isn't on its maker/.test(html));
+    // After Add: Sign in in the row and in the details, then its status.
+    const signIns = (h) => (h.match(/data-act="connectors-login"/g) || []).length;
+    assert.deepStrictEqual([signIns(draw({ found: added })), signIns(draw({ found: joined })), (draw({ found: joined }).match(/cn-state cn-ok/g) || []).length], [2, 0, 2]);
     click('connectors-result', 'io.github.other/app');
     assert(/isn't on its maker/.test(draw({ found })), 'an address elsewhere is pointed out');
     click('connectors-add', 'com.app/mcp');

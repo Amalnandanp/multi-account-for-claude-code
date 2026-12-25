@@ -73,4 +73,4 @@ function createConnectorStore({ fetch = get } = {}) {
   };
 }
 
-module.exports = { createConnectorStore, toResult, ADDRESS };
+module.exports = { createConnectorStore, toResult, shortName, ADDRESS };

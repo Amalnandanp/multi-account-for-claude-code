@@ -16,7 +16,7 @@
 'use strict';
 const crypto = require('crypto');
 const { parseList, readable, words, SAFE_NAME } = require('./connectors');
-const { createConnectorStore } = require('./connector-store');
+const { createConnectorStore, shortName } = require('./connector-store');
 
 /** The claude.ai page that lists your connectors (the address Claude Code itself gives for them). */
 const MANAGE_URL = 'https://claude.ai/customize/connectors';
@@ -128,6 +128,10 @@ function createConnectorsSection({ host, now = Date.now, store = createConnector
   /** The search of Discover connectors, for the account it was made for: { account, q, state, rows, skipped, error }. */
   let found = null;
   let searchSeq = 0;
+  /** `<account>\n<result id>` -> the name it was added under. Results can share a short name, so the name alone doesn't say which one was added. */
+  const addedAs = new Map();
+  /** The result being added now, one at a time. */
+  let adding = '';
   /** Account id and folder -> { at, servers, unread, icons, claudeIcon }. */
   const lists = new Map();
   const reading = new Map();
@@ -265,12 +269,13 @@ function createConnectorsSection({ host, now = Date.now, store = createConnector
   }
 
   /** Adds a result to the account's own settings. The address comes from the search kept here, never from the webview. */
-  function add(x, acc, dash) {
-    const s = { name: x.name };
-    return act('add', s, acc, dash, () => host.run(acc, ['mcp', 'add', '-s', 'user', '--transport', x.transport, x.name, x.url], {}), (r, after, read) => {
-      if (r && r.code === 0 && after) return note(acc, 'ok', after.status === 'needs-auth' ? `Added ${x.title}. Sign in to it under My connectors, and Claude can use it.` : `Added ${x.title}. Claude Code sessions you start from now on can use it.`);
+  function add(x, name, acc, dash) {
+    const s = { name };
+    return act('add', s, acc, dash, () => host.run(acc, ['mcp', 'add', '-s', 'user', '--transport', x.transport, name, x.url], {}), (r, after, read) => {
+      if (r && r.code === 0) addedAs.set(`${idOf(acc)}\n${x.id}`, name);
+      if (r && r.code === 0 && after) return note(acc, 'ok', after.status === 'needs-auth' ? `Added ${x.title}. Select Sign in, and Claude can use it.` : `Added ${x.title}. Claude Code sessions you start from now on can use it.`);
       if (r && r.code === 0 && !read) return note(acc, 'warn', `Added ${x.title}, but the list couldn't be read again. Select Refresh.`);
-      if (r && /already exists/i.test(r.stderr + r.stdout)) return note(acc, 'error', `This account already has a connector called ${x.name}.`);
+      if (r && /already exists/i.test(r.stderr + r.stdout)) return note(acc, 'error', `This account already has a connector called ${name}.`);
       note(acc, 'error', failed(r, `Couldn't add ${x.title}.`));
     });
   }
@@ -278,11 +283,12 @@ function createConnectorsSection({ host, now = Date.now, store = createConnector
   /** What Discover connectors shows, or null before a search. */
   function foundData(acc, rows) {
     if (!found || found.account !== acc.id) return null;
-    const names = new Set(rows.filter((r) => r.group === 'added').map((r) => r.title));
+    // Once added it is one of the account's own: the row and details then offer its Sign in, or show its status.
+    const mine = new Map(rows.filter((r) => r.group === 'added').map((r) => [r.title, { key: r.key, title: r.title, state: r.state, label: r.label, tone: r.tone, reason: r.reason, actions: r.actions.filter((a) => a.act === 'login'), busy: r.busy }]));
     const titles = new Set(rows.map((r) => r.title.toLowerCase()));
     return {
       ...found,
-      rows: found.rows.map((x) => ({ id: x.id, title: x.title, about: x.about, maker: x.maker, own: x.own, address: x.url, name: x.name, added: names.has(x.name), have: titles.has(x.title.toLowerCase()), busy: busy.has(`${idOf(acc)}\n${keyOf(x.name)}`) ? 'add' : '' })),
+      rows: found.rows.map((x) => ({ id: x.id, title: x.title, about: x.about, maker: x.maker, own: x.own, address: x.url, mine: mine.get(addedAs.get(`${idOf(acc)}\n${x.id}`)) || null, have: titles.has(x.title.toLowerCase()) || titles.has(x.name), busy: adding === `${idOf(acc)}\n${x.id}` ? 'add' : '' })),
     };
   }
 
@@ -330,9 +336,21 @@ function createConnectorsSection({ host, now = Date.now, store = createConnector
       if (m.type === 'connectors:add') {
         const x = found && found.account === acc.id && found.rows.find((r) => r.id === m.id);
         const list = lists.get(idOf(acc));
-        if (!x || !list || list.servers.some((s) => s.name === x.name)) return;
+        if (!x || !list || adding) return;
+        const id = `${idOf(acc)}\n${x.id}`;
+        const taken = (n) => list.servers.some((s) => s.name === n);
+        if (addedAs.has(id) && taken(addedAs.get(id))) return;
+        // The short name is taken by another connector: its maker is added, then a number.
+        let name = x.name;
+        for (let i = 1; taken(name) && i < 20; i++) name = i === 1 ? shortName(`${x.name} ${x.maker.replace(/ on GitHub$/, '')}`) : `${x.name}-${i}`;
         notes.delete(acc.id);
-        return add(x, acc, dash);
+        adding = id;
+        try {
+          return await add(x, name, acc, dash);
+        } finally {
+          adding = '';
+          await redraw(dash);
+        }
       }
       const kind = { 'connectors:login': 'login', 'connectors:logout': 'logout', 'connectors:remove': 'remove' }[m.type];
       const list = lists.get(idOf(acc));
