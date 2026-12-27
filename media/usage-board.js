@@ -28,8 +28,8 @@
     if (!w) return '';
     if (w.reachedAt) return `Limit reached ${U.when(w.reachedAt)}`;
     // On the first day of a week the forecast follows the weeks before it, not this one.
-    const by = { lastWeek: 'If it goes like last week', usual: 'If it goes like your usual weeks' }[w.basis] || 'At this pace';
-    if (w.hitAt) return `${by}, it runs out ${U.when(w.hitAt)}, ${U.left(w.reset - w.hitAt)} before the reset`;
+    const by = { lastWeek: 'Going by last week', usual: 'Going by your usual weeks' }[w.basis] || 'At this pace';
+    if (w.hitAt) return `${by}, it runs out ${U.when(w.hitAt)}`;
     if (w.forecast.length) return `${by}, it ends at about ${pct(w.end)}`;
     return w.current ? 'The forecast starts a day into the week' : '';
   }
@@ -145,7 +145,7 @@
       <div class="ub-weekrow">${lim.five && !i ? ringed('five', now(lim.five)) : ringed('five', { p: top ? top.peak : 0, head: `${sess.length} session${sess.length === 1 ? '' : 's'}`, text: 'Fullest one shown' })}
         <div class="ub-weekchart">${split ? `${keys.length ? U.legend(keys) : ''}${chart('sess', 'h150 grow', split)}` : nothing(`No sessions ${named || `in ${title}`}.`)}</div></div>
       ${figures(fiveFacts)}
-      <p class="ub-say end">${esc(fiveSay)}</p>`;
+      <p class="ub-say end" data-tip-trunc>${esc(fiveSay)}</p>`;
     const fiveCard = U.card('', `5-hour sessions ${info('How much of the weekly limit each day used. Each block is one 5-hour session: the stronger the colour, the more of its 5-hour limit it used.')}`, five);
 
     if (!w) return `<div class="ub-row half">${fiveCard}</div>`;
@@ -177,11 +177,11 @@
       <h2 aria-live="polite">${named ? `${named[0].toUpperCase()}${named.slice(1)} <small>${dates}</small>` : dates}</h2>
       <div class="ub-weeknav">${arrow('back', 'Previous week', 'back', i >= d.weeks.length - 1)}${arrow('next', 'Next week', '', !i)}</div></div>`;
     return `${head}<div class="ub-row half">
+      ${fiveCard}
       ${U.card('', 'Weekly limit', `
         <div class="ub-weekrow">${ringed('wk', wk)}<div class="ub-weekchart">${legend}${chart('week', 'h150 grow', spec)}</div></div>
         ${figures(facts)}
-        <p class="ub-say end${w.current && (w.hitAt || w.reachedAt) ? ' warn' : ''}">${esc(say)}</p>`)}
-      ${fiveCard}
+        <p class="ub-say end${w.current && (w.hitAt || w.reachedAt) ? ' warn' : ''}" data-tip-trunc>${esc(say)}</p>`)}
     </div>`;
   }
 

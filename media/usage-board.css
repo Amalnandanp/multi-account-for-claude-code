@@ -15,8 +15,8 @@ body.dashboard.vscode-light .ub, body.dashboard.vscode-light .uc-tip { --lilac: 
 .ub-card > header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-height: 18px; margin-bottom: 10px; }
 .ub-card > header h2 { display: flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; }
 .ub-say { color: var(--muted); font-size: 11px; }
-/* The outlook at the bottom of the Weekly limit card: room for two lines where it can wrap, so the chart stays put. */
-.ub-say.end { min-height: 16px; margin-top: 8px; line-height: 16px; }
+/* The line at the bottom of a card: always one line, so the chart stays put. */
+.ub-say.end { margin-top: 8px; overflow: hidden; line-height: 16px; white-space: nowrap; text-overflow: ellipsis; }
 .ub-say.end:empty { display: none; }
 .ub-facts .hold { visibility: hidden; }
 .ub-say.warn { color: var(--full-warm); }
@@ -154,8 +154,13 @@ body.dashboard.vscode-light .ub, body.dashboard.vscode-light .uc-tip { --lilac: 
 .uc-tip-note { color: var(--muted); }
 
 /* A narrow tab or a split editor. */
-@container ub (max-width: 1040px) {
-  .ub-say.end { min-height: 32px; }
+/* Half cards get narrow here: the legend keeps to one line (the middle shades without their text), then the cards stack. */
+@container ub (max-width: 1080px) {
+  .ub-weekchart .ub-legend li:has(.q2), .ub-weekchart .ub-legend li:has(.q3) { gap: 0; font-size: 0; }
+  .ub-weekchart .ub-legend { gap: 4px 10px; }
+}
+@container ub (max-width: 880px) {
+  .ub-row.half { grid-template-columns: minmax(0, 1fr); }
 }
 @container ub (max-width: 760px) {
   .ub-row.wide, .ub-row.half { grid-template-columns: minmax(0, 1fr); }
