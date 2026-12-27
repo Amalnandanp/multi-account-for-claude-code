@@ -64,7 +64,7 @@
     return { kind: 'week', name: `Weekly limit, ${pct(w.peak)} used`, start: w.start, reset: w.reset, now: w.current ? d.now : 0, line: w.line, prev, forecast: w.forecast, ticks: dayTicks(w.start, w.reset), tip, ...more };
   }
   /** How full a session got its 5-hour limit, as a shade. */
-  const FULLNESS = [[25, 'q1', 'Under 25%'], [50, 'q2', '25 to 50%'], [80, 'q3', '50 to 80%'], [Infinity, 'q4', '80% or more']];
+  const FULLNESS = [[25, 'q1', 'Under 25%'], [50, 'q2', '25–50%'], [80, 'q3', '50–80%'], [Infinity, 'q4', '80%+']];
   const shade = (p) => FULLNESS.find(([to]) => p < to)[1];
   function partTip(p, day) {
     if (!p.end) return `${U.wd(day)}\nqx|Not matched to a session|${pct(p.value)}`;
@@ -80,6 +80,8 @@
     }
   };
   const fact = (label, value, tip = '') => `<div><dt>${label}${tip ? ` ${info(tip)}` : ''}</dt><dd>${value}</dd></div>`;
+
+  const figures = (list) => `<dl class="ub-facts across">${list.join('')}</dl>`;
 
   /** The weekly limit and the 5-hour limit for week `i` (0 is this week). */
   function limits(d, i, chart) {
@@ -123,22 +125,40 @@
     const keys = [...(sess.length ? FULLNESS.map(([, cls, name]) => ({ name, cls })) : []), ...(outlined ? [{ name: lastName, cls: 'was' }] : [])];
     const lastOne = lastSess[lastSess.length - 1];
     const lastTop = lastSess.reduce((a, s) => (!a || s.peak > a.peak ? s : a), null);
+    // Always four figures here and in the other card, so nothing moves when another week is shown.
+    const of = (s) => (s ? `${pct(s.peak)} <small>${U.md(s.start)}</small>` : '–');
+    const full = (sess.length ? w : last || {}).fullSession;
+    const fiveFacts = [
+      fact('Sessions', sess.length),
+      sess.length ? fact('Average session', pct(sess.reduce((a, s) => a + s.peak, 0) / sess.length)) : fact('Last session', of(lastOne)),
+      sess.length ? fact('Fullest session', of(top)) : fact('Fullest before', of(lastTop)),
+      fact('A full session', full ? `≈ ${pct(full)}` : '–', 'How much of the weekly limit one 5-hour session takes when it is used up, going by the sessions of that week.'),
+    ];
     const five = `
       <div class="ub-weekrow">${lim.five && !i ? ringed('five', now(lim.five)) : ringed('five', { p: top ? top.peak : 0, head: `${sess.length} session${sess.length === 1 ? '' : 's'}`, text: 'Fullest one shown' })}
         <div class="ub-weekchart">${split ? `${keys.length ? U.legend(keys) : ''}${chart('sess', 'h150 grow', split)}` : nothing(`No sessions ${named || `in ${title}`}.`)}</div></div>
-      ${top ? `<dl class="ub-facts across">${i ? '' : fact('Sessions', sess.length)}${fact('Fullest session', `${pct(top.peak)} <small>${i ? U.md(top.start) : U.wd(top.start)}</small>`)}${w.fullSession ? fact('A full session', `≈ ${pct(w.fullSession)} <small>of the week</small>`, 'How much of the weekly limit one 5-hour session takes when it is used up, going by the sessions of that week.') : ''}</dl>` : lastOne ? `<dl class="ub-facts across">${fact('Last session', `${pct(lastOne.peak)} <small>${U.md(lastOne.start)}</small>`)}${fact('Fullest before', `${pct(lastTop.peak)} <small>${U.md(lastTop.start)}</small>`)}</dl>` : ''}`;
+      ${figures(fiveFacts)}`;
     const fiveCard = U.card('', `5-hour sessions ${info('How much of the weekly limit each day used. Each block is one 5-hour session: the stronger the colour, the more of its 5-hour limit it used.')}`, five);
 
     if (!w) return `<div class="ub-row half">${fiveCard}</div>`;
     const wk = w.current && lim.week ? now(lim.week) : { p: w.peak, head: w.current ? 'Used this week' : 'Used that week', text: !w.current ? `Reset ${U.md(w.reset)}` : `Resets ${U.ahead(w.reset, d.now)}` };
     const c = w.compare;
-    const facts = [
-      w.average > 0 ? fact('Average a day', pct(w.average)) : '',
-      w.most ? fact('Most used day', `${U.wd(w.most.start)} <small>${pct(w.most.value)}</small>`) : '',
-      c == null ? '' : fact('Against last week', Math.abs(c) < 0.5 ? 'About the same' : `${pct(Math.abs(c))} <small>${c > 0 ? 'more' : 'less'} by now</small>`),
-      ...(i ? [] : lim.others.map((l) => fact(esc(l.label), pct(l.percent)))),
-      !i && d.spend ? fact('Extra usage', d.spend.limit != null ? `${money(d.spend.used, d.spend.currency)} <small>of ${money(d.spend.limit, d.spend.currency)}</small>` : money(d.spend.used, d.spend.currency)) : '',
+    const before = d.weeks[i + 1] && Math.abs(d.weeks[i + 1].reset - (w.reset - WEEK)) < 2 * HOUR ? d.weeks[i + 1] : null;
+    const diff = w.current ? c : before ? w.peak - before.peak : null;
+    const usedDays = new Set(w.days.filter((x) => x.value > 0).map((x) => U.dayStart(x.start))).size;
+    // Known for now only: other weeks keep their place, empty.
+    const nowOnly = [
+      ...lim.others.map((l) => fact(esc(l.label), pct(l.percent))),
+      d.spend ? fact('Extra usage', d.spend.limit != null ? `${money(d.spend.used, d.spend.currency)} <small>of ${money(d.spend.limit, d.spend.currency)}</small>` : money(d.spend.used, d.spend.currency)) : '',
     ].filter(Boolean);
+    const facts = [
+      fact('Average a day', w.average > 0 ? pct(w.average) : '–'),
+      fact('Most used day', w.most ? `${U.wd(w.most.start)} <small>${pct(w.most.value)}</small>` : '–'),
+      fact('Days used', usedDays),
+      fact('Week before', diff == null ? '–' : Math.abs(diff) < 0.5 ? 'About the same' : `${pct(Math.abs(diff))} <small>${diff > 0 ? 'more' : 'less'}</small>`, w.current ? 'This week against the week before at the same point.' : 'That week against the one before it.'),
+      ...(i ? nowOnly.map((x) => x.replace('<div>', '<div class="hold" aria-hidden="true">')) : nowOnly),
+    ];
+    const say = w.current ? outlook(w) : w.peak >= 100 ? 'The limit was reached that week' : `${pct(100 - w.peak)} was left when it reset`;
     const spec = weekChart(d, i);
     const legend = U.legend([{ name: i ? 'That week' : 'This week', cls: 'lim' }, ...(spec.prev.length ? [{ name: 'The week before', cls: 'prev' }] : []), ...(w.forecast.length > 1 ? [{ name: 'Forecast', cls: 'fcast' }] : [])]);
     const arrow = (to, label, cls, off) => `<button type="button" class="icon-btn ${cls}" data-act="ub-week" data-id="${to}" aria-label="${label}" ${off ? 'disabled' : ''}><svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true"><path d="M6.5 4L10.5 8L6.5 12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
@@ -151,8 +171,8 @@
     return `${head}<div class="ub-row half">
       ${U.card('', 'Weekly limit', `
         <div class="ub-weekrow">${ringed('wk', wk)}<div class="ub-weekchart">${legend}${chart('week', 'h150 grow', spec)}</div></div>
-        ${facts.length ? `<dl class="ub-facts across">${facts.join('')}</dl>` : ''}`,
-        `<span class="ub-say${!i && (w.hitAt || w.reachedAt) ? ' warn' : ''}">${esc(outlook(w))}</span>`)}
+        ${figures(facts)}
+        <p class="ub-say end${w.current && (w.hitAt || w.reachedAt) ? ' warn' : ''}">${esc(say)}</p>`)}
       ${fiveCard}
     </div>`;
   }
@@ -229,7 +249,7 @@
       })
       .join('');
     const table = list
-      .slice(0, 8)
+      .slice(0, 40)
       .map((x) => {
         const mine = all.filter((r) => r[col] === x.i);
         const was = U.total(allPrev.filter((r) => r[col] === x.i), ui.m);
@@ -272,17 +292,18 @@
       <div class="ub-tiles" role="group" aria-label="Number shown">${tiles}</div>
       <div class="ub-row wide">
         ${U.card('', `${M.label}${suffix} ${info(M.tip)}`, `
-          ${sum ? `${chart('main', 'h190 grow', { kind: 'cols', name: `${M.label} ${span.name}`, buckets: st.buckets, colors: st.series.map((s) => s.cls) })}` : nothing(full ? 'Nothing in this time.' : NO_TOKENS)}`,
-          `<span class="ub-say">${esc(change)}</span><span class="ub-grow"></span>${ui.only === null ? '' : '<button type="button" class="link" data-act="ub-focus" data-id="">Show all</button>'}${U.chips('ub-dim', DIMS, ui.by, 'Split by')}`)}
-        ${U.card('', `By ${dimName.toLowerCase()}`, full ? chart('donut', 'h150', donut(list, full, M.label)) + shareList(list, full, 5) : nothing('Nothing to split.'))}
+          ${sum ? `${chart('main', 'h190 grow', { kind: 'cols', name: `${M.label} ${span.name}`, buckets: st.buckets, colors: st.series.map((s) => s.cls) })}` : `<div class="h190 grow">${nothing(full ? 'Nothing in this time.' : NO_TOKENS)}</div>`}
+          <p class="ub-say end">${esc(change)}</p>`,
+          `<span class="ub-grow"></span>${ui.only === null ? '' : '<button type="button" class="link" data-act="ub-focus" data-id="">Show all</button>'}${U.chips('ub-dim', DIMS, ui.by, 'Split by')}`)}
+        ${U.card('', `By ${dimName.toLowerCase()}`, full ? chart('donut', 'h150', donut(list, full, M.label)) + shareList(list, full, ui.by === 'model' ? list.length : 5) : nothing('Nothing to split.'))}
       </div>
-      ${full ? U.card('', `${dimName === 'Effort' ? 'Effort levels' : `${dimName}s`} compared`, `<div class="ub-scroll"><table class="ub-table"><thead><tr><th>${dimName}</th><th class="t">Trend</th><th class="n">${M.label}</th><th class="s"></th><th class="n">Share</th>${compared ? '<th class="n ch">Change</th>' : ''}</tr></thead><tbody>${table}</tbody></table></div>${list.length > 8 ? `<p class="ub-foot">and ${list.length - 8} more, ${num(list.slice(8).reduce((a, x) => a + x.v, 0))} together</p>` : ''}${late ? `<p class="ub-foot">Projects, skills and effort are known since ${U.md(known[0])}. Earlier use shows as Not known.</p>` : ''}`, '<span class="ub-hint">Select a name to see only that one</span>') : ''}
+      ${full ? U.card('', `${dimName === 'Effort' ? 'Effort levels' : `${dimName}s`} compared`, `<div class="ub-scroll" tabindex="0" role="group" aria-label="${dimName}, compared"><table class="ub-table"><thead><tr><th>${dimName}</th><th class="t">Trend</th><th class="n">${M.label}</th><th class="s"></th><th class="n">Share</th>${compared ? '<th class="n ch">Change</th>' : ''}</tr></thead><tbody>${table}</tbody></table></div>`, `<span class="ub-hint">Select a name to see only that one${late ? ` · known since ${U.md(known[0])}` : ''}</span>${late ? info('Claude Code deletes old session files. Projects, skills and effort are known from this day; earlier use shows as Not known.') : ''}`) : ''}
       ${sum ? `<div class="ub-row half">
         ${U.card('', `When you use Claude${suffix}`, chart('heat', 'h170 grow', { kind: 'heat', name: `${M.label} by weekday and hour`, rows: U.heat(rows, ui.m) }))}
         ${U.card('', `Running total${suffix}`, `${U.legend([{ name: ui.range === 'today' ? 'Today' : `Last ${ui.range} days`, cls: 'ink' }, ...(run.before.some(Boolean) ? [{ name: ui.range === 'today' ? 'Yesterday' : `The ${ui.range} days before`, cls: 'prev' }] : [])])}${chart('race', 'h150 grow', { kind: 'race', name: `Running total of ${M.label}`, slots: span.slots, ...run, tip: (i) => [span.slots[i].title, i < run.now.length ? `ink|So far|${num(run.now[i])}` : '', run.before.some(Boolean) ? `prev|Before|${num(run.before[i])}` : ''].filter(Boolean).join('\n') })}`)}
       </div>
       <div class="ub-row half">
-        ${U.card('', `${second === 'app' ? 'Apps' : 'Projects'}${suffix}`, secondList.length ? ranked(secondList, sum, 5) : nothing('Known for about the last 30 days only.'))}
+        ${U.card('', `${second === 'app' ? 'Apps' : 'Projects'}${suffix}`, `<div class="ub-five">${secondList.length ? ranked(secondList, sum, 5) : nothing('Known for about the last 30 days only.')}</div>`)}
         ${tokens ? U.card('', `What the tokens were${suffix}`, `${madeBar}<ul class="ub-share">${made.map((m) => `<li><i class="key ${m.cls}"></i><span>${m.name}</span>${info(m.tip)}<small>${num(m.v)}</small><b>${share(m.v, tokens)}</b></li>`).join('')}</ul>`) : ''}
       </div>` : ''}`;
   });

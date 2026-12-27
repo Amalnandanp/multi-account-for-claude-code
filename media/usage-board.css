@@ -15,6 +15,9 @@ body.dashboard.vscode-light .ub, body.dashboard.vscode-light .uc-tip { --lilac: 
 .ub-card > header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-height: 18px; margin-bottom: 10px; }
 .ub-card > header h2 { display: flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; }
 .ub-say { color: var(--muted); font-size: 11px; }
+/* The outlook at the bottom of the Weekly limit card: room for two lines where it can wrap, so the chart stays put. */
+.ub-say.end { min-height: 16px; margin-top: 8px; line-height: 16px; }
+.ub-facts .hold { visibility: hidden; }
 .ub-say.warn { color: var(--full-warm); }
 .ub-hint, .ub-foot { color: var(--muted); font-size: 11px; }
 .ub-foot { padding-top: 8px; }
@@ -25,7 +28,7 @@ body.dashboard.vscode-light .ub, body.dashboard.vscode-light .uc-tip { --lilac: 
 .ub-row.wide { grid-template-columns: minmax(0, 3fr) minmax(230px, 1fr); }
 .ub-row.half { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .ub-bar-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-.ub-bar-row { padding-top: 4px; }
+.ub-bar-row { justify-content: space-between; padding-top: 4px; }
 .h20 { height: 20px; } .h64 { height: 64px; } .h110 { height: 110px; } .h150 { height: 150px; } .h160 { height: 160px; } .h170 { height: 170px; } .h190 { height: 190px; }
 
 /* controls */
@@ -36,7 +39,7 @@ body.dashboard.vscode-light .ub, body.dashboard.vscode-light .uc-tip { --lilac: 
 .ub button:focus-visible, .ub .info:focus-visible { outline: 1px solid var(--vscode-focusBorder, var(--lilac)); outline-offset: 1px; }
 
 /* a limit now */
-.ub-now { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; }
+.ub-now { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 8px; padding-top: 14px; text-align: center; }
 .ub-now b { font-size: 13px; font-weight: 600; }
 .ub-now p, .ub-sub { color: var(--muted); font-size: 11px; line-height: 16px; }
 .ub-sub { padding-top: 10px; }
@@ -71,7 +74,7 @@ body.dashboard.vscode-light .ub, body.dashboard.vscode-light .uc-tip { --lilac: 
 .ub-facts dt { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 11px; }
 .ub-facts dd { font-weight: 600; text-align: right; }
 .ub-facts small { display: block; color: var(--muted); font-size: 11px; font-weight: 400; }
-.ub-facts.across { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0 20px; margin-top: 12px; }
+.ub-facts.across { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 20px; margin-top: 12px; }
 .ub-facts.across small, .ub-facts dd small { display: inline; }
 .uc + .ub-facts { margin-top: 10px; }
 .ub-share + .ub-facts { margin-top: 12px; }
@@ -85,7 +88,13 @@ body.dashboard.vscode-light .ub, body.dashboard.vscode-light .uc-tip { --lilac: 
 .ub-tile[aria-pressed="true"] { border-color: var(--lilac); background: var(--active-card); }
 .ub-tile > span { color: var(--muted); font-size: 11px; }
 .ub-tile b { font-size: 18px; font-weight: 600; line-height: 24px; }
-.ub-scroll { overflow-x: auto; margin-top: 12px; }
+/* Room for five names, so the cards below keep their place. The table shows every name: it grows from five to ten rows, then
+   scrolls under its head. The donut's card grows with its names. */
+.ub-five { min-height: 190px; }
+.ub-scroll { min-height: 201px; max-height: 371px; margin-top: 2px; overflow: auto; }
+.ub-scroll:focus-visible { outline: 1px solid var(--vscode-focusBorder, var(--lilac)); outline-offset: 1px; }
+.ub-table thead th { position: sticky; top: 0; z-index: 1; background: var(--card); }
+.ub-table tbody tr { height: 34px; }
 .ub-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .ub-table th, .ub-table td { padding: 5px 8px; border-top: 1px solid var(--line); font-weight: 400; text-align: left; }
 .ub-table thead th { border: 0; color: var(--muted); font-size: 11px; }
@@ -145,6 +154,9 @@ body.dashboard.vscode-light .ub, body.dashboard.vscode-light .uc-tip { --lilac: 
 .uc-tip-note { color: var(--muted); }
 
 /* A narrow tab or a split editor. */
+@container ub (max-width: 1040px) {
+  .ub-say.end { min-height: 32px; }
+}
 @container ub (max-width: 760px) {
   .ub-row.wide, .ub-row.half { grid-template-columns: minmax(0, 1fr); }
   .ub-tiles { grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); }
@@ -153,5 +165,5 @@ body.dashboard.vscode-light .ub, body.dashboard.vscode-light .uc-tip { --lilac: 
 }
 @container ub (max-width: 480px) {
   .ub-weekrow { grid-template-columns: minmax(0, 1fr); }
-  .ub-now { flex-direction: row; justify-content: flex-start; text-align: left; }
+  .ub-now { flex-direction: row; padding-top: 0; text-align: left; }
 }
