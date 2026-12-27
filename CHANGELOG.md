@@ -2,7 +2,7 @@
 
 All notable changes to Account Hub for Claude Code (formerly Account Hub for Claude, and Account Switcher for Claude). Each release groups its changes under **New features**, **Design and usability**, **Fixes**, **Security and privacy** and **Under the hood**.
 
-## 2.20.0 — 2026-12-25
+## 2.20.0 — 2026-12-27
 
 ### New features
 - **Claude settings** in the dashboard: change what you can set in a Claude Code chat from one page, for each account. **Everyday** has the choices people make most. **All settings** has everything, in six groups, and **Changed by you** only what you changed, with a picture there while nothing is changed.
