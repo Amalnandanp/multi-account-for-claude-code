@@ -121,7 +121,7 @@
       };
     });
     const outlined = buckets.some((b) => b.cls.includes('was'));
-    const split = w ? { kind: 'cols', name: `Weekly limit used each day, split into 5-hour sessions, ${title}`, fmt: pct, colors: [], max: buckets.some((b) => b.v.some((v) => v > 0)) ? 0 : 100, buckets } : null;
+    const split = w ? { kind: 'cols', name: `Weekly limit used each day, split into 5-hour sessions, ${title}`, fmt: pct, colors: [], pad: 14, max: buckets.some((b) => b.v.some((v) => v > 0)) ? 0 : 100, buckets } : null;
     const keys = [...(sess.length ? FULLNESS.map(([, cls, name]) => ({ name, cls })) : []), ...(outlined ? [{ name: lastName, cls: 'was' }] : [])];
     const lastOne = lastSess[lastSess.length - 1];
     const lastTop = lastSess.reduce((a, s) => (!a || s.peak > a.peak ? s : a), null);
@@ -134,10 +134,18 @@
       sess.length ? fact('Fullest session', of(top)) : fact('Fullest before', of(lastTop)),
       fact('A full session', full ? `≈ ${pct(full)}` : '–', 'How much of the weekly limit one 5-hour session takes when it is used up, going by the sessions of that week.'),
     ];
+    // One line here as in the Weekly limit card, so both charts are the same height.
+    const heavy = sess.filter((s) => s.peak >= 80).length;
+    const room = full && w && w.current ? Math.floor((100 - w.peak) / full) : null;
+    const fiveSay = w && w.current && w.peak >= 100 ? 'No room left until the weekly limit resets'
+      : room !== null ? (room ? `Room for about ${room} more full session${room === 1 ? '' : 's'} this week` : 'Less than one full session left this week')
+      : sess.length ? `${heavy || 'No'} session${heavy === 1 ? '' : 's'} went past 80% of the 5-hour limit`
+      : `No sessions ${named || 'that week'}`;
     const five = `
       <div class="ub-weekrow">${lim.five && !i ? ringed('five', now(lim.five)) : ringed('five', { p: top ? top.peak : 0, head: `${sess.length} session${sess.length === 1 ? '' : 's'}`, text: 'Fullest one shown' })}
         <div class="ub-weekchart">${split ? `${keys.length ? U.legend(keys) : ''}${chart('sess', 'h150 grow', split)}` : nothing(`No sessions ${named || `in ${title}`}.`)}</div></div>
-      ${figures(fiveFacts)}`;
+      ${figures(fiveFacts)}
+      <p class="ub-say end">${esc(fiveSay)}</p>`;
     const fiveCard = U.card('', `5-hour sessions ${info('How much of the weekly limit each day used. Each block is one 5-hour session: the stronger the colour, the more of its 5-hour limit it used.')}`, five);
 
     if (!w) return `<div class="ub-row half">${fiveCard}</div>`;
@@ -158,7 +166,7 @@
       fact('Week before', diff == null ? '–' : Math.abs(diff) < 0.5 ? 'About the same' : `${pct(Math.abs(diff))} <small>${diff > 0 ? 'more' : 'less'}</small>`, w.current ? 'This week against the week before at the same point.' : 'That week against the one before it.'),
       ...(i ? nowOnly.map((x) => x.replace('<div>', '<div class="hold" aria-hidden="true">')) : nowOnly),
     ];
-    const say = w.current ? outlook(w) : w.peak >= 100 ? 'The limit was reached that week' : `${pct(100 - w.peak)} was left when it reset`;
+    const say = w.current ? outlook(w) : w.peak >= 100 ? 'The limit was reached that week' : `${100 - Math.floor(w.peak + 1e-6)}% was left when it reset`;
     const spec = weekChart(d, i);
     const legend = U.legend([{ name: i ? 'That week' : 'This week', cls: 'lim' }, ...(spec.prev.length ? [{ name: 'The week before', cls: 'prev' }] : []), ...(w.forecast.length > 1 ? [{ name: 'Forecast', cls: 'fcast' }] : [])]);
     const arrow = (to, label, cls, off) => `<button type="button" class="icon-btn ${cls}" data-act="ub-week" data-id="${to}" aria-label="${label}" ${off ? 'disabled' : ''}><svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true"><path d="M6.5 4L10.5 8L6.5 12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;

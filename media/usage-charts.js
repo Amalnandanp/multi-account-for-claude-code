@@ -33,9 +33,9 @@
   const full = (p) => (p >= 100 ? 'f-max' : p >= 90 ? 'f-hot' : p >= 75 ? 'f-warm' : 'f-ok');
 
   const kinds = {
-    /** Stacked columns. { buckets: [{ label, tip, v: [], tips?: [], cls?: [] }], colors: [], fmt } (tips and cls: one per part) */
+    /** Stacked columns. { buckets: [{ label, tip, v: [], tips?: [], cls?: [] }], colors: [], fmt, pad } (tips and cls: one per part; pad: room above) */
     cols(s, w, h) {
-      const L = s.noAxis ? 0 : 38, B = s.bare ? 4 : 18, T = 8;
+      const L = s.noAxis ? 0 : 38, B = s.bare ? 4 : 18, T = s.pad || 8;
       const n = s.buckets.length;
       const sums = s.buckets.map((b) => b.v.reduce((a, c) => a + c, 0));
       const { top, step } = s.max ? { top: s.max, step: s.max / 2 } : scale(Math.max(...sums, 0));
