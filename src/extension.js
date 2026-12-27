@@ -10,6 +10,8 @@ const path = require('path');
 const crypto = require('crypto');
 const { execFile, spawn } = require('child_process');
 const history = require('./history');
+const usageStats = require('./usage-stats');
+const { readOwners, DESKTOP_ENTRY } = require('./desktop-chats');
 const { Dashboard, serializer: dashboardSerializer, VIEW_TYPE: DASHBOARD_VIEW } = require('./dashboard');
 const { createSkillsSection } = require('./skills-section');
 const { createConnectorsSection } = require('./connectors-section');
@@ -821,7 +823,7 @@ const fetchedAtOf = (acc) => {
 };
 
 /** Has Claude been used on this account since `since`? Looks only at when its session files last changed. */
-const workedSince = (acc, since) => modelSources(acc).some((src) => history.sessionFiles(src.folder, since + 1).length > 0);
+const workedSince = (acc, since) => modelSources(acc).filter((src) => !src.known).some((src) => history.sessionFiles(src.folder, since + 1).length > 0);
 
 /** What the last usageTick() saw, to notice a copy Claude Code saved by itself. */
 let usageSeen = '';
@@ -1484,6 +1486,7 @@ async function removeAccount(acc, deleteFolder) {
   }
   writeStore(getAccounts().filter((a) => a.id !== acc.id));
   history.forget(acc.id);
+  usageStats.forget(acc.id);
   if (!remove && !getAccounts().some((a) => sameDir(folderOf(a), folder))) {
     try {
       removeClaudeName(folder);
@@ -2279,19 +2282,34 @@ class AccountsViewProvider {
 }
 
 /**
- * "Usage" view: a chart of one account's use over time (Day, Week or Models), with the total, forecast and a few
- * figures below it. Built from the readings in history.js and, for Models, Claude Code's own session files.
+ * "Usage" view: a chart of one account's use over time (Day, Week or Models), with the total below it and a
+ * link to the dashboard's Usage page for the rest. Built from the readings in history.js and, for Models, Claude Code's own session files.
  */
-/** The Claude desktop app's sessions say so in each line ("entrypoint"). */
-const DESKTOP_ENTRY = 'claude-desktop';
+/** The desktop app's own list of whose chat is whose, read again after a minute. */
+let owners = { at: 0, list: null };
+function desktopOwners() {
+  if (!owners.list || Date.now() - owners.at > 60000) owners = { at: Date.now(), list: readOwners() };
+  return owners.list;
+}
 
 /**
  * Where the Models view reads an account's sessions. The Claude desktop app always saves its sessions in the default
  * ~/.claude folder, whichever account it is signed in as (that account is the one in ~/.claude.json). So when the desktop
  * app is signed in to another account than the default folder's own, its sessions there belong to that account:
- * they are added to it and left out of the default folder's account.
+ * they are added to it and left out of the default folder's account. That is only the fallback: a chat the app lists for
+ * an account always counts for that account (`owners`, see belongs() in desktop-chats.js), whoever is signed in now.
  */
 function modelSources(acc, accounts = getAccounts()) {
+  const list = sourcesBySignIn(acc, accounts);
+  const uuid = (acc.profile && acc.profile.accountUuid) || '';
+  const chats = uuid ? desktopOwners() : null;
+  if (!chats || !chats.any) return list;
+  const shared = path.join(HOME, '.claude');
+  if (chats.has(uuid) && !list.some((s) => sameDir(s.folder, shared))) list.push({ folder: shared, only: [DESKTOP_ENTRY], known: true });
+  return list.map((s) => ({ ...s, owners: chats, accountUuid: uuid }));
+}
+
+function sourcesBySignIn(acc, accounts) {
   const own = { folder: folderOf(acc) };
   const live = fileProfile({ id: '', label: '', configDir: '' });
   const desktop = live && live.accountUuid;
@@ -2370,19 +2388,12 @@ class UsageViewProvider extends AccountsViewProvider {
       usage: usage && {
         fetchedAt: usage.fetchedAt,
         updating: usageFetch.accountId === acc.id,
-        // Model-only weekly limits (e.g. Opus) and extra usage: shown as extra rows in the Week card.
-        extras: usage.limits
-          .filter((l) => limitGroup(l.kind) === 'weekly' && l.kind !== 'seven_day' && l.kind !== 'weekly_all')
-          .filter((l) => !l.resetsAt || Date.parse(l.resetsAt) > now)
-          .map((l) => ({ label: limitName(l), percent: l.percent })),
-        spend: usage.spend || null,
       },
-      session: (cardUsage(acc, info) || {}).five || null,
     };
     const week = history.weekView(readings, this.sel.view === 'day' ? 0 : this.sel.offset, now);
     if (this.sel.view === 'day') {
       out.day = history.dayView(readings, this.sel.offset, now);
-      out.week = week && { average: week.average, current: week.current, forecast: week.forecast, reset: week.reset };
+      out.week = week && { current: week.current, forecast: week.forecast, reset: week.reset };
     } else out.week = week;
     if (this.sel.view === 'models' && week) out.models = this.loadModels(acc, week, now);
     const shown = this.sel.view === 'day' ? out.day : week;
@@ -2399,6 +2410,8 @@ class UsageViewProvider extends AccountsViewProvider {
   onMessage(m) {
     if (m.type === 'ready') return this.post();
     if (m.type === 'refresh') return this.refresh();
+    // More details: the dashboard's Usage page, for the account shown here.
+    if (m.type === 'details') return vscode.commands.executeCommand('claudeMultiAccount.openDashboard', 'usage', this.sel.id);
     if (m.type === 'pick' && typeof m.id === 'string') {
       this.sel = { ...this.sel, id: m.id, offset: 0 };
       return this.post();
@@ -3055,6 +3068,18 @@ function activate(context) {
     return dashboard.load('claude');
   };
   context.subscriptions.push(claudeSettingsSection, dashboard.registerSection('claude', claudeSettingsSection, 'claude-settings.js'));
+  // Usage: limits and tokens of the picked account.
+  const usageSection = usageStats.createUsageSection({
+    host: {
+      sources: (acc) => (fullAccount(acc) ? modelSources(fullAccount(acc)) : []),
+      usage: (acc) => {
+        const full = fullAccount(acc);
+        const info = full && accountInfo(full);
+        return info && info.signedIn ? usageOf(full, info) : undefined;
+      },
+    },
+  });
+  context.subscriptions.push(dashboard.registerSection('usage', usageSection, ['usage-charts.js', 'usage-core.js', 'usage-board.js']));
   // Right side, low priority: it sits near the right edge and doesn't move when other items (line, language) come and go.
   const bar = vscode.window.createStatusBarItem('claudeMultiAccount.status', vscode.StatusBarAlignment.Right, -100);
   bar.name = 'Account Hub for Claude Code';
@@ -3148,7 +3173,7 @@ function activate(context) {
     vscode.window.registerWebviewViewProvider('claudeMultiAccount.usage', usageProvider),
     vscode.window.registerWebviewViewProvider('claudeMultiAccount.settingsView', settingsProvider),
     vscode.window.registerWebviewPanelSerializer(DASHBOARD_VIEW, dashboardSerializer(dashboard)),
-    vscode.commands.registerCommand('claudeMultiAccount.openDashboard', (section) => dashboard.open(typeof section === 'string' ? section : undefined)),
+    vscode.commands.registerCommand('claudeMultiAccount.openDashboard', (section, accountId) => dashboard.open(typeof section === 'string' ? section : undefined, typeof accountId === 'string' ? accountId : undefined)),
     vscode.commands.registerCommand('claudeMultiAccount.switch', async () => {
       const reloads = vscode.workspace.getConfiguration('claudeMultiAccount').get('reloadAfterSwitch') === 'always';
       const base = 'Switch Claude account';

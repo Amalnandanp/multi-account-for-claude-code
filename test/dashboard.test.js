@@ -117,6 +117,14 @@ const last = (p, type) => [...p.sent].reverse().find((m) => m.type === type);
   assert.strictEqual(p2, p1, 'the second call returns the open panel');
   assert.strictEqual(calls.created, 1, 'no second panel');
   assert.strictEqual(calls.revealed, 1, 'the open panel is brought to the front');
+  // "For more details" in the side panel: a section, for the account shown there.
+  const picks = memento(), live = new Dashboard({ extensionUri: extUri, memento: picks, accounts: () => accounts });
+  live.open('usage', 'a');
+  assert.strictEqual(live.state().section, 'usage');
+  assert.strictEqual(live.state().accountId, 'a', 'the account asked for, not the active one');
+  live.open('usage', 'nobody');
+  assert.strictEqual(live.state().accountId, 'a', 'an unknown account changes nothing');
+  calls.created = 1;
   console.log('PASS the command opens one panel; a second call re-focuses it');
 
   // ---------- page ----------
@@ -139,12 +147,12 @@ const last = (p, type) => [...p.sent].reverse().find((m) => m.type === type);
   assert.strictEqual(st.section, 'skills');
   assert.strictEqual(st.accountId, 'b', 'defaults to the active account');
   assert.deepStrictEqual(st.accounts.map((a) => a.initials), ['WO', 'PS']);
-  assert.deepStrictEqual(st.sections.map((s) => s.id), ['skills', 'connectors', 'plugins', 'claude'], 'only what is built is in the menu');
-  assert.strictEqual(SECTIONS.length, 4);
+  assert.deepStrictEqual(st.sections.map((s) => s.id), ['usage', 'skills', 'connectors', 'plugins', 'claude'], 'only what is built is in the menu');
+  assert.strictEqual(SECTIONS.length, 5);
   assert.strictEqual(st.hasData, false);
 
   const before = p1.sent.length;
-  for (const id of ['usage', 'history', 'settings']) await p1.receive({ type: 'nav', id });
+  for (const id of ['history', 'settings']) await p1.receive({ type: 'nav', id });
   await p1.receive({ type: 'nav', id: 'nope' });
   await p1.receive({ type: 'pick', id: 'zzz' });
   await p1.receive({ type: 'pick', id: 42 });
@@ -236,7 +244,7 @@ const last = (p, type) => [...p.sent].reverse().find((m) => m.type === type);
   const extra = fakePanel();
   let closed = false;
   extra.dispose = () => (closed = true);
-  await serializer(d).deserializeWebviewPanel(extra, { section: 'usage' });
+  await serializer(d).deserializeWebviewPanel(extra, { section: 'history' });
   assert(closed && d.panel === restored, 'a second restored tab is closed, so there is still one');
   console.log('PASS the tab is restored after a reload, still one at a time');
 
@@ -275,7 +283,7 @@ const last = (p, type) => [...p.sent].reverse().find((m) => m.type === type);
     send(state);
     let page = app.innerHTML;
     assert(page.includes('aria-current="page"') && page.includes('>Skills<'), 'Skills is the open section');
-    assert((page.match(/class="nav-item/g) || []).length === 4 && !/>(Usage|History|Settings|Later)</.test(page), 'no items that can not be opened');
+    assert((page.match(/class="nav-item/g) || []).length === 5 && !/>(History|Settings|Later)</.test(page), 'no items that can not be opened');
     assert(page.includes('Work &lt;b&gt;') && !page.includes('Work <b>'), 'account names are escaped');
     assert(!page.includes('pill active') && page.includes('aria-haspopup="menu"'), 'the picker shows the account, without an Active pill');
     assert(page.includes('Skills for this account will show here.'), 'placeholder until the Skills view is added');

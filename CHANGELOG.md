@@ -2,6 +2,24 @@
 
 All notable changes to Account Hub for Claude Code (formerly Account Hub for Claude, and Account Switcher for Claude). Each release groups its changes under **New features**, **Design and usability**, **Fixes**, **Security and privacy** and **Under the hood**.
 
+## 2.21.0 — 2026-12-27
+
+### New features
+- **Usage** in the dashboard: one page with charts of an account's limits and tokens.
+- **Weekly limit** shows how the week is filling up, with the week before and the forecast, your average day and your most used day. ‹ › goes back through earlier weeks. **5-hour sessions** splits each day into its sessions; the stronger the colour, the more of its 5-hour limit a session used.
+- **Tokens** for today, 7, 30 or 90 days. Click **Tokens**, **Output**, **Thinking**, **Cache reads** or **Replies** to see that number in every chart, and split it by model, project, app, skill or effort. Select a name in the table to see only that one.
+- Also on the page: when you use Claude by weekday and hour, a running total, your projects, and what the tokens were (new text, thinking, answers).
+- Token totals are kept on this computer after Claude Code deletes its old session files, from the first time you open the page.
+
+### Design and usability
+- The **Usage** view in the side panel is shorter: the chart and the total. The forecast in words, the figures and the 5-hour sessions are in the dashboard, one click away with **For more details, open the Usage dashboard**.
+
+### Fixes
+- Chats from the Claude desktop app now count for the account that made them, in **Models** and in the use counts of **Skills**. Before, they could all show under one account.
+
+### Security and privacy
+- To tell whose desktop app chats are whose, the extension reads the app's own list on this computer: only the account and chat ids, no titles or text. The saved token totals (`~/.claude-multi-account-tokens.json`, readable only by you) hold numbers by hour, model and app, with no text, folder or project names.
+
 ## 2.20.0 — 2026-12-27
 
 ### New features

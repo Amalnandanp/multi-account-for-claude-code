@@ -8,6 +8,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const readline = require('readline');
+const { belongs } = require('./desktop-chats');
 
 const MIN = 60000;
 const HOUR = 60 * MIN;
@@ -578,7 +579,7 @@ function sessionFiles(folder, since) {
 
 /**
  * Reads replies (time, model, tokens) from one file. Only lines with usage are parsed; text is never kept.
- * `keep(entrypoint)` picks lines by the app that wrote them ('claude-vscode', 'claude-desktop', 'cli', …).
+ * `keep(entrypoint, cwd)` picks lines by the app that wrote them ('claude-vscode', 'claude-desktop', 'cli', …).
  */
 function readReplies(file, from, to, seen, keep = () => true) {
   return new Promise((resolve) => {
@@ -601,7 +602,7 @@ function readReplies(file, from, to, seen, keep = () => true) {
       }
       const m = o && o.type === 'assistant' && o.message;
       if (!m || typeof m.model !== 'string' || m.model.startsWith('<')) return;
-      if (!keep(typeof o.entrypoint === 'string' ? o.entrypoint : '')) return;
+      if (!keep(typeof o.entrypoint === 'string' ? o.entrypoint : '', typeof o.cwd === 'string' ? o.cwd : '')) return;
       const t = ms(o.timestamp);
       if (!t || t < from || t >= to) return;
       const tokens = tokensOf(m.usage);
@@ -632,8 +633,7 @@ async function modelsView(sources, bounds) {
   const seen = new Map();
   const replies = [];
   for (const src of typeof sources === 'string' ? [{ folder: sources }] : sources) {
-    const keep = (e) => (!src.only || src.only.includes(e)) && !(src.skip && src.skip.includes(e));
-    for (const f of sessionFiles(src.folder, start)) replies.push(...(await readReplies(f, start, reset, seen, keep)));
+    for (const f of sessionFiles(src.folder, start)) replies.push(...(await readReplies(f, start, reset, seen, (entry, cwd) => belongs(src, entry, f, cwd).mine)));
   }
   const total = sum(replies.map((r) => r.tokens));
   const byModel = new Map();
