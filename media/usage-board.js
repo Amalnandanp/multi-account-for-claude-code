@@ -185,12 +185,15 @@
     </div>`;
   }
 
+  /** "3 more" under a shortened list: opens the rest, then closes it again. */
+  const moreButton = (id, open, text) => `<button type="button" class="link" data-act="ub-more" data-id="${id}" aria-expanded="${open}">${open ? 'Show less' : text}</button>`;
   /** Names with their share, next to a donut: the list is its legend. */
-  const shareList = (list, sum, max) => {
-    const top = list.length === max + 1 ? list : list.slice(0, max);
+  const shareList = (list, sum, max, open) => {
+    const long = list.length > max + 1;
+    const top = long && !open ? list.slice(0, max) : list;
     const rest = list.slice(top.length);
-    const rows = [...top, ...(rest.length ? [{ name: `${rest.length} more`, cls: 'cx', v: rest.reduce((a, x) => a + x.v, 0) }] : [])];
-    return `<ul class="ub-share">${rows.map((x) => `<li><i class="key ${x.cls}"></i><span data-tip-trunc>${esc(x.name)}</span><b>${share(x.v, sum)}</b></li>`).join('')}</ul>`;
+    const rows = [...top, ...(rest.length ? [{ more: `${rest.length} more`, cls: 'cx', v: rest.reduce((a, x) => a + x.v, 0) }] : [])];
+    return `<ul class="ub-share">${rows.map((x) => `<li><i class="key ${x.cls}"></i>${x.more ? `<span>${moreButton('share', false, x.more)}</span>` : `<span data-tip-trunc>${esc(x.name)}</span>`}<b>${share(x.v, sum)}</b></li>`).join('')}</ul>${long && open ? `<p class="ub-foot">${moreButton('share', true)}</p>` : ''}`;
   };
   /** The middle names the biggest part: the total is already on the page. */
   const donut = (list, sum, label) => ({
@@ -201,16 +204,16 @@
     parts: list.map((x) => ({ v: x.v, cls: x.cls, tip: `${x.name}\n${x.cls}|${label}|${num(x.v)}\nnone|Share|${share(x.v, sum)}` })),
   });
   /** Ranked names with a bar each, in one grey: the length says it all. */
-  const ranked = (list, sum, max) =>
+  const ranked = (list, sum, max, open) =>
     `<ul class="ub-rank">${list
-      .slice(0, max)
+      .slice(0, open ? list.length : max)
       .map((x) => `<li><span data-tip-trunc>${esc(x.name)}</span><b>${num(x.v)}</b>${U.bar((100 * x.v) / list[0].v, 'amount')}</li>`)
-      .join('')}</ul>${list.length > max ? `<p class="ub-foot">and ${list.length - max} more</p>` : ''}`;
+      .join('')}</ul>${list.length > max ? `<p class="ub-foot">${moreButton('rank', open, `and ${list.length - max} more`)}</p>` : ''}`;
 
   const DIMS = [['model', 'Model'], ['project', 'Project'], ['app', 'App'], ['skill', 'Skill'], ['effort', 'Effort']];
   const LATE = ['project', 'skill', 'effort'];
   U.section('usage', 'Usage', {
-    range: '30', m: 'tokens', by: 'model', only: null, i: 0,
+    range: '30', m: 'tokens', by: 'model', only: null, i: 0, opened: {},
     /** ‹ › above the two limit cards. */
     week(id, d) {
       this.i = Math.max(0, Math.min(d.weeks.length - 1, this.i + (id === 'back' ? 1 : -1)));
@@ -219,11 +222,16 @@
     fresh() {
       this.i = 0;
       this.only = null;
+      this.opened = {};
     },
     /** Another split starts without a filter. */
     dim(id) {
       this.by = id;
       this.only = null;
+      this.opened = {};
+    },
+    more(id) {
+      this.opened = { ...this.opened, [id]: !this.opened[id] };
     },
     focus(id) {
       this.only = id === '' || Number(id) === this.only ? null : Number(id);
@@ -314,7 +322,7 @@
           ${sum ? `${chart('main', 'h190 grow', { kind: 'cols', name: `${M.label} ${span.name}`, buckets: st.buckets, colors: st.series.map((s) => s.cls) })}` : `<div class="h190 grow">${nothing(full ? 'Nothing in this time.' : NO_TOKENS)}</div>`}
           <p class="ub-say end">${esc(change)}</p>`,
           `<span class="ub-grow"></span>${ui.only === null ? '' : '<button type="button" class="link" data-act="ub-focus" data-id="">Show all</button>'}${U.chips('ub-dim', DIMS, ui.by, 'Split by')}`)}
-        ${U.card('', `By ${dimName.toLowerCase()}`, full ? chart('donut', 'h150', donut(list, full, M.label)) + shareList(list, full, ui.by === 'model' ? list.length : 5) : nothing('Nothing to split.'))}
+        ${U.card('', `By ${dimName.toLowerCase()}`, full ? chart('donut', 'h150', donut(list, full, M.label)) + shareList(list, full, ui.by === 'model' ? list.length : 5, !!ui.opened.share) : nothing('Nothing to split.'))}
       </div>
       ${full ? U.card('', `${dimName === 'Effort' ? 'Effort levels' : `${dimName}s`} compared`, `<div class="ub-scroll" tabindex="0" role="group" aria-label="${dimName}, compared"><table class="ub-table"><thead><tr><th>${dimName}</th><th class="t">Trend</th><th class="n">${M.label}</th><th class="s"></th><th class="n">Share</th>${compared ? '<th class="n ch">Change</th>' : ''}</tr></thead><tbody>${table}</tbody></table></div>`, `<span class="ub-hint">Select a name to see only that one${late ? ` · known since ${U.md(known[0])}` : ''}</span>${late ? info('Claude Code deletes old session files. Projects, skills and effort are known from this day; earlier use shows as Not known.') : ''}`) : ''}
       ${sum ? `<div class="ub-row half">
@@ -322,7 +330,7 @@
         ${U.card('', `Running total${suffix}`, `${U.legend([{ name: ui.range === 'today' ? 'Today' : `Last ${ui.range} days`, cls: 'ink' }, ...(run.before.some(Boolean) ? [{ name: ui.range === 'today' ? 'Yesterday' : `The ${ui.range} days before`, cls: 'prev' }] : [])])}${chart('race', 'h150 grow', { kind: 'race', name: `Running total of ${M.label}`, slots: span.slots, ...run, tip: (i) => [span.slots[i].title, i < run.now.length ? `ink|So far|${num(run.now[i])}` : '', run.before.some(Boolean) ? `prev|Before|${num(run.before[i])}` : ''].filter(Boolean).join('\n') })}`)}
       </div>
       <div class="ub-row half">
-        ${U.card('', `${second === 'app' ? 'Apps' : 'Projects'}${suffix}`, secondList.length ? ranked(secondList, sum, 5) : nothing('Known for about the last 30 days only.'))}
+        ${U.card('', `${second === 'app' ? 'Apps' : 'Projects'}${suffix}`, secondList.length ? ranked(secondList, sum, 5, !!ui.opened.rank) : nothing('Known for about the last 30 days only.'))}
         ${tokens ? U.card('', `What the tokens were${suffix}`, `${madeBar}<ul class="ub-share">${made.map((m) => `<li><i class="key ${m.cls}"></i><span>${m.name}</span>${info(m.tip)}<small>${num(m.v)}</small><b>${share(m.v, tokens)}</b></li>`).join('')}</ul>`) : ''}
       </div>` : ''}`;
   });
