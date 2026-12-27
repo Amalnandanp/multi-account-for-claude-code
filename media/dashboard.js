@@ -30,15 +30,8 @@
     const items = state.sections
       .map((s) => {
         const cur = s.id === state.section;
-        const divider = s.divider ? '<li class="nav-divider" role="separator"></li>' : '';
-        const later = s.later ? '<span class="nav-later">Later</span>' : '';
-        const attrs = s.later
-          ? ` aria-disabled="true" data-tip="${esc(s.label)} comes to the dashboard in a later version."`
-          : cur
-            ? ' aria-current="page"'
-            : '';
-        return `${divider}<li><button type="button" class="nav-item${cur ? ' on' : ''}${s.later ? ' later' : ''}" data-act="nav" data-id="${esc(s.id)}" aria-label="${esc(s.label)}${s.later ? ', later' : ''}"${attrs}>
-          ${icon(s.icon)}<span class="nav-label">${esc(s.label)}</span>${later}</button></li>`;
+        return `<li><button type="button" class="nav-item${cur ? ' on' : ''}" data-act="nav" data-id="${esc(s.id)}" aria-label="${esc(s.label)}"${cur ? ' aria-current="page"' : ''}>
+          ${icon(s.icon)}<span class="nav-label">${esc(s.label)}</span></button></li>`;
       })
       .join('');
     return `
@@ -86,7 +79,7 @@
       a.nodeValue = b.nodeValue;
       return;
     }
-    for (const { name } of [...a.attributes]) if (!b.hasAttribute(name)) a.removeAttribute(name);
+    for (const { name } of [...a.attributes]) if (!b.hasAttribute(name) && !(name === 'open' && a.nodeName === 'DIALOG')) a.removeAttribute(name); // an open pop-up stays open
     for (const { name, value } of [...b.attributes]) if (a.getAttribute(name) !== value) a.setAttribute(name, value);
     const value = b.value; // before its options move
     syncChildren(a, b);
@@ -314,6 +307,37 @@
       if (state && m.id === state.section) redraw();
     }
   });
+
+  // ---------- confirmations go away by themselves ----------
+  // Every section's message ("Everyday coding is on…") closes after 10 seconds, a long one a little later, as if its ×
+  // was clicked. It waits while the mouse or the keyboard is on it, and while the mouse moves, so nothing shifts under a
+  // click. Warnings and errors stay until they are closed.
+  const NOTE_MS = 10000;
+  let noteShown = '';
+  let noteTimer = null;
+  let movedAt = 0;
+  const okNote = () => app.querySelector('.sk-note-bar .sk-change-ok');
+  function noteCheck() {
+    const n = okNote();
+    if (!n) return;
+    if (n.matches(':hover') || n.contains(document.activeElement) || Date.now() - movedAt < 800) {
+      noteTimer = setTimeout(noteCheck, 1000);
+      return;
+    }
+    const close = n.querySelector('[data-act$="note-close"]');
+    if (close) close.click();
+  }
+  function noteWatch() {
+    const n = okNote();
+    const undo = n && n.querySelector('[data-id]');
+    const now = n ? `${n.textContent.trim()}\n${undo ? undo.dataset.id : ''}` : '';
+    if (now === noteShown) return;
+    noteShown = now;
+    clearTimeout(noteTimer);
+    noteTimer = n ? setTimeout(noteCheck, Math.min(20000, Math.max(NOTE_MS, now.length * 80))) : null;
+  }
+  document.addEventListener('pointermove', () => (movedAt = Date.now()), { passive: true });
+  if (window.MutationObserver) new window.MutationObserver(noteWatch).observe(app, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['data-id'] });
 
   // Section scripts load after this one, so say ready once they have all run.
   document.addEventListener('DOMContentLoaded', () => post({ type: 'ready' }));

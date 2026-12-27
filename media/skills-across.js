@@ -84,14 +84,14 @@
       if (!r) return '';
       const from = label(a, r.from);
       return `
-        <div class="sx-confirm" role="alertdialog" aria-labelledby="sx-confirm-t" aria-describedby="sx-confirm-d">
-          <p id="sx-confirm-t"><b>Replace /${esc(c.name)} in ${esc(to)} with ${esc(from)}'s copy?</b></p>
+        <dialog class="sk-dialog sk-confirm" role="alertdialog" data-own="ask" data-key="replace" aria-labelledby="sx-confirm-t" aria-describedby="sx-confirm-d">
+          <h2 id="sx-confirm-t">Replace /${esc(c.name)} in ${esc(to)} with ${esc(from)}'s copy?</h2>
           <p id="sx-confirm-d" class="muted">${esc(to)}'s copy has different files. It's moved to skills/.account-hub/replaced in ${esc(to)}'s folder first, so nothing is deleted.</p>
-          <div class="btns">
+          <div class="btns sk-dialog-btns">
+            <button type="button" class="btn ghost" data-act="across-cancel" data-cancel>Cancel</button>
             <button type="button" class="btn" data-act="across-confirm" ${ui.busy ? 'disabled' : ''}>Replace</button>
-            <button type="button" class="btn ghost" data-act="across-cancel">Cancel</button>
           </div>
-        </div>`;
+        </dialog>`;
     }
     const list = missingIn(a, c.to);
     if (!list.length) return '';
@@ -100,15 +100,15 @@
       .map((r) => `<li><code>/${esc(r.name)}</code> <span class="muted">from ${esc(label(a, r.from))}</span></li>`)
       .join('');
     return `
-      <div class="sx-confirm" role="alertdialog" aria-labelledby="sx-confirm-t">
-        <p id="sx-confirm-t"><b>Copy ${esc(plural(list.length, 'missing skill', 'missing skills'))} to ${esc(to)}?</b></p>
+      <dialog class="sk-dialog sk-confirm" role="alertdialog" data-own="ask" data-key="copy-all" aria-labelledby="sx-confirm-t">
+        <h2 id="sx-confirm-t">Copy ${esc(plural(list.length, 'missing skill', 'missing skills'))} to ${esc(to)}?</h2>
         <ul class="sx-list">${items}${list.length > 12 ? `<li class="muted">and ${esc(count(list.length - 12))} more</li>` : ''}</ul>
         <p class="muted">Skills ${esc(to)} already has are left as they are, also when they differ.</p>
-        <div class="btns">
+        <div class="btns sk-dialog-btns">
+          <button type="button" class="btn ghost" data-act="across-cancel" data-cancel>Cancel</button>
           <button type="button" class="btn" data-act="across-confirm" ${ui.busy ? 'disabled' : ''}>${icon('add', 'xs')}Copy ${esc(plural(list.length, 'skill', 'skills'))}</button>
-          <button type="button" class="btn ghost" data-act="across-cancel">Cancel</button>
         </div>
-      </div>`;
+      </dialog>`;
   }
 
   function toolbar(a, esc) {
@@ -239,13 +239,6 @@
       if (!el.value) return;
       ui.confirm = { kind: 'all', to: el.value };
       return redraw('[data-act="across-cancel"]');
-    }
-  });
-
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && ui.confirm && view) {
-      ui.confirm = null;
-      redraw();
     }
   });
 

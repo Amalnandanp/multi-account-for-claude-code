@@ -5,20 +5,25 @@ All notable changes to Account Hub for Claude Code (formerly Account Hub for Cla
 ## 2.20.0 — 2026-12-25
 
 ### New features
-- **Claude settings** in the dashboard: change what you can set in a Claude Code chat from one page, for each account. **Everyday** has the choices people make most, with your setup in one sentence. **All settings** has everything, in six groups, and **Changed by you** only what you changed.
-- **Setups.** One click sets the models and effort for a kind of work: **Everyday coding**, **Plan, then build**, **Hard problems**, **Design and writing** or **Save my limit**. **Save as my setup** keeps your own, for every account.
-- **Which model does what.** Pick the main model, the planner for Plan mode and the model of Claude's helpers (subagents). The choices of the setup you picked say **(recommended)**, and a choice that wouldn't work says why. The advisor shows for accounts that have one set, with the day Claude Code turns it off.
-- **Latest advice from the Claude docs** shows when something about the models changes, and goes away by itself.
-- Pick the effort, starting mode and output style (such as Learning or Concise). Your own output styles are in the list too. When a style is set only in a project, the page says which one.
+- **Claude settings** in the dashboard: change what you can set in a Claude Code chat from one page, for each account. **Everyday** has the choices people make most. **All settings** has everything, in six groups, and **Changed by you** only what you changed, with a picture there while nothing is changed.
+- **Quick setup.** Pick what you are working on and see beside it what that sets: **Everyday coding**, **Plan, then build**, **Hard problems**, **Design and writing** or **Save my limit**. **Default** is what Claude Code picks by itself, and shows what that is now, such as **Opus 5.6** and **Medium**; it follows Claude Code when that changes. **Create your setup** keeps your choices under a name of your own, for every account. When your choices match no setup, none is picked and the page says they are your own.
+- **Models and effort.** Beside the setups, pick the main model, the planner for Plan mode, the model of Claude's helpers (subagents) and the effort. Each model shows its version, such as **Opus 5.6**, as Claude Code gives it for that account. After you change something, the choices of the setup you picked say **(recommended)**. A model your account can't use, and a setup that needs it, says **(unavailable)** and can't be picked. When there is nothing to pick, a message over the buttons says why, and a spinner shows while Claude Code is asked which model the effort is for. In a narrow window the less common choices are under **More**. The advisor shows for accounts that have one set, with the day Claude Code turns it off.
+- **Claude tip.** When something about Claude's models changes, a short tip from the Claude docs shows at the bottom of **Accounts**, where it stays while you scroll, and at the top of **Claude settings**. **Accounts** shows the newest one, and **1 more** opens the rest; **Claude settings** lists them all, newest first, each with a name and its date, and the list stays closed once you close it. **Read more** opens the docs page. A tip closed in one place is closed in both; otherwise it goes away by itself on its last day.
+- **Start new chats in** sets the mode new chats begin with (**Manual**, **Accept edits**, **Plan** or **Auto**, named as in the Claude Code panel; **Default** shows which one that is now), in the Claude Code panel and in a terminal, and follows the account you switch to. A starting mode you set in VS Code's settings stays until you click **Use … there too**. For **Auto**, also pick it once in the panel.
+- **Ultracode** in **All settings**: start new chats with it on, so Claude splits big tasks between several helpers. It is off by default and uses your limit faster.
+- Pick an output style (such as Learning or Concise). Your own output styles are in the list too.
 - Add and remove permission rules in plain words: Always allowed, Always ask and Never.
-- Each change is saved right away with **Undo**, and **Reset** goes back to Claude Code's default. **Reset to default** puts back all your everyday choices at once, or in the other two tabs all your settings; your permission rules stay. A setting that the open project or your organization decides says so.
+- Each change is saved right away with **Undo**, and every setting has Claude Code's default among its choices. **Reset to default**, at the top beside refresh, puts back all your everyday choices at once, or in the other two tabs all your settings; your permission rules stay. A pop-up asks first and lists what will change. A setting that the open project or your organization decides says so.
 - Keeping old chats for a shorter time asks first, because Claude Code then deletes the older ones.
 
 ### Design and usability
+- The dashboard's menu lists only what you can open. **Usage**, **History** and **Settings** are no longer shown there as **Later**; **Usage** and **Settings** are still in the side panel.
 - A long drop-down in the dashboard opens at the current choice.
+- Every question the dashboard asks before it does something (such as **Uninstall**, **Delete**, **Remove**, **Replace** or **Upload**) is now a pop-up in the middle of the page. **Cancel**, Escape or a click beside it changes nothing.
+- Confirmations in the dashboard go away by themselves after about 10 seconds. They wait while you point at them, and warnings and errors stay until you close them.
 
 ### Security and privacy
-- While **Claude settings** is open, the extension reads one small public file from its own GitHub repository at most once a day, for new models, setups and advice. No account details are sent, and without internet the copy in the extension is used.
+- While **Accounts** or **Claude settings** is open, the extension reads one small public file from its own GitHub repository at most once a day, for new models, setups and tips. No account details are sent, and without internet the copy in the extension is used.
 
 ## 2.19.0 — 2026-12-25
 

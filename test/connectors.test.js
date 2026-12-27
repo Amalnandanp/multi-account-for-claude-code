@@ -635,8 +635,6 @@ else if(a[1]==='list')process.stdout.write(${JSON.stringify(LIST)});
     return r === 'vscode' ? stub : load.call(this, r, ...a);
   };
   require('../src/extension').activate({ globalState: memento(), workspaceState: memento(), extensionUri: { fsPath: ROOT }, subscriptions: [], environmentVariableCollection: { replace() {}, delete() {} } });
-  // Connectors shows as Later in the menu for now; opened here so it keeps working until it is turned on.
-  require('../src/dashboard').SECTIONS.find((s) => s.id === 'connectors').later = false;
   commands.get('claudeMultiAccount.openDashboard')('connectors');
   const answerOf = async () => {
     for (let i = 0; i < 400; i++) {

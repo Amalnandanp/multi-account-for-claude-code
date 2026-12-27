@@ -16,11 +16,11 @@
 const fs = require('fs');
 const path = require('path');
 const { SettingsFileError, readSettingsFile, updateSettingsFile } = require('./skill-overrides');
-const { createContextSizes } = require('./context-size');
+const { MODELS, createContextSizes } = require('./context-size');
 const { managedDir } = require('./skills');
 const { modelName } = require('./history');
 const cs = require('./claude-settings');
-const { dayOf, adviceOn } = require('./model-guide');
+const { dayOf } = require('./model-guide');
 
 const FAIL = {
   'not-json': "The settings file isn't valid JSON, so nothing was changed. Open the file to fix it, then select Refresh.",
@@ -34,29 +34,38 @@ const READ_FAIL = {
 const LIST_NAMES = { allow: 'Always allowed', ask: 'Always ask', deny: 'Never' };
 const BAD_RULE = { site: 'Write a website such as github.com.', own: 'Write a rule such as WebSearch or Bash(npm run *).' };
 const MAX_SETUPS = 10;
-const MAX_PROJECTS = 200;
-const PROJECTS_TTL = 20 * 1000;
+/** Claude Code's own choices, always the first setup. */
+const PLAIN = { id: 'default', title: 'Default', about: 'What Claude Code picks', set: {} };
+/** The model settings beside the setups. */
+const MODEL_ROWS = ['model', 'planner', 'helpers', 'advisor'];
 const longDay = (day) => new Date(`${day}T12:00:00`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 /**
- * host: { projectFolder(): string, projects(account): string[], run(account, args), signedIn(account), openFile(file),
- *   openUrl(url), changed(), state: { get, update }, managedDir? }; guide: createModelGuide()
+ * host: { projectFolder(): string, run(account, args, { input }?), envModel?(account), signedIn(account), openFile(file),
+ *   openUrl(url), changed(), tipClosed?(), state: { get, update }, managedDir? }; guide: createModelGuide()
  * (run asks `claude` which model the account starts with, as the Skills section does; changed() draws the section again.)
  */
+/** Under Default in Start new chats in, once the page shows which mode that is. */
+const MODE_NOTE = 'What Claude Code picks by itself. The Claude Code panel starts in the mode you last picked there.';
+
 function createClaudeSettingsSection({ host, guide, watchMs = 2000, now = Date.now }) {
   const fileOf = (acc) => path.join(acc.folder, 'settings.json');
   const managed = host.managedDir === undefined ? managedDir() : host.managedDir;
   // The answer depends on the model that is set, so each one is asked about on its own.
   const sizes = createContextSizes({ run: (a, args) => host.run(a.real, args), signedIn: (a) => host.signedIn(a.real) });
+  // The models this account can pick, with the version each short name means. It changes rarely, so it is kept for an hour.
+  const models = createContextSizes({ run: (a, args, opts) => host.run(a, args, opts), signedIn: (a) => host.signedIn(a), ttl: 60 * 60 * 1000 });
   /** account id -> { id, tone, text, undo? } */
   const notes = new Map();
   let noteId = 0;
+  /** account id -> { id, set, job }: the setup being saved. Half of it is in the file, so the page shows the setup itself. */
+  const applying = new Map();
   /** account id -> the setup picked last, so its choices can be marked as recommended */
   const picked = new Map();
-  /** account id -> { at, list } of projects that have an output style of their own */
-  const styled = new Map();
   let watched = [];
+  /** When the side panel's tip row was clicked: the page then opens with the tips open. */
+  let tipsAsked = 0;
 
   /** What a file says, or {} for a missing or unreadable one. */
   const quiet = async (file) => (await readSettingsFile(file).catch(() => null) || { value: {} }).value;
@@ -69,30 +78,6 @@ function createClaudeSettingsSection({ host, guide, watchMs = 2000, now = Date.n
   }
 
   const ownSetups = () => (Array.isArray(host.state.get('settings.setups')) ? host.state.get('settings.setups') : []).map(cs.cleanSetup).filter(Boolean).slice(0, MAX_SETUPS);
-
-  /**
-   * Projects with an output style of their own: Claude Code's menus save the style in the project they are used in, so a
-   * style someone picked there is easy to miss here. [{ name, style }], without paths.
-   */
-  async function otherStyles(acc) {
-    const hit = styled.get(acc.id);
-    if (hit && now() - hit.at < PROJECTS_TTL) return hit.list;
-    const open = host.projectFolder();
-    const folders = [...new Set((host.projects(acc) || []).filter((p) => typeof p === 'string' && path.isAbsolute(p)))].slice(-MAX_PROJECTS).filter((p) => !open || path.resolve(p) !== path.resolve(open));
-    const list = (
-      await Promise.all(
-        folders.map(async (p) => {
-          for (const f of projectFiles(acc, p)) {
-            const v = (await quiet(f)).outputStyle;
-            if (typeof v === 'string' && v.trim()) return { name: path.basename(p).slice(0, 80), style: v.trim().slice(0, 80) };
-          }
-          return null;
-        })
-      )
-    ).filter(Boolean);
-    styled.set(acc.id, { at: now(), list });
-    return list;
-  }
 
   function unwatch() {
     for (const [f, fn] of watched) fs.unwatchFile(f, fn);
@@ -109,15 +94,89 @@ function createClaudeSettingsSection({ host, guide, watchMs = 2000, now = Date.n
     });
   }
 
+  const listOf = (acc, force) => models.models(acc, () => host.changed(), { force });
+  /** What the account's list says about a model id: "opus", or a full name. */
+  const inList = (list, id) => list.find((x) => x.id === id) || list.find((x) => x.id !== cs.DEFAULT && (cs.canonical(x.model) === id || x.model.startsWith(`claude-${id}-`)));
+
+  const startsByEnv = (acc, value) => !!(cs.get(value, 'env.ANTHROPIC_MODEL') || (host.envModel && host.envModel(acc)));
+
   /** The model Effort is about: the one the account starts with. { state: 'ready' | 'reading' | 'unknown' | 'signed-out', model } */
   function modelOf(acc, value, force) {
     const set = typeof value.model === 'string' ? value.model : '';
     if (cs.canonical(set)) return { state: 'ready', model: cs.canonical(set) };
+    // The list of the account's models answers this for every short name at once. ANTHROPIC_MODEL changes what "default" is.
+    const byEnv = !set && startsByEnv(acc, value);
+    if (!byEnv) {
+      const list = listOf(acc, force);
+      if (list.state === 'reading' || list.state === 'signed-out') return { state: list.state, model: '' };
+      const id = set.replace(/\[[^\]]*\]$/, '');
+      // Opus plans and Sonnet builds, so the starting mode says which of the two a new chat has.
+      const plan = cs.get(value, 'permissions.defaultMode') === 'plan' ? 'opus' : 'sonnet';
+      const hit = list.state === 'ready' && inList(list.value, !id ? cs.DEFAULT : id === 'opusplan' ? plan : id);
+      if (hit && cs.canonical(hit.model)) return { state: 'ready', model: cs.canonical(hit.model) };
+    }
     const r = sizes.own({ id: `${acc.id}\n${set}`, folder: acc.folder, real: acc }, () => host.changed(), { force });
     const model = r.state === 'ready' ? cs.canonical(r.value.model) : '';
     return r.state === 'ready' && !model ? { state: 'unknown', model: '' } : { state: r.state, model };
   }
   const labelOf = (s, r, settings) => (r.label ? r.label : s.kind === 'toggle' ? (r.id === 'on' ? 'On' : 'Off') : ((s.options ? s.options(settings) : []).find((o) => o.id === r.id) || {}).label || r.id);
+
+  const notOffered = (acc, name) => `Claude Code doesn't offer ${name} to ${acc.label}.`;
+  /** Adds the version to the model choices ("Opus" -> 5.6) and marks those this account can't use; nothing while that isn't known. */
+  function addModels(acc, rows) {
+    const r = listOf(acc);
+    if (r.state !== 'ready') return;
+    for (const row of rows.filter((x) => x && MODEL_ROWS.includes(x.id))) {
+      row.options = row.options.map((o) => {
+        if (o.id === cs.DEFAULT) return o;
+        const hit = inList(r.value, o.id);
+        if (!hit) return { ...o, off: notOffered(acc, o.label), none: true };
+        return hit.name.startsWith(`${o.label} `) ? { ...o, version: hit.name.slice(o.label.length + 1) } : o;
+      });
+      const now = row.options.find((o) => o.id === row.value && o.none);
+      if (now && !row.locked) row.missing = `${now.off} Pick another one, or Default.`.replace('Default', row.options[0].label);
+    }
+  }
+  /** The mode Claude Code starts in when no file names one: "Auto", "Manual", or '' while that isn't known. */
+  function startsIn(acc, m, files) {
+    if (files.some((v) => cs.get(v, 'disableAutoMode') === 'disable' || cs.get(v, 'permissions.disableAutoMode') === 'disable')) return 'Manual';
+    const [a, b, c] = String((host.version && host.version()) || '').split('.').map(Number);
+    // Before 2.1.283 it depends on more than the page can see.
+    if (!(a > 2 || (a === 2 && (b > 1 || (b === 1 && c >= 283))))) return '';
+    const r = listOf(acc);
+    const hit = r.state === 'ready' && m.model && r.value.find((x) => cs.canonical(x.model) === m.model);
+    return !hit || hit.auto === undefined ? '' : hit.auto ? 'Auto' : 'Manual';
+  }
+  /**
+   * What "Default" and "Same as main" stand for now, as `means` on that choice: "Opus 5.6", "Medium". Only shown: the file
+   * still says nothing, so the account follows Claude Code when that changes. Returns the line for the Default setup.
+   */
+  function addMeanings(acc, value, rows, m, higher) {
+    const r = listOf(acc);
+    const list = r.state === 'ready' ? r.value : [];
+    const g = guide.current();
+    const set = String(value.model || '').replace(/\[[^\]]*\]$/, '');
+    const nameOf = (hit) => (hit && cs.canonical(hit.model) ? hit.name : '');
+    const first = startsByEnv(acc, value) ? null : inList(list, cs.DEFAULT);
+    const main = !set || set === cs.DEFAULT ? nameOf(first) : cs.canonical(set) ? modelName(set) : nameOf(inList(list, set === 'opusplan' ? 'sonnet' : set));
+    const effortOf = (model) => (cs.SETTINGS.find((s) => s.id === 'effort').options().find((o) => o.id === (g.defaultEffort[model] || '-')) || {}).label || '';
+    const means = { model: nameOf(first), planner: main, helpers: main, effort: effortOf(m.model), mode: startsIn(acc, m, [value, ...higher.map((h) => h.value)]) };
+    for (const row of rows) if (means[row.id] && !row.locked) row.options = row.options.map((o) => (o.id === cs.DEFAULT ? { ...o, means: means[row.id], ...(row.id === 'mode' && { note: MODE_NOTE }) } : o));
+    if (!means.model) return PLAIN.about;
+    const model = cs.canonical(first.model);
+    const effort = effortOf(model);
+    return `${g.recommended && model.startsWith(`claude-${g.recommended}-`) ? 'Recommended by Claude' : PLAIN.about}: ${means.model}${effort ? `, ${effort.toLowerCase()} effort` : ''}`;
+  }
+  /** Why a setup can't be used in this account, or ''. */
+  function setupOff(acc, set) {
+    const r = listOf(acc);
+    if (r.state !== 'ready') return '';
+    const names = new Map([...MODELS.map((id) => [id, id[0].toUpperCase() + id.slice(1)]), ...guide.current().models.map((m) => [m.id, m.label])]);
+    const short = (m) => String(m || '').replace(/\[[^\]]*\]$/, '');
+    const uses = [...(short(set.model) === 'opusplan' ? ['opus', 'sonnet'] : [short(set.model)]), short(set.helpers)];
+    const gone = uses.find((id) => names.has(id) && !inList(r.value, id));
+    return gone ? notOffered(acc, names.get(gone)) : '';
+  }
 
   /** An advisor must be at least as strong as the main model; Claude Code doesn't use a weaker one. */
   function advisorRules(row, ctx) {
@@ -150,6 +209,7 @@ function createClaudeSettingsSection({ host, guide, watchMs = 2000, now = Date.n
       if (ctx.model) row.about += ` Saved for each model. This is for ${modelName(ctx.model)}, the one new chats start with.`;
       else {
         row.off = true;
+        row.loading = ctx.modelState === 'reading';
         row.about += { reading: ' Checking which model this account starts with…', 'signed-out': ' It is saved for each model, so sign in to this account first.' }[ctx.modelState] || " It is saved for each model, and Claude Code didn't say which one this account starts with. Use /effort in a chat.";
       }
     }
@@ -198,11 +258,13 @@ function createClaudeSettingsSection({ host, guide, watchMs = 2000, now = Date.n
     if (cs.get(org, s.key) !== undefined) return;
     const ctx = s.needsModel || s.id === 'advisor' ? { model: modelOf(acc, own).model } : {};
     const keys = s.id === 'credit' ? ['attribution', 'includeCoAuthoredBy'] : [s.key.split('.')[0]];
-    const row = s.id === 'advisor' ? toRow(s, own, ctx, []) : { options: s.options ? s.options(own) : [] };
+    const row = MODEL_ROWS.includes(s.id) ? toRow(s, own, ctx, []) : { options: s.options ? s.options(own) : [] };
+    addModels(acc, [row]);
     if ((row.options || []).some((o) => o.id === id && o.off)) return;
     const label = labelOf(s, { id }, own);
     const text = s.id === 'advisor' && id === cs.DEFAULT ? `The advisor is now off for ${acc.label}.` : id === cs.DEFAULT ? `${s.label} is back to Claude Code's default for ${acc.label}.` : `${s.label} is now ${label} for ${acc.label}.`;
-    return change(acc, keys, (value) => s.write(value, id, ctx), text);
+    await change(acc, keys, (value) => s.write(value, id, ctx), text);
+    if (s.id === 'mode' && host.panelMode && (notes.get(acc.id) || {}).tone !== 'error') await host.panelMode.picked(acc.id);
   }
 
   async function resetAll(acc, m) {
@@ -217,13 +279,18 @@ function createClaudeSettingsSection({ host, guide, watchMs = 2000, now = Date.n
     if (!changed && !(n && n.tone === 'error')) say(acc, 'ok', `${what} already at Claude Code's defaults.`);
   }
 
+  const allSetups = () => [{ ...PLAIN, own: false }, ...guide.current().setups.map((s) => ({ ...s, own: false })), ...ownSetups().map((s) => ({ ...s, own: true, about: cs.setupAbout(s.set) }))];
+  /** The choices a setup makes in the rows of the page. */
+  const picksOf = (set) => {
+    const plans = set.model === 'opusplan';
+    return { model: plans ? 'sonnet' : set.model || cs.DEFAULT, planner: plans ? 'opus' : cs.DEFAULT, helpers: set.helpers || cs.DEFAULT, effort: set.effort || cs.DEFAULT };
+  };
   /**
    * Picks a setup. Effort is saved for one model, and only Claude Code knows which one a name such as "opus" stands for
    * now, so it is asked after the model is saved. One Undo puts everything back.
    */
-  async function setup(acc, m, dash) {
-    const s = [...guide.current().setups, ...ownSetups()].find((x) => x.id === m.id);
-    if (!s) return;
+  async function setup(acc, s, dash, turn) {
+    const current = () => applying.get(acc.id) === turn;
     const org = await orgSettings();
     const keep = (value, next) => {
       const v = { ...next };
@@ -235,21 +302,26 @@ function createClaudeSettingsSection({ host, guide, watchMs = 2000, now = Date.n
       return v;
     };
     const KEYS = ['model', 'env', 'permissions', 'modelSettings'];
-    const done = `${s.title} is on for ${acc.label}. It counts for new chats.`;
+    const done = `${s.title} is on for ${acc.label}'s new chats.`;
     let first;
     const saved = await change(acc, KEYS, (value) => {
       first = KEYS.map((k) => value[k]);
       return keep(value, cs.applySetup(value, s.set));
     }, `Setting up ${s.title}…`);
     if (!saved && notes.get(acc.id) && notes.get(acc.id).tone === 'error') return;
-    picked.set(acc.id, s.id);
+    if (s.set.mode && host.panelMode && cs.get(org, 'permissions.defaultMode') === undefined) await host.panelMode.picked(acc.id);
+    if (!current()) return;
+    if (s.id === PLAIN.id) picked.delete(acc.id);
+    else picked.set(acc.id, s.id);
     const mine = saved ? notes.get(acc.id) : null;
     if (mine) mine.undo = undefined;
     await dash.load('claude');
     // The model the saved name stands for; the first look starts the question, the second has the answer.
     let own = await quiet(fileOf(acc));
-    if (modelOf(acc, own).state === 'reading') await sizes.pending();
+    // At most two questions: the account's models, and for a Claude Code that doesn't list them, the model it starts with.
+    for (let i = 0; i < 2 && modelOf(acc, own).state === 'reading'; i++) await Promise.all([models.pending(), sizes.pending()]);
     own = await quiet(fileOf(acc));
+    if (!current()) return; // another setup was picked meanwhile
     if ((own.model || '') !== (s.set.model || '') && cs.get(org, 'model') === undefined) return; // changed again meanwhile
     const { model } = modelOf(acc, own);
     const effort = cs.SETTINGS.find((x) => x.id === 'effort');
@@ -273,8 +345,7 @@ function createClaudeSettingsSection({ host, guide, watchMs = 2000, now = Date.n
 
   /** Which choices belong to a setup: row.recommended is the choice's id. */
   function recommend(set, by) {
-    const plans = set.model === 'opusplan';
-    const r = { model: plans ? 'sonnet' : set.model, planner: plans ? 'opus' : cs.DEFAULT, helpers: set.helpers || cs.DEFAULT, effort: set.effort || cs.DEFAULT, mode: set.mode || '' };
+    const r = { ...picksOf(set), mode: set.mode || '' };
     for (const [id, v] of Object.entries(r)) if (v && by(id)) by(id).recommended = v;
   }
 
@@ -283,7 +354,7 @@ function createClaudeSettingsSection({ host, guide, watchMs = 2000, now = Date.n
     if (!title) return;
     const all = ownSetups();
     if (all.length >= MAX_SETUPS) return void say(acc, 'error', `You can keep ${MAX_SETUPS} setups of your own. Remove one first.`);
-    if ([...guide.current().setups, ...all].some((x) => x.title.toLowerCase() === title.toLowerCase())) return void say(acc, 'error', `There is already a setup named ${title}.`);
+    if (allSetups().some((x) => x.title.toLowerCase() === title.toLowerCase())) return void say(acc, 'error', `There is already a setup named ${title}.`);
     const value = await quiet(fileOf(acc));
     const id = `own-${now().toString(36)}-${all.length}`;
     await host.state.update('settings.setups', [...all, { id, title, set: cs.setupOf(value, { model: modelOf(acc, value).model }) }]);
@@ -323,6 +394,9 @@ function createClaudeSettingsSection({ host, guide, watchMs = 2000, now = Date.n
   }
 
   return {
+    showTips() {
+      tipsAsked = now();
+    },
     async load(acc, { force = false } = {}) {
       const file = fileOf(acc);
       const project = projectFiles(acc);
@@ -335,35 +409,65 @@ function createClaudeSettingsSection({ host, guide, watchMs = 2000, now = Date.n
       } catch (e) {
         return { ...data, failed: READ_FAIL[e.reason] || "This account's settings file couldn't be read.", groups: [] };
       }
+      // While a setup is being saved, the page shows what it will be, not the half that is in the file.
+      const turn = applying.get(acc.id);
+      if (turn) value = cs.applySetup(value, turn.set);
       const [settings, org, ...theirs] = await Promise.all([settingsOf(acc), orgSettings(), ...project.map(quiet)]);
+      if (force) listOf(acc, true);
       const m = modelOf(acc, value, force);
       const higher = [{ value: org, managed: true }, ...theirs.map((v) => ({ value: v }))];
       guide.refresh(() => host.changed()).catch(() => {});
-      const g = guide.current();
-      const closed = host.state.get('settings.adviceClosed');
-      const advice = adviceOn(g, dayOf(now()), Array.isArray(closed) ? closed : []);
       const ctx = { model: m.model };
-      const setups = [...g.setups.map((s) => ({ ...s, own: false })), ...ownSetups().map((s) => ({ ...s, own: true, about: cs.setupAbout(s.set) }))];
-      const on = setups.filter((s) => cs.fits(value, s.set, ctx) && (m.state === 'ready' || !s.set.effort));
+      const setups = allSetups();
+      // Without any saved effort it is the default for every model, so there is nothing to wait for.
+      const effortKnown = m.state === 'ready' || !Object.values((value && value.modelSettings) || {}).some((x) => x && x.effortLevel !== undefined);
+      const reading = !turn && !effortKnown && m.state === 'reading';
+      const on = turn ? setups.filter((s) => s.id === turn.id) : reading ? [] : setups.filter((s) => cs.fits(value, s.set, ctx) && (effortKnown || !s.set.effort));
       const active = on.find((s) => s.id === picked.get(acc.id)) || on[0];
+      // Nothing matches: the choices are the person's own. When the effort isn't known and may be the only thing missing,
+      // that isn't said.
+      const unsure = !effortKnown && setups.some((s) => cs.fits(value, { ...s.set, effort: undefined }, { model: '' }));
+      const unmatched = !turn && !active && !unsure;
+      const mine = turn ? turn.set : cs.setupOf(value, ctx);
+      // The same choices in another starting mode, which is set further down the page.
+      const near = unmatched && setups.find((s) => cs.fits(value, { ...s.set, mode: ((value || {}).permissions || {}).defaultMode }, ctx));
       const guided = active || setups.find((s) => s.id === picked.get(acc.id));
       const rows = settings.filter((s) => !s.hidden || !s.hidden(value)).map((s) => toRow(s, value, { ...ctx, modelState: m.state }, higher));
       const by = (id) => rows.find((r) => r.id === id);
-      by('style').elsewhere = await otherStyles(acc);
-      if (guided && !guided.own) recommend(guided.set, by);
+      addModels(acc, rows);
+      const plain = addMeanings(acc, value, rows, m, higher);
+      const start = by('mode');
+      if (start && !start.locked && !turn && host.panelMode) start.panel = host.panelMode.status(acc.id, cs.get(value, 'permissions.defaultMode'));
+      const effortRow = by('effort');
+      if (turn && effortRow && !effortRow.locked) Object.assign(effortRow, { off: false, loading: false, value: turn.set.effort || cs.DEFAULT, changed: !!turn.set.effort, ...(!m.model && { about: cs.SETTINGS.find((x) => x.id === 'effort').about }) });
+      const advised = guided && !guided.own && guided.id !== PLAIN.id;
+      if (advised) recommend(guided.set, by);
       return {
         ...data,
-        advice: advice ? { id: advice.id, text: advice.text, link: !!advice.url, updated: longDay(g.updated) } : null,
-        setups: setups.map((s) => ({ id: s.id, title: s.title, about: s.about, own: s.own, on: s === active })),
-        guided: guided && !guided.own ? guided.title : '',
+        tips: guide.tips(now()).map((t) => ({ id: t.id, title: t.title, text: t.text, link: !!t.url, date: longDay(t.from) })),
+        tipsFolded: host.state.get('settings.tipsFolded') === true,
+        // Only right after the click, so a page that is drawn again later stays as the person left it.
+        showTips: now() - tipsAsked < 10 * 1000 ? tipsAsked : 0,
+        setups: setups.map((s) => ({ id: s.id, title: s.title, about: s.id === PLAIN.id ? plain : s.about, own: s.own, on: s === active, off: setupOff(acc, s.set), picks: picksOf(s.set) })),
+        checking: reading && !unmatched,
+        unmatched,
+        now: cs.setupAbout(mine),
+        near: near ? near.title : '',
+        guided: advised ? guided.title : '',
         groups: cs.GROUPS.map((x) => ({ ...x, rows: rows.filter((r) => r.group === x.id) })),
       };
     },
     async onMessage(m, acc, dash) {
+      // A change made while a setup is still being saved comes after it, so neither is lost.
+      const busy = applying.get(acc.id);
+      if (busy && ['settings:set', 'settings:reset', 'settings:reset-all', 'settings:setup-save', 'settings:undo'].includes(m.type)) await busy.job.catch(() => {});
       switch (m.type) {
         case 'settings:set':
         case 'settings:reset':
           await setTo(acc, m);
+          break;
+        case 'settings:panel-mode':
+          if (host.panelMode) await host.panelMode.take(acc.id);
           break;
         case 'settings:rule-add':
           await addRule(acc, m);
@@ -375,9 +479,19 @@ function createClaudeSettingsSection({ host, guide, watchMs = 2000, now = Date.n
         case 'settings:reset-all':
           await resetAll(acc, m);
           break;
-        case 'settings:setup':
-          await setup(acc, m, dash);
+        case 'settings:setup': {
+          const s = allSetups().find((x) => x.id === m.id);
+          if (!s || setupOff(acc, s.set)) return;
+          const turn = { id: s.id, set: s.set };
+          applying.set(acc.id, turn);
+          turn.job = setup(acc, s, dash, turn);
+          try {
+            await turn.job;
+          } finally {
+            if (applying.get(acc.id) === turn) applying.delete(acc.id);
+          }
           break;
+        }
         case 'settings:setup-save':
           await saveSetup(acc, m);
           break;
@@ -390,14 +504,16 @@ function createClaudeSettingsSection({ host, guide, watchMs = 2000, now = Date.n
           break;
         }
         case 'settings:advice-close': {
-          const a = guide.current().advice.find((x) => x.id === m.id);
-          const closed = host.state.get('settings.adviceClosed');
-          if (a) await host.state.update('settings.adviceClosed', [...(Array.isArray(closed) ? closed : []), a.id].slice(-30));
+          await guide.closeTips(Array.isArray(m.ids) ? m.ids : []);
+          if (host.tipClosed) host.tipClosed();
           break;
         }
+        case 'settings:tips-fold':
+          await host.state.update('settings.tipsFolded', m.folded === true);
+          return;
         case 'settings:advice-open': {
-          const a = guide.current().advice.find((x) => x.id === m.id);
-          return a && a.url ? host.openUrl(a.url) : undefined;
+          const url = guide.tipUrl(m.id);
+          return url ? host.openUrl(url) : undefined;
         }
         case 'settings:undo':
           await undo(acc, m);
@@ -410,16 +526,16 @@ function createClaudeSettingsSection({ host, guide, watchMs = 2000, now = Date.n
         default:
           return;
       }
+      if (host.panelMode) await host.panelMode.sync();
       return dash.load('claude');
     },
     /** The dashboard tab closed. */
     onClose() {
       unwatch();
       notes.clear();
-      styled.clear();
     },
     dispose: unwatch,
-    pending: () => sizes.pending(),
+    pending: () => Promise.all([sizes.pending(), models.pending()]),
   };
 }
 

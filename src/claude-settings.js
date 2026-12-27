@@ -107,7 +107,7 @@ const SETTINGS = [
     options: (settings) => {
       const main = own(settings || {}, 'model');
       const can = main === undefined || !settings || PLANS.test(main) || BUILDS.test(main);
-      return [{ id: DEFAULT, label: 'Same as main', note: 'Your main model also plans.' }, { id: 'opus', label: 'Opus', note: 'Opus thinks the plan through, then Sonnet builds it. Only in Plan mode.', ...(settings && (!can || main === undefined) && { off: /opus/i.test(String(main)) ? 'Your main model is already Opus.' : 'An Opus planner works only with Sonnet as the main model.' }) }];
+      return [{ id: DEFAULT, label: 'Same as main', note: 'Your main model also plans.' }, { id: 'opus', label: 'Opus', note: 'Opus thinks the plan through, then Sonnet builds it. Only in Plan mode.', ...(settings && (!can || main === undefined) && { off: /opus/i.test(String(main)) ? 'Your main model is already Opus, so it also plans.' : 'An Opus planner works only with Sonnet as the main model.' }) }];
     },
     read: (settings) => ({ id: PLANS.test(own(settings, 'model')) ? 'opus' : DEFAULT }),
     write(settings, id) {
@@ -166,13 +166,14 @@ const SETTINGS = [
     },
     write: (settings, id) => (id === DEFAULT ? put(settings, 'advisorModel', undefined) : ADVISORS.some(([x]) => x === id) ? put(settings, 'advisorModel', id) : null),
   },
+  toggle({ id: 'ultracode', group: 'model', key: 'ultracode', on: false, label: 'Ultracode', about: 'New chats start with it on: Claude splits big tasks between several helpers.', warn: 'Uses your limit faster. Needs a model with Extra high effort and Dynamic workflows, which are off on the Pro plan until you turn them on in /config.' }),
   toggle({ id: 'fast', group: 'model', key: 'fastMode', on: false, label: 'Fast mode', about: 'Faster answers from the models that support it.', warn: 'On a Claude plan it uses paid usage credits.' }),
   toggle({ id: 'summaries', group: 'model', key: 'showThinkingSummaries', on: false, label: 'Show thinking summaries', about: 'See a summary of what Claude thought about when you open its thinking.' }),
 
   // ---------- How Claude answers ----------
   choice({
     id: 'style', group: 'answers', key: 'outputStyle', label: 'Output style', about: 'How Claude talks and works with you.', same: ['default'], styles: true,
-    def: { note: 'Gets the task done, with short explanations.' },
+    def: { means: 'Standard', note: 'Gets the task done, with short explanations.' },
     choices: [['Proactive', 'Proactive', 'Starts right away and asks less.'], ['Concise', 'Concise', 'Short answers, results first.'], ['Explanatory', 'Explanatory', 'Explains its choices and your code as it works.'], ['Learning', 'Learning', 'Leaves small pieces of code for you to write.']],
   }),
   choice({ id: 'language', group: 'answers', key: 'language', label: 'Language', about: 'The language Claude answers in.', def: { label: 'Same as you write' }, choices: LANGUAGES.map((l) => [l.toLowerCase(), l]), other: (v) => (typeof v === 'string' ? LANGUAGES.find((l) => l.toLowerCase() === v.trim().toLowerCase()) : '') }),
@@ -193,10 +194,11 @@ const SETTINGS = [
 
   // ---------- Permissions ----------
   choice({
-    id: 'mode', group: 'permissions', key: 'permissions.defaultMode', label: 'Start new chats in', about: 'What Claude may do before it has to ask you. In the VS Code panel, the mode you last picked there comes first.', projectIn: 'in a terminal',
-    def: { note: 'What Claude Code starts with: Auto in recent versions.' },
-    choices: [['auto', 'Auto', 'Works on its own; a safety check stops risky steps.'], ['ask', 'Ask first', 'Asks before edits and most commands.', 'default'], ['acceptEdits', 'Accept edits', 'Edits files without asking, asks for the rest.'], ['plan', 'Plan', 'Only reads and plans until you say go.']],
-    other: (v) => ({ manual: 'Ask first', dontAsk: "Don't ask, refuse instead", bypassPermissions: 'Never ask (no safety checks)' })[v],
+    id: 'mode', group: 'permissions', key: 'permissions.defaultMode', label: 'Start new chats in', about: 'What Claude may do before it has to ask you. For new chats in the Claude Code panel and in a terminal.', projectIn: 'in a terminal',
+    def: { note: 'Auto in recent versions. The Claude Code panel starts in the mode you last picked there.' },
+    // Named and ordered like the mode menu in the Claude Code panel.
+    choices: [['ask', 'Manual', 'Asks before edits and most commands.', 'default'], ['acceptEdits', 'Accept edits', 'Edits files without asking, asks for the rest.'], ['plan', 'Plan', 'Only reads and plans until you say go.'], ['auto', 'Auto', 'Works on its own; a safety check stops risky steps.']],
+    other: (v) => ({ manual: 'Manual', dontAsk: "Don't ask", bypassPermissions: 'Bypass permissions' })[v],
   }),
   { id: 'rules', group: 'permissions', key: 'permissions', label: 'Rules', kind: 'rules' },
 

@@ -143,14 +143,14 @@
   function confirmBox(r, v) {
     const { esc } = v;
     return `
-      <div class="cn-confirm" role="alertdialog" aria-labelledby="cn-confirm-t" aria-describedby="cn-confirm-d">
-        <p id="cn-confirm-t"><b>Remove ${esc(r.title)} from ${esc(v.account.label)}?</b></p>
+      <dialog class="sk-dialog sk-confirm" role="alertdialog" data-own="ask" data-key="remove" aria-labelledby="cn-confirm-t" aria-describedby="cn-confirm-d">
+        <h2 id="cn-confirm-t">Remove ${esc(r.title)} from ${esc(v.account.label)}?</h2>
         <p id="cn-confirm-d" class="muted">Claude Code stops using it in every project you open with this account. Its settings here are deleted, with any keys saved in them, and can't be brought back.${r.symbol === 'terminal' ? ' The program itself stays on your computer.' : ''}</p>
-        <div class="btns">
+        <div class="btns sk-dialog-btns">
+          <button type="button" class="btn ghost" data-act="connectors-remove-no" data-id="${esc(r.key)}" data-cancel>Cancel</button>
           <button type="button" class="btn remove" data-act="connectors-remove-yes" data-id="${esc(r.key)}">Remove</button>
-          <button type="button" class="btn ghost" data-act="connectors-remove-no" data-id="${esc(r.key)}">Cancel</button>
         </div>
-      </div>`;
+      </dialog>`;
   }
 
   function details(r, d, v) {
@@ -174,7 +174,8 @@
         ${why ? `<p class="sk-callout">${icon(r.tone === 'bad' ? 'alert' : 'info', 'xs')}<span>${esc(why)}</span></p>` : ''}
         <dl class="sk-dl">${facts.map(([k, x]) => `<dt>${k}</dt><dd>${x}</dd>`).join('')}</dl>
         ${r.maybeClaudeai ? `<section class="sk-plugin"><h3>Already on claude.ai?</h3><p class="muted">Connectors you add there also work in Claude Code.</p><div class="btns"><button type="button" class="btn ghost" data-act="connectors-manage" data-id="also">${icon('open-external', 'xs')}Check on claude.ai</button></div></section>` : ''}
-        ${asking ? confirmBox(r, v) : r.busy ? '' : buttons(rest, r.state === 'failed')}
+        ${r.busy ? '' : buttons(rest, r.state === 'failed')}
+        ${asking ? confirmBox(r, v) : ''}
       </div>`;
   }
 
@@ -234,13 +235,14 @@
         ${r.mine && r.mine.reason ? `<p class="sk-callout">${icon(r.mine.tone === 'bad' ? 'alert' : 'info', 'xs')}<span>${esc(r.mine.reason)}</span></p>` : ''}
         ${r.have && !r.mine ? `<p class="sk-callout">${icon('info', 'xs')}<span>You already have a connector called ${esc(r.title)}. Check My connectors first.</span></p>` : ''}
         ${r.own || r.mine ? '' : `<p class="sk-callout warn">${icon('alert', 'xs')}<span>Its address isn't on its maker's own website. Add it only if you know who runs it.</span></p>`}
+        <div class="btns">${addButton(r, v)}</div>
         ${asking
-          ? `<div class="cn-confirm cn-ask" role="alertdialog" aria-labelledby="cn-add-t" aria-describedby="cn-add-d">
-          <p id="cn-add-t"><b>Add ${esc(r.title)} to ${esc(v.account.label)}?</b></p>
+          ? `<dialog class="sk-dialog sk-confirm" role="alertdialog" data-own="ask" data-key="add" aria-labelledby="cn-add-t" aria-describedby="cn-add-d">
+          <h2 id="cn-add-t">Add ${esc(r.title)} to ${esc(v.account.label)}?</h2>
           <p id="cn-add-d" class="muted">Claude can then send what it needs for your requests to ${esc(r.address)}, in every project. Account Hub hasn't checked this connector.</p>
-          <div class="btns"><button type="button" class="btn" data-act="connectors-add-yes" data-id="${esc(r.id)}">Add</button><button type="button" class="btn ghost" data-act="connectors-add-no" data-id="${esc(r.id)}">Cancel</button></div>
-        </div>`
-          : `<div class="btns">${addButton(r, v)}</div>`}
+          <div class="btns sk-dialog-btns"><button type="button" class="btn ghost" data-act="connectors-add-no" data-id="${esc(r.id)}" data-cancel>Cancel</button><button type="button" class="btn" data-act="connectors-add-yes" data-id="${esc(r.id)}">Add</button></div>
+        </dialog>`
+          : ''}
       </div>`;
   }
 
@@ -526,7 +528,6 @@
   });
   document.addEventListener('keydown', (e) => {
     if (document.querySelector('.dash-body .pg')) return; // The Plugins section shares these styles.
-    if (e.key === 'Escape' && ui.confirm && document.querySelector('.cn-confirm')) return cancel();
     const el = e.target;
     const act = el && el.dataset ? el.dataset.act : '';
     if (act === 'connectors-find' && e.key === 'Enter') return find();

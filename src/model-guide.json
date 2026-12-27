@@ -1,12 +1,13 @@
 {
   "version": 1,
-  "updated": "2026-12-26",
+  "updated": "2026-12-27",
   "advice": [
     {
       "id": "advisor-ends-2027-01",
+      "title": "The advisor is ending",
       "from": "2026-12-25",
       "until": "2027-01-06",
-      "text": "The advisor turns off on January 5, 2027 for Claude subscriptions. The Claude docs suggest choosing one strong main model instead.",
+      "text": "It turns off on January 5, 2027 for Claude subscriptions. The Claude docs suggest choosing one strong main model instead.",
       "url": "https://code.claude.com/docs/en/advisor"
     }
   ],
@@ -17,6 +18,15 @@
     { "id": "fable", "label": "Fable", "note": "The most capable. May use paid usage credits." }
   ],
   "strength": ["haiku", "sonnet", "opus", "fable"],
+  "recommended": "opus",
+  "defaultEffort": {
+    "claude-opus-5-6": "medium",
+    "claude-opus-5-5": "medium",
+    "claude-sonnet-5-6": "medium",
+    "claude-sonnet-5-5": "medium",
+    "claude-haiku-5-5": "medium",
+    "claude-fable-5-2": "medium"
+  },
   "advisorEnds": "2027-01-05",
   "setups": [
     { "id": "everyday", "title": "Everyday coding", "about": "Sonnet, default effort", "set": { "model": "sonnet" } },

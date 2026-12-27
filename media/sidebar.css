@@ -471,6 +471,10 @@ body.vscode-light .btn.remove { color: #ffffff; }
 .btn.wide { width: 100%; padding: 8px 12px; font-size: 12px; }
 .link { padding: 0; border: 0; background: none; color: var(--lilac-text); font-size: inherit; font-weight: 500; cursor: pointer; }
 .link:hover { text-decoration: underline; }
+/* A link that leaves VS Code: underlined, with the external link icon. */
+.link.ext { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.link.ext > span { text-decoration: underline; text-underline-offset: 2px; }
+.link.ext .i { flex: none; }
 .text-btn { padding: 0; border: 0; background: none; color: var(--muted); font-size: 11px; font-weight: 500; cursor: pointer; }
 .text-btn:hover { color: var(--ink); }
 
@@ -826,6 +830,26 @@ body.narrow .rate p { grid-column: 1 / -1; margin-top: 6px; }
 body.narrow .rate-actions { flex-wrap: wrap; justify-content: center; row-gap: 6px; }
 body.narrow .rate-actions .btn.quiet { flex-basis: 100%; }
 body.narrow .rate-gap { display: none; }
+
+/* ---------- Claude tip (a dated tip from the Claude docs; see claudeTip in extension.js) ---------- */
+/* At the bottom of the view, also with few accounts; the list scrolls behind it. In a very low view it would cover the
+   accounts, so there it comes after them. */
+body:has(.tip-dock) { padding-bottom: 0; }
+#app:has(.tip-dock) { display: flex; flex-direction: column; min-height: 100vh; }
+#app:has(.tip-dock) > * { flex: none; }
+.tip-dock { margin-top: auto; padding: 12px 16px 16px; }
+@media (min-height: 400px) {
+  .tip-dock { position: sticky; bottom: 0; z-index: 5; background: var(--bg); }
+  html:has(.tip-dock) { scroll-padding-bottom: 150px; }
+}
+.tip-card { display: grid; gap: 4px; padding: 8px 12px 10px; border: 1px solid var(--lilac); border-radius: 8px; }
+.tip-head { display: flex; align-items: center; gap: 8px; margin-right: -6px; }
+.tip-head > .i { flex: none; color: var(--lilac-text); }
+.tip-card h2 { flex: 1; margin: 0; font-size: 12px; line-height: 18px; font-weight: 600; }
+.tip-card p { margin: 0; font-size: 11px; line-height: 16px; color: var(--muted); overflow-wrap: anywhere; }
+.tip-card p b { color: var(--ink); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+.tip-card .link { font-size: 11px; line-height: 16px; white-space: nowrap; }
+.tip-more { justify-self: start; }
 
 /* ---------- settings view ---------- */
 body.settings-view { padding-bottom: 0; }

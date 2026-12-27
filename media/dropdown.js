@@ -8,7 +8,7 @@
   let menu = null;
   let owner = null;
 
-  const items = () => (menu ? [...menu.querySelectorAll('button')] : []);
+  const items = () => (menu ? [...menu.querySelectorAll('button:not(:disabled)')] : []);
 
   function close(refocus) {
     if (!menu) return;
@@ -54,6 +54,7 @@
       b.setAttribute('role', 'option');
       b.setAttribute('aria-selected', String(o.selected));
       b.dataset.value = o.value;
+      b.disabled = o.disabled;
       if (o.dataset.tip) {
         b.dataset.tip = o.dataset.tip;
         b.dataset.tipWide = '';

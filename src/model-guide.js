@@ -10,6 +10,8 @@ const { get } = require('./skill-store');
 const URL_NOW = 'https://raw.githubusercontent.com/Amalnandanp/multi-account-for-claude-code/master/src/model-guide.json';
 const DOCS = 'https://code.claude.com/docs/';
 const KEY = 'settings.modelGuide';
+/** The tips the person closed, in the side panel or in Claude settings: one list, so a tip closes in both. */
+const CLOSED = 'settings.adviceClosed';
 const DAY = 24 * 60 * 60 * 1000;
 const EFFORTS = ['low', 'medium', 'high', 'xhigh'];
 /** A setup from outside may start chats in Plan mode, which only reads; never in one that asks less. */
@@ -40,11 +42,14 @@ function check(raw) {
   );
   const advice = unique(
     list(raw.advice, 10)
-      .map((a) => ({ id: isId(a.id) ? a.id : '', from: a.from, until: a.until, text: line(a.text, 300), url: typeof a.url === 'string' && a.url.startsWith(DOCS) && a.url.length < 200 ? a.url : '' }))
-      .filter((a) => a.id && a.text && isDay(a.from) && isDay(a.until))
+      .map((a) => ({ id: isId(a.id) ? a.id : '', from: a.from, until: a.until, title: line(a.title, 40), text: line(a.text, 300), url: typeof a.url === 'string' && a.url.startsWith(DOCS) && a.url.length < 200 ? a.url : '' }))
+      .filter((a) => a.id && a.title && a.text && isDay(a.from) && isDay(a.until))
   );
   const strength = (Array.isArray(raw.strength) ? raw.strength : []).filter(isId).slice(0, 12);
-  return { updated: raw.updated, models, setups, advice, strength, advisorEnds: isDay(raw.advisorEnds) ? raw.advisorEnds : '' };
+  // The model the Claude docs say to start with, and the effort each model has when none is saved.
+  const recommended = models.some((m) => m.id === raw.recommended) ? raw.recommended : '';
+  const defaultEffort = Object.fromEntries(Object.entries(isObject(raw.defaultEffort) ? raw.defaultEffort : {}).filter(([m, e]) => isId(m) && EFFORTS.includes(e)).slice(0, 30));
+  return { updated: raw.updated, models, setups, advice, strength, recommended, defaultEffort, advisorEnds: isDay(raw.advisorEnds) ? raw.advisorEnds : '' };
 }
 
 /** The day on this computer's calendar, as the guide writes days. */
@@ -52,8 +57,8 @@ const dayOf = (t) => {
   const d = new Date(t);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
-/** The advice that counts today; none is the usual case. */
-const adviceOn = (guide, day, closed = []) => guide.advice.find((a) => a.from <= day && day < a.until && !closed.includes(a.id)) || null;
+/** The advice that counts today, newest first; none is the usual case. */
+const adviceOn = (guide, day, closed = []) => guide.advice.filter((a) => a.from <= day && day < a.until && !closed.includes(a.id)).sort((a, b) => (a.from < b.from ? 1 : a.from > b.from ? -1 : 0));
 
 /** state: { get(key), update(key, value) } (VS Code's globalState). */
 function createModelGuide({ state, fetch = get, now = Date.now, packaged = require('./model-guide.json') }) {
@@ -83,7 +88,17 @@ function createModelGuide({ state, fetch = get, now = Date.now, packaged = requi
     })();
     return reading;
   }
-  return { current, refresh };
+  const closed = () => (Array.isArray(state.get(CLOSED)) ? state.get(CLOSED) : []);
+  const find = (id) => current().advice.find((a) => a.id === id);
+  /** The tips to show at a moment, newest first. */
+  const tips = (t = now()) => adviceOn(current(), dayOf(t), closed());
+  /** The tip's page in the Claude docs, '' when it has none. */
+  const tipUrl = (id) => (find(id) || {}).url || '';
+  async function closeTips(ids) {
+    const now = ids.filter((id, i) => find(id) && !closed().includes(id) && ids.indexOf(id) === i);
+    if (now.length) await state.update(CLOSED, [...closed(), ...now].slice(-30));
+  }
+  return { current, refresh, tips, tipUrl, closeTips };
 }
 
 module.exports = { URL_NOW, KEY, EFFORTS, check, dayOf, adviceOn, createModelGuide };

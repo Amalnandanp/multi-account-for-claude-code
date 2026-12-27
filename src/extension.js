@@ -17,6 +17,7 @@ const { pluginIcons, accountPlugins } = require('./skills');
 const { createPluginsSection } = require('./plugins-section');
 const { createClaudeSettingsSection } = require('./claude-settings-section');
 const { createModelGuide } = require('./model-guide');
+const { createPanelMode } = require('./panel-mode');
 const { createPlugins } = require('./plugins');
 const { createStore: createSkillStore } = require('./skill-store');
 const { WEB_KEY } = require('./discover');
@@ -401,7 +402,7 @@ function stopChild(child) {
 }
 
 /** Runs `claude <args>` for one account. Resolves { code, stdout, stderr }, or undefined without a CLI. */
-function runClaude(acc, args, bin = findClaude(), { cwd, timeout = 20000, maxBuffer = 4 * 1024 * 1024, env = {} } = {}) {
+function runClaude(acc, args, bin = findClaude(), { cwd, timeout = 20000, maxBuffer = 4 * 1024 * 1024, env = {}, input } = {}) {
   if (!bin) return Promise.resolve(undefined);
   const { file, shell } = launchSpec(bin);
   return new Promise((resolve) => {
@@ -422,6 +423,10 @@ function runClaude(acc, args, bin = findClaude(), { cwd, timeout = 20000, maxBuf
       timedOut = true;
       stopChild(child);
     }, timeout);
+    if (input !== undefined && child.stdin) {
+      child.stdin.on('error', () => {}); // it ended before reading
+      child.stdin.end(input);
+    }
   });
 }
 
@@ -441,7 +446,7 @@ function emptyFolder() {
  * program starts and no project's connectors are read. A connector's name is checked (SAFE_NAME) before it gets here.
  * `settings` is passed as a file for --settings.
  */
-async function runInEmptyFolder(acc, args, { timeout = 30000, maxBuffer, settings, env } = {}) {
+async function runInEmptyFolder(acc, args, { timeout = 30000, maxBuffer, settings, env, input } = {}) {
   const bin = findClaude();
   if (!bin) return undefined;
   const { shell } = launchSpec(bin);
@@ -452,7 +457,7 @@ async function runInEmptyFolder(acc, args, { timeout = 30000, maxBuffer, setting
       fs.writeFileSync(file, JSON.stringify(settings), { mode: 0o600 });
       args = [...args, '--settings', file];
     }
-    return await runClaude(acc, shell ? args.map((a) => (/\s/.test(a) ? `"${a}"` : a)) : args, bin, { cwd: folder.dir, timeout, maxBuffer, env });
+    return await runClaude(acc, shell ? args.map((a) => (/\s/.test(a) ? `"${a}"` : a)) : args, bin, { cwd: folder.dir, timeout, maxBuffer, env, input });
   } finally {
     folder.remove();
   }
@@ -963,10 +968,15 @@ function activeAccount(accounts = getAccounts()) {
   return accounts.find((a) => (dir ? a.configDir && sameDir(a.configDir, dir) : !a.configDir));
 }
 
+/** Start new chats in, for the Claude Code panel (src/panel-mode.js); set in activate(). */
+let panelMode;
+
 async function writeActive(acc) {
   const env = (claudeEnvInspect().globalValue || []).filter((e) => e && e.name !== ENV_KEY);
   if (acc.configDir) env.push({ name: ENV_KEY, value: expand(acc.configDir) });
   await vscode.workspace.getConfiguration('claudeCode').update('environmentVariables', env, vscode.ConfigurationTarget.Global);
+  // Before the window reloads: the panel's starting mode is one setting for all accounts.
+  if (panelMode) await panelMode.sync();
 }
 
 async function maybeReload(message) {
@@ -2089,6 +2099,9 @@ class AccountsViewProvider {
 
   state() {
     const { accounts, active, infos, duplicateOf } = snapshot();
+    // Never during a sign-in: one thing at a time.
+    const signingIn = [...pending.values()].some((p) => p.kind === 'login');
+    const rating = ratingDue(ratingState()) && !signingIn;
     return {
       type: 'state',
       pinned: isPinned(),
@@ -2097,8 +2110,8 @@ class AccountsViewProvider {
       listNoticeAt,
       hasWorkspace: !!vscode.workspace.workspaceFolders,
       deps: { ...deps, cli: !!deps.cli },
-      // Never during a sign-in: one thing at a time.
-      rating: ratingDue(ratingState()) && ![...pending.values()].some((p) => p.kind === 'login'),
+      rating,
+      tip: claudeTip(signingIn, rating),
       accounts: accounts.map((a) => {
         const info = infos.get(a.id);
         const dup = duplicateOf.get(a.id);
@@ -2139,6 +2152,8 @@ class AccountsViewProvider {
       // With nothing signed in the view shows its empty state, so the count is 0.
       const none = !message.accounts.some((a) => a.signedIn);
       this.view.description = none ? '0' : String(message.accounts.filter((a) => !(a.isNew && a.pending)).length);
+      // While the view is open: a newer guide, at most once a day, may bring a new tip.
+      if (modelGuide && this.view.visible) modelGuide.refresh(() => (this.post(), tipChanged())).catch(() => {});
     }
     this.view.webview.postMessage(message);
   }
@@ -2200,6 +2215,16 @@ class AccountsViewProvider {
         return quickAdd();
       case 'openDashboard':
         return vscode.commands.executeCommand('claudeMultiAccount.openDashboard');
+      case 'tipShow':
+        return showTips();
+      case 'tipOpen': {
+        const url = modelGuide ? modelGuide.tipUrl(m.id) : '';
+        return url && safeUrl(url) && vscode.env.openExternal(vscode.Uri.parse(url, true));
+      }
+      case 'tipClose':
+        if (modelGuide) await modelGuide.closeTips([m.id]);
+        tipChanged();
+        return this.post();
       case 'add': {
         if (m.signIn && cliMissing()) return;
         const { error, acc: created } = createAccount(m);
@@ -2824,6 +2849,22 @@ function tooltipFor(acc, info, usage, pinned, { canSwitch = true, anySignedIn = 
 let refreshAll = () => {};
 /** The dashboard tab (src/dashboard.js), set in activate(). */
 let dashboard;
+/** Models, setups and the Claude tip (src/model-guide.js), set in activate(). */
+let modelGuide;
+
+/** Claude settings shows the same guide and tip as the side panel. */
+function tipChanged() {
+  if (dashboard && dashboard.section === 'claude') dashboard.load('claude');
+}
+
+/** Opens Claude settings with its tips open, set in activate(). */
+let showTips = () => {};
+
+/** The newest tip for the Accounts view, and how many more there are: none while an account signs in or the rating card shows (one thing at a time). */
+function claudeTip(signingIn, rating) {
+  const tips = modelGuide && !signingIn && !rating ? modelGuide.tips() : [];
+  return tips.length ? { id: tips[0].id, title: tips[0].title, text: tips[0].text, link: !!tips[0].url, more: tips.length - 1 } : null;
+}
 
 function activate(context) {
   memento = context.globalState;
@@ -2831,6 +2872,7 @@ function activate(context) {
   loadLoginState();
   pinOnStart().catch(() => {});
   if (!ratingState().firstSeen) saveRating({ firstSeen: Date.now() });
+  modelGuide = createModelGuide({ state: context.globalState });
   const provider = new AccountsViewProvider(context.extensionUri);
   const usageProvider = new UsageViewProvider(context.extensionUri);
   showUsageFor = (id) => {
@@ -2968,23 +3010,50 @@ function activate(context) {
     },
   });
   context.subscriptions.push(dashboard.registerSection('plugins', pluginsSection, 'plugins.js'));
+  const modeSetting = () => vscode.workspace.getConfiguration('claudeCode').inspect('initialPermissionMode');
+  panelMode = createPanelMode({
+    state: context.globalState,
+    get: () => {
+      const claude = vscode.extensions.getExtension('anthropic.claude-code');
+      const known = [].concat((((claude || {}).packageJSON || {}).contributes || {}).configuration || []).some((c) => ((c.properties || {})['claudeCode.initialPermissionMode'] || {}).type === 'string');
+      return known ? (modeSetting() || {}).globalValue || '' : null;
+    },
+    set: (value) => vscode.workspace.getConfiguration('claudeCode').update('initialPermissionMode', value, vscode.ConfigurationTarget.Global),
+    active: () => {
+      const acc = activeAccount();
+      return acc && { id: acc.id, folder: acc.configDir ? expand(acc.configDir) : path.join(HOME, '.claude') };
+    },
+    focused: () => vscode.window.state.focused,
+  });
+  panelMode.sync();
   // Claude settings section: the picked account's own settings.json.
   const claudeSettingsSection = createClaudeSettingsSection({
-    guide: createModelGuide({ state: context.globalState }),
+    guide: modelGuide,
     host: {
+      panelMode,
+      version: () => deps.version,
       projectFolder: () => openFolders()[0] || '',
-      projects: (acc) => Object.keys((fullAccount(acc) && readConfig(fullAccount(acc)) || {}).projects || {}),
       state: context.globalState,
       openUrl: (url) => safeUrl(url) && vscode.env.openExternal(vscode.Uri.parse(url, true)),
-      run: async (acc, args) => (fullAccount(acc) ? runInEmptyFolder(fullAccount(acc), args, { timeout: 20000 }) : undefined),
+      run: async (acc, args, opts) => (fullAccount(acc) ? runInEmptyFolder(fullAccount(acc), args, { timeout: 20000, ...opts }) : undefined),
+      envModel: (acc) => !!fullAccount(acc) && !!claudeEnv(fullAccount(acc)).ANTHROPIC_MODEL,
       signedIn: (acc) => {
         const full = fullAccount(acc);
         return !!full && accountInfo(full).signedIn && !isExpired(full);
       },
       openFile: (file) => vscode.commands.executeCommand('vscode.open', vscode.Uri.file(file)),
-      changed: () => dashboard.section === 'claude' && dashboard.load('claude'),
+      changed: () => {
+        if (dashboard.section === 'claude') dashboard.load('claude');
+        provider.post();
+      },
+      tipClosed: () => provider.post(),
     },
   });
+  showTips = async () => {
+    claudeSettingsSection.showTips();
+    await vscode.commands.executeCommand('claudeMultiAccount.openDashboard', 'claude');
+    return dashboard.load('claude');
+  };
   context.subscriptions.push(claudeSettingsSection, dashboard.registerSection('claude', claudeSettingsSection, 'claude-settings.js'));
   // Right side, low priority: it sits near the right edge and doesn't move when other items (line, language) come and go.
   const bar = vscode.window.createStatusBarItem('claudeMultiAccount.status', vscode.StatusBarAlignment.Right, -100);
@@ -3118,10 +3187,12 @@ function activate(context) {
         // A switch without a reload: fetch the new account's usage if its copy is old.
         if (e.affectsConfiguration('claudeCode.environmentVariables')) refreshUsage();
       }
+      if (e.affectsConfiguration('claudeCode.initialPermissionMode') || e.affectsConfiguration('claudeCode.environmentVariables')) panelMode.sync().then(() => dashboard.section === 'claude' && dashboard.load('claude'));
     }),
     vscode.window.onDidChangeWindowState((s) => {
       if (!s.focused) return;
       refreshAll();
+      panelMode.sync();
       probeMissing();
       checkDeps();
       usageTick();

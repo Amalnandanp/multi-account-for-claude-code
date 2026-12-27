@@ -130,7 +130,7 @@ upload(work, 'mentor');
   draw(missing);
   click({ act: 'skills-pick', id: missing.using.key });
   let html = draw(missing);
-  assert(html.includes('class="sk-plugin sk-ask sk-use"') && html.includes('How do you want to use /alone?') && html.includes('>Copy to Si&lt;de</button>') && html.includes('>Switch to Work</button>') && !/data-act="skills-use"[^>]*disabled/.test(html));
+  assert(/<dialog class="sk-dialog sk-confirm"[^>]*data-key="use"/.test(html) && html.includes('How do you want to use /alone?') && html.includes('>Copy to Si&lt;de</button>') && html.includes('>Switch to Work</button>') && !/data-act="skills-use"[^>]*disabled/.test(html));
   click({ act: 'skills-pick', id: differs.using.key });
   html = draw(differs);
   assert(html.includes('Which /split do you want to use?') && html.includes('>Use Si&lt;de&#39;s</button>') && !html.includes('data-do="copy"'));

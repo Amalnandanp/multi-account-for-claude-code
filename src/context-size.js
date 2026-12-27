@@ -7,6 +7,12 @@
 const { modelName } = require('./history');
 
 const ARGS = ['-p', '/context', '--output-format', 'json', '--safe-mode', '--setting-sources', 'user', '--no-session-persistence'];
+/**
+ * The question Claude Code's own panel asks when it opens: which models this account can pick. No model call either.
+ * The answer has more in it (the account's email, for one); only the models are read.
+ */
+const LIST_ARGS = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--safe-mode', '--setting-sources', 'user', '--no-session-persistence'];
+const LIST_INPUT = `${JSON.stringify({ type: 'control_request', request_id: 'models', request: { subtype: 'initialize' } })}\n`;
 /** The models "Other models" asks about, by the short names Claude Code knows. */
 const MODELS = ['fable', 'opus', 'sonnet', 'haiku'];
 /** A reading is kept this long; Refresh reads again, but not within RETRY of the last read. */
@@ -38,7 +44,30 @@ function parseContext(stdout) {
 }
 
 /**
- * Keeps each account's reading. run(account, args): Promise<{ code, stdout } | undefined> runs `claude`;
+ * [{ id: 'opus', model: 'claude-opus-5-6', name: 'Opus 5.6' }] from the answer to LIST_INPUT, or null when it has none.
+ * A model that isn't in it can't be picked in this account. A name Claude Code doesn't know (one the settings file has)
+ * comes back as it was sent, so it is left out.
+ */
+function parseModels(stdout) {
+  for (const line of String(stdout || '').split('\n')) {
+    if (!line.includes('"control_response"')) continue;
+    try {
+      const { response } = JSON.parse(line);
+      const list = response && response.response && response.response.models;
+      if (!Array.isArray(list)) continue;
+      // Whether Auto mode works with a model. Left out where it doesn't, and by versions that don't say.
+      const says = list.some((m) => m && typeof m.supportsAutoMode === 'boolean');
+      const out = list
+        .filter((m) => m && typeof m.value === 'string' && /^claude-/.test(String(m.resolvedModel)))
+        .map((m) => ({ id: m.value.replace(/\[[^\]]*\]$/, '').slice(0, 100), model: m.resolvedModel.slice(0, 100), name: modelName(m.resolvedModel).slice(0, 100), ...(says && { auto: m.supportsAutoMode === true }) }));
+      return out.length ? out : null;
+    } catch {}
+  }
+  return null;
+}
+
+/**
+ * Keeps each account's reading. run(account, args, { input }?): Promise<{ code, stdout } | undefined> runs `claude`;
  * signedIn(account) says whether to ask at all (signed out, Claude Code still answers, with a size that may be wrong).
  */
 function createContextSizes({ run, signedIn = () => true, ttl = TTL, retry = RETRY, now = () => Date.now() }) {
@@ -52,6 +81,10 @@ function createContextSizes({ run, signedIn = () => true, ttl = TTL, retry = RET
   }
   const readers = {
     own: (acc) => ask(acc, ARGS),
+    models: async (acc) => {
+      const r = await run(acc, LIST_ARGS, { input: LIST_INPUT });
+      return r && r.code === 0 ? parseModels(r.stdout) : null;
+    },
     // A short name this Claude Code doesn't know comes back as it was sent, with a size that means nothing.
     others: async (acc) => {
       const all = await Promise.all(MODELS.map((m) => ask(acc, [...ARGS, '--model', m]).then((c) => (c && c.model !== m ? c : null), () => null)));
@@ -84,9 +117,11 @@ function createContextSizes({ run, signedIn = () => true, ttl = TTL, retry = RET
   return {
     own: (acc, onReady = () => {}, { force = false } = {}) => get('own', acc, onReady, force),
     others: (acc, onReady = () => {}, { force = false } = {}) => get('others', acc, onReady, force),
+    /** The models this account can pick (an older Claude Code doesn't say: 'unknown'). */
+    models: (acc, onReady = () => {}, { force = false } = {}) => get('models', acc, onReady, force),
     /** The reads in progress (tests wait on them). */
     pending: () => Promise.all(reading.values()),
   };
 }
 
-module.exports = { ARGS, MODELS, tokensOf, parseContext, createContextSizes };
+module.exports = { ARGS, LIST_ARGS, LIST_INPUT, MODELS, tokensOf, parseContext, parseModels, createContextSizes };
