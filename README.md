@@ -83,7 +83,7 @@ Each card shows the name and email. The ring around the avatar fills as the 5-ho
 
 ### Usage and forecast
 
-![The Usage view in three modes. Week: one block per 5-hour session in each day's bar, a forecast for the days ahead, and daily averages. Day: today hour by hour, split into its 5-hour sessions. Models: Opus 5.5 58%, Sonnet 5.5 30%, Haiku 5.5 9% and others 3%.](images/readme/feature-usage.webp)
+![The Usage dashboard and the Usage view in the side panel. The side panel shows this week as one bar per day, split into its 5-hour sessions, with 49% of the weekly limit used, a prediction and a button to the dashboard. The dashboard shows 5-hour sessions and Weekly limit side by side with rings, charts and a forecast, then token counts for 30 days, a chart split by model and each model's share. Handwritten notes: a quick look in the side panel, every block is one 5-hour session, see where your week is heading, every token by model, project, app and skill.](images/readme/feature-usage.webp)
 
 The **Usage** view charts how an account uses its limits. With two or more accounts, pick which one to show. Use ‹ › to go back through earlier weeks and days. **Open the Usage dashboard** opens the full page.
 
@@ -98,10 +98,10 @@ History starts when you install the extension and is kept for 10 weeks. While yo
 
 ### Status bar
 
-![The status bar reads Work · 62%. Hovering it shows the account, its Max plan, the 5-hour session at 62% and the weekly limit at 35% (Under pace) with bars and reset times, and links to switch, refresh and settings. Clicking it opens the account switcher, listing each account with its plan, email and status, plus Add account and Manage accounts.](images/readme/feature-status-bar.webp)
+![The status bar reads Work · 5h 62%. Hovering it shows the account, its Max plan, and two rings: the 5-hour session at 62% and the weekly limit at 35% (Under pace), each with its reset time, above buttons for the Usage dashboard, switch, refresh and settings. Clicking it opens the account switcher, listing each account with its plan, email and status, plus Add account and Manage accounts.](images/readme/feature-status-bar.webp)
 
 - **Live usage:** The status bar shows the active account and whichever limit is closest to full, named: `Personal · 5h 30%` for the 5-hour limit, `Personal · week 87%` for the weekly one. From 75% the text turns warm, from 90% peach, and when a limit is reached it says which one and when it resets (`week limit · resets Sun 5:30 pm`).
-- **Account details:** Hover it to see the plan and each limit's % with its bar, reset time and, for the weekly limit, your pace, plus links to switch, refresh and open settings.
+- **Account details:** Hover it to see the plan and both limits as rings, with when each resets and, for the weekly limit, your pace. Buttons open the **Usage dashboard**, switch, refresh and open settings.
 - **Quick switch:** Click it to pick any account and switch to it.
 
 ### Dashboard and skills
