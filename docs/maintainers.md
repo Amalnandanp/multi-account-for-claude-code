@@ -12,7 +12,7 @@ Detail that is needed now and then, kept out of `CLAUDE.md` so that file stays s
 - The Open VSX namespace `amalnandanp` is verified.
 
 ## Status bar hover card
-`hoverCard()`, 258 px, no border of its own: the hover box itself can't be styled by an extension. It shows a plain avatar, the plan at the right end of the name row (glyph and name, muted, no outline), then per limit the big % (and the weekly pace label) above its bar and the card's limit name (`cardLimitName()`) and reset text (`cardResetText()`) below it. It draws its icons from `media/icons.js` (`iconPaths()`); its text is placed by explicit baselines, not `dominant-baseline`. The links row under it says Switch, Refresh, Settings so it is no wider than the card.
+`hoverCard()`, 280 px, no border of its own: the hover box itself can't be styled by an extension. Avatar, name, email and the plan as a pill; then the first two limits side by side (a ring coloured by `fullLevel()`, `cardLimitName()`, and `ringNotes()`: the reset, then the time, weekly pace or "Limit reached"), and any other limit as a bar below. `hoverButtons()` draws the row under it: each button is an image inside a command link, since a hover allows no buttons; the dashboard button passes the account's id. Icons come from `media/icons.js` (`iconPaths()`); text is placed by explicit baselines, not `dominant-baseline`.
 
 ## Images
 - `images/icon.png` is the marketplace icon (256 px, Figma `Logo` theme=Light @2x, with the cream export background keyed out so the corners are transparent). Since v2.1.2 both `Logo` variants are the high-contrast ink tile (#1E1A28; peach #F4A27E, sky #7DB6EC, overlap #A98BE0, cream dot #F7F3EE).

@@ -2698,10 +2698,12 @@ function hoverInk() {
     ? {
         theme: 'light', ink: '#2a2833', muted: '#6e6a78', line: '#e7e1da', track: '#e9e3f5',
         bar: { '': '#9c88c4', warm: '#c98a4b', hot: '#d4703f', full: '#c4493a' }, pace: { under: '#2e6b45', on: '#6e6a78', ahead: '#d4703f' },
+        box: '#faf8fd', edge: '#e4deee', soft: '#f3eefb', softInk: '#5e4f80', button: '#7f62c4', onButton: '#ffffff',
       }
     : {
         theme: 'dark', ink: '#e6e3ec', muted: '#9a97a3', line: '#2c2b31', track: '#2c2b31',
         bar: { '': '#b9a7d9', warm: '#e6b98c', hot: '#f4a27e', full: '#ef8f86' }, pace: { under: '#8fd3a8', on: '#9a97a3', ahead: '#f4a27e' },
+        box: '#262529', edge: '#36343d', soft: '#2f2b3a', softInk: '#d6cceb', button: '#b9a7d9', onButton: '#1f1c28',
       };
 }
 
@@ -2732,86 +2734,136 @@ const clip = (text, max) => {
   return [...t].length > max ? `${[...t].slice(0, max - 1).join('')}…` : t;
 };
 
+/** The two lines under a ring: when the limit resets, then the time, the weekly pace or that it is reached. */
+function ringNotes(l, t, now = Date.now()) {
+  const at = Date.parse(l.resetsAt || '');
+  if (isNaN(at)) return [Number(l.percent) > 0 ? '' : 'Not started', null];
+  if (at <= now) return ['Reset since saved', null];
+  const soon = at - now < 5 * 3600000;
+  const first = soon ? cardResetText(l.resetsAt, now) : `Resets ${resetShort(l.resetsAt, now).replace(/^tomorrow/, WEEKDAYS[new Date(at).getDay()])}`; // half a card wide: "Tue", not "tomorrow"
+  if ((Number(l.percent) || 0) >= 100) return [first, { text: 'Limit reached', color: t.bar.full, dot: true }];
+  const pace = limitGroup(l.kind) === 'weekly' ? weeklyPace(l.percent, l.resetsAt, now) : null;
+  if (pace) return [first, { text: PACE_TEXT[pace.pace], color: t.pace[pace.pace], dot: true }];
+  const d = new Date(at);
+  return [first, { text: soon ? `at ${clock(at)}` : `${d.getDate()} ${MONTHS[d.getMonth()]}`, color: t.muted }];
+}
+
+const CARD_WIDTH = 272;
+/** VS Code's hover box adds about 4 px above and 8 px at the sides; the card and the buttons top the sides up to 12 px. */
+const CARD_SIDE = 4;
+const svgImage = (w, h, body) => ({
+  uri: `data:image/svg+xml;base64,${Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${body}</svg>`).toString('base64')}`,
+  width: w,
+  height: h,
+});
+const svgText = (x, y, size, text, fill, weight = 400, anchor = 'start') =>
+  `<text x="${x}" y="${y}" text-anchor="${anchor}" ${SVG_FONT} font-size="${size}" font-weight="${weight}" fill="${fill}">${escHtml(text)}</text>`;
+
 /**
- * The hover card from the design, drawn as one SVG: avatar, name, the plan at the right end of that row (glyph and name, no outline), email,
- * then one block per limit: the big % (and the pace label for a weekly limit) above its bar, the limit name and reset time below it.
- * Bars are coloured by how full they are (fullLevel); a weekly bar has a tick for how much of the week has passed.
+ * The hover card, drawn as one SVG: avatar, name, email and plan; then the first two limits side by side, each a ring with its name,
+ * reset time and pace; any other limit as a bar below. Rings and bars are coloured by how full they are (fullLevel).
+ * Text is placed by explicit baselines: an <img> SVG does not centre reliably with dominant-baseline.
  */
 function hoverCard(acc, info, limits, footer) {
   const t = hoverInk();
-  const W = 232; // a compact card: about the width of the links row under it
-  // VS Code's hover box adds about 4 px above and 8 px at the sides; this tops it up to an even 12 px.
-  const PAD = { top: 8, side: 4, bottom: 1 };
-  const head = 25;
-  const BLOCK = 44; // big %, bar, name and reset
-  const SEP = 21; // space between blocks, with a line in the middle
-  const body = limits.length ? head + 14 + limits.length * BLOCK + (limits.length - 1) * SEP : head - 2;
-  const height = body + (footer ? 19 : 0);
-  const name = clip(acc.label, 24);
-  const parts = [];
+  const W = CARD_WIDTH;
+  const GAP = 10;
+  const BOX = 138;
+  const parts = [avatarSvg(initialsOf(acc.label), AVATAR_STYLES[t.theme], 28).replace('<svg ', '<svg x="0" y="0" ')];
 
-  // Text is placed by explicit baselines (about 0.35 em below a centre line): an <img> SVG does not
-  // centre reliably with dominant-baseline.
-  const av = avatarSvg(initialsOf(acc.label), AVATAR_STYLES[t.theme], 24);
-  parts.push(
-    av.replace('<svg ', '<svg x="0" y="0" '),
-    `<text x="32" y="11" ${SVG_FONT} font-size="12" font-weight="600" fill="${t.ink}">${escHtml(name)}</text>`
-  );
-  if (info.plan) {
-    // The plan at the right end of the name row (glyph and name, no outline), apart from the name.
-    const glyph = PLAN_ICON_NAMES[info.plan.toLowerCase()];
-    const gx = W - planTextWidth(info.plan, 10) * 0.92 - 14;
+  const plan = info.plan ? clip(info.plan, 12) : '';
+  const pill = plan ? Math.ceil(planTextWidth(plan, 10) * 1.06 + 32) : 0;
+  if (plan) {
+    const glyph = PLAN_ICON_NAMES[plan.toLowerCase()];
     parts.push(
-      glyph ? iconSvg(glyph, gx, 2, 11, t.muted) : '',
-      `<text x="${W}" y="11" text-anchor="end" ${SVG_FONT} font-size="10" font-weight="500" fill="${t.muted}">${escHtml(info.plan)}</text>`
+      `<rect x="${W - pill}" y="4" width="${pill}" height="19" rx="9.5" fill="${t.soft}"/>`,
+      glyph ? iconSvg(glyph, W - pill + 8, 8, 11, t.softInk) : '',
+      svgText(W - 9, 17.2, 10, plan, t.softInk, 600, 'end')
     );
   }
-  const sub = info.signedIn ? [info.email, info.org && !isPersonalOrg(info) ? info.org : ''].filter(Boolean).join(' · ') : 'Not signed in';
-  parts.push(`<text x="32" y="24" ${SVG_FONT} font-size="10" fill="${t.muted}">${escHtml(clip(sub, 38))}</text>`);
+  const sub = [info.email, info.org && !isPersonalOrg(info) ? info.org : ''].filter(Boolean).join(' · ');
+  const room = W - 38 - (pill ? pill + 8 : 0);
+  parts.push(svgText(38, 12, 13, clip(acc.label, Math.floor(room / 7.8)), t.ink, 600), svgText(38, 26, 10.5, clip(sub, Math.floor(room / 6.2)), t.muted));
 
-  limits.forEach((l, i) => {
-    const y = head + 14 + i * (BLOCK + SEP);
-    const stale = !!l.resetsAt && Date.parse(l.resetsAt) <= Date.now();
-    const raw = stale ? 0 : Number(l.percent) || 0;
-    const pct = Math.max(0, Math.min(100, Math.floor(raw)));
-    const color = t.bar[fullLevel(raw)];
-    const pace = !stale && limitGroup(l.kind) === 'weekly' ? weeklyPace(raw, l.resetsAt) : null;
-    const barY = y + 24;
-    if (i) parts.push(`<rect x="0" y="${y - SEP / 2 - 0.5}" width="${W}" height="1" fill="${t.line}"/>`);
-    parts.push(
-      `<text x="0" y="${y + 18}" ${SVG_FONT} font-size="20" font-weight="600" fill="${t.ink}">${pct}%</text>`,
-      `<rect x="0" y="${barY}" width="${W}" height="5" rx="2.5" fill="${t.track}"/>`,
-      pct > 0 ? `<rect x="0" y="${barY}" width="${Math.max(5, (W * pct) / 100).toFixed(1)}" height="5" rx="2.5" fill="${color}"/>` : '',
-      `<text x="0" y="${barY + 18}" ${SVG_FONT} font-size="10" font-weight="500" fill="${t.muted}">${escHtml(clip(cardLimitName(l), 20))}</text>`,
-      `<text x="${W}" y="${barY + 18}" text-anchor="end" ${SVG_FONT} font-size="10" fill="${t.muted}">${escHtml(clip(cardResetText(l.resetsAt), 30))}</text>`
-    );
-    if (pace) {
-      const text = PACE_TEXT[pace.pace];
-      const pc = t.pace[pace.pace];
-      const tx = Math.min(W - 1, Math.max(1, (W * pace.time) / 100));
+  // What is left of a limit whose reset has passed since it was saved: nothing used yet.
+  const used = (l) => (l.resetsAt && Date.parse(l.resetsAt) <= Date.now() ? 0 : Math.max(0, Number(l.percent) || 0));
+  let y = 28;
+  const rings = limits.slice(0, 2);
+  if (rings.length) {
+    y += 14;
+    const bw = rings.length === 2 ? (W - GAP) / 2 : W;
+    rings.forEach((l, i) => {
+      const x = i * (bw + GAP);
+      const cx = x + bw / 2;
+      const cy = y + 48;
+      const r = 32;
+      const round = 2 * Math.PI * r;
+      const raw = used(l);
+      const pct = Math.min(100, Math.floor(raw));
+      const [first, second] = ringNotes(l, t);
       parts.push(
-        `<rect x="${(tx - 1).toFixed(1)}" y="${barY - 2.5}" width="2" height="10" rx="1" fill="${t.ink}"/>`,
-        `<circle cx="${(W - planTextWidth(text, 10) * 0.92 - 6).toFixed(1)}" cy="${y + 14}" r="2.5" fill="${pc}"/>`,
-        `<text x="${W}" y="${y + 17.5}" text-anchor="end" ${SVG_FONT} font-size="10" font-weight="500" fill="${pc}">${text}</text>`
+        `<rect x="${x + 0.5}" y="${y + 0.5}" width="${bw - 1}" height="${BOX - 1}" rx="9" fill="${t.box}" stroke="${t.edge}"/>`,
+        `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${t.track}" stroke-width="8"/>`,
+        pct > 0 ? `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${t.bar[fullLevel(raw)]}" stroke-width="8" stroke-linecap="round" stroke-dasharray="${((round * pct) / 100).toFixed(1)} ${round.toFixed(1)}" transform="rotate(-90 ${cx} ${cy})"/>` : '',
+        svgText(cx, cy + 6, 17, `${pct}%`, t.ink, 600, 'middle'),
+        svgText(cx, y + 101, 11, clip(cardLimitName(l), 20), t.ink, 600, 'middle'),
+        svgText(cx, y + 115, 10, first, t.muted, 400, 'middle')
       );
-    }
+      if (second) {
+        const half = (planTextWidth(second.text, 9.5) * 0.92) / 2;
+        parts.push(
+          second.dot ? `<circle cx="${(cx - half - 2).toFixed(1)}" cy="${y + 125.5}" r="2.5" fill="${second.color}"/>` : '',
+          svgText(second.dot ? (cx + 5).toFixed(1) : cx, y + 129, 9.5, second.text, second.color, 500, 'middle')
+        );
+      }
+    });
+    y += BOX;
+  }
+  limits.slice(2).forEach((l) => {
+    const raw = used(l);
+    const pct = Math.min(100, Math.floor(raw));
+    y += 8;
+    parts.push(
+      `<rect x="0.5" y="${y + 0.5}" width="${W - 1}" height="37" rx="9" fill="${t.box}" stroke="${t.edge}"/>`,
+      svgText(12, y + 16, 10.5, clip(cardLimitName(l), 24), t.ink, 600),
+      svgText(12, y + 29, 9.5, ringNotes(l, t)[0], t.muted),
+      `<rect x="146" y="${y + 16}" width="74" height="6" rx="3" fill="${t.track}"/>`,
+      pct > 0 ? `<rect x="146" y="${y + 16}" width="${Math.max(6, (74 * pct) / 100).toFixed(1)}" height="6" rx="3" fill="${t.bar[fullLevel(raw)]}"/>` : '',
+      svgText(W - 12, y + 24, 13, `${pct}%`, t.ink, 600, 'end')
+    );
+    y += 38;
   });
   if (footer) {
-    // Clock as in the Usage view, sized to the text.
-    const clock = footer.startsWith('Updated') ? iconSvg('history', 0, body + 8, 11, t.muted) : '';
-    parts.push(clock, `<text x="${clock ? 15 : 0}" y="${body + 17}" ${SVG_FONT} font-size="10" fill="${t.muted}">${escHtml(clip(footer, 46))}</text>`);
+    const icon = footer.startsWith('Updated') ? iconSvg('history', 0, y + 8, 11, t.muted) : '';
+    parts.push(icon, svgText(icon ? 15 : 0, y + 17, 10, clip(footer, 46), t.muted));
+    y += 19;
   }
-  const w = W + PAD.side * 2;
-  const h = height + PAD.top + PAD.bottom;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><g transform="translate(${PAD.side} ${PAD.top})">${parts.join('')}</g></svg>`;
-  return { uri: `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`, width: w, height: h };
+  return svgImage(W + CARD_SIDE * 2, y + 9, `<g transform="translate(${CARD_SIDE} 8)">${parts.join('')}</g>`);
 }
 
-const HOVER_COMMANDS = ['claudeMultiAccount.switch', 'claudeMultiAccount.refresh', 'claudeMultiAccount.settings', 'claudeMultiAccount.manage', 'claudeMultiAccount.add'];
+/**
+ * The row under the card: a filled button for the dashboard's Usage page, then Switch, Refresh and Settings as icons. A hover allows no
+ * buttons, so each is an image inside a command link; the space between them is part of the images.
+ */
+function hoverButtons(acc, canSwitch) {
+  const t = hoverInk();
+  const H = 28;
+  const BELOW = 6; // room under the buttons: the hover box has only 4 px
+  const small = [canSwitch && ['switch', 'Switch account', 'claudeMultiAccount.switch'], ['refresh', 'Refresh usage', 'claudeMultiAccount.refresh'], ['settings', 'Settings', 'claudeMultiAccount.settings']].filter(Boolean);
+  const wide = CARD_WIDTH - small.length * (H + 8);
+  const link = (img, label, command) => `[<img src="${img.uri}" width="${img.width}" height="${img.height}" alt="${label}">](command:${command} "${label}")`;
+  const main = svgImage(CARD_SIDE + wide, H + BELOW, `<rect x="${CARD_SIDE}" width="${wide}" height="${H}" rx="7" fill="${t.button}"/>${iconSvg('usage', CARD_SIDE + 12, 7.5, 13, t.onButton)}${svgText(CARD_SIDE + 31, 18, 11, 'Usage dashboard', t.onButton, 600)}`);
+  const args = encodeURIComponent(JSON.stringify(['usage', acc.id]));
+  return [
+    link(main, 'Open the Usage dashboard', `claudeMultiAccount.openDashboard?${args}`),
+    ...small.map(([icon, label, command]) => link(svgImage(H + 8, H + BELOW, `<rect x="8.5" y="0.5" width="${H - 1}" height="${H - 1}" rx="7" fill="${t.box}" stroke="${t.edge}"/>${iconSvg(icon, 15.5, 7.5, 13, t.ink)}`), label, command)),
+  ].join('');
+}
+
+const HOVER_COMMANDS = ['claudeMultiAccount.openDashboard', 'claudeMultiAccount.switch', 'claudeMultiAccount.refresh', 'claudeMultiAccount.settings', 'claudeMultiAccount.manage', 'claudeMultiAccount.add'];
 
 const LINK = {
   switch: '[$(arrow-swap) Switch](command:claudeMultiAccount.switch)',
-  refresh: '[$(refresh) Refresh](command:claudeMultiAccount.refresh)',
   settings: '[$(settings) Settings](command:claudeMultiAccount.settings)',
   signIn: '[$(account) Sign in](command:claudeMultiAccount.manage)',
   add: '[$(add) Add account](command:claudeMultiAccount.add)',
@@ -2852,8 +2904,7 @@ function tooltipFor(acc, info, usage, pinned, { canSwitch = true, anySignedIn = 
     }),
   ].join(', ');
   md.appendMarkdown(`<img src="${card.uri}" width="${card.width}" height="${card.height}" alt="${escHtml(alt)}">\n\n`);
-  md.appendMarkdown('---\n\n');
-  md.appendMarkdown(links([canSwitch && LINK.switch, LINK.refresh, LINK.settings]));
+  md.appendMarkdown(hoverButtons(acc, canSwitch));
   return md;
 }
 

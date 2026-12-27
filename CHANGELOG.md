@@ -14,6 +14,7 @@ All notable changes to Account Hub for Claude Code (formerly Account Hub for Cla
 
 ### Design and usability
 - The **Usage** view in the side panel is shorter: the chart, the total and the forecast. **Week** still splits each day into its 5-hour sessions. The other figures and the list of sessions are in the dashboard, one click away with **Open the Usage dashboard**.
+- **New status bar card.** Pointing at the account in the status bar shows both limits as rings, with when they reset and your weekly pace, and buttons for **Usage dashboard**, switch, refresh and settings.
 - Chart tooltips in the side panel have two lines, and **Models** names the model you point at.
 
 ### Fixes
