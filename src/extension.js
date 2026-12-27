@@ -2501,10 +2501,12 @@ const AVATAR_STYLES = {
 };
 function avatarSvg(letters, style, size) {
   const r = size / 2;
+  const font = size * 0.36;
+  // Capitals are about 0.71 em tall: half of that below the middle centres them (dominant-baseline is not reliable in an <img>).
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">` +
     `<circle cx="${r}" cy="${r}" r="${r - 0.5}" fill="${style.bg}" stroke="${style.line}"/>` +
-    `<text x="${r}" y="${r + 0.5}" text-anchor="middle" dominant-baseline="central" ${SVG_FONT} font-size="${(size * 0.42).toFixed(1)}" font-weight="600" fill="${style.fg}">${escHtml(letters)}</text></svg>`
+    `<text x="${r}" y="${(r + font * 0.355).toFixed(2)}" text-anchor="middle" ${SVG_FONT} font-size="${font.toFixed(1)}" font-weight="600" fill="${style.fg}">${escHtml(letters)}</text></svg>`
   );
 }
 
@@ -2769,7 +2771,7 @@ function hoverCard(acc, info, limits, footer) {
   const W = CARD_WIDTH;
   const GAP = 10;
   const BOX = 138;
-  const parts = [avatarSvg(initialsOf(acc.label), AVATAR_STYLES[t.theme], 28).replace('<svg ', '<svg x="0" y="0" ')];
+  const parts = [avatarSvg(initialsOf(acc.label), AVATAR_STYLES[t.theme], 24).replace('<svg ', '<svg x="0" y="2" ')];
 
   const plan = info.plan ? clip(info.plan, 12) : '';
   const pill = plan ? Math.ceil(planTextWidth(plan, 10) * 1.06 + 32) : 0;
@@ -2782,8 +2784,8 @@ function hoverCard(acc, info, limits, footer) {
     );
   }
   const sub = [info.email, info.org && !isPersonalOrg(info) ? info.org : ''].filter(Boolean).join(' · ');
-  const room = W - 38 - (pill ? pill + 8 : 0);
-  parts.push(svgText(38, 12, 13, clip(acc.label, Math.floor(room / 7.8)), t.ink, 600), svgText(38, 26, 10.5, clip(sub, Math.floor(room / 6.2)), t.muted));
+  const room = W - 34 - (pill ? pill + 8 : 0);
+  parts.push(svgText(34, 12, 13, clip(acc.label, Math.floor(room / 7.8)), t.ink, 600), svgText(34, 26, 10.5, clip(sub, Math.floor(room / 6.2)), t.muted));
 
   // What is left of a limit whose reset has passed since it was saved: nothing used yet.
   const used = (l) => (l.resetsAt && Date.parse(l.resetsAt) <= Date.now() ? 0 : Math.max(0, Number(l.percent) || 0));
