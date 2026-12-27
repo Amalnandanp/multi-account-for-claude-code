@@ -17,6 +17,7 @@ body.dashboard.vscode-light .ub, body.dashboard.vscode-light .uc-tip { --lilac: 
 .ub-say { color: var(--muted); font-size: 11px; }
 /* The outlook at the bottom of the Weekly limit card: room for two lines where it can wrap, so the chart stays put. */
 .ub-say.end { min-height: 16px; margin-top: 8px; line-height: 16px; }
+.ub-say.end:empty { display: none; }
 .ub-facts .hold { visibility: hidden; }
 .ub-say.warn { color: var(--full-warm); }
 .ub-hint, .ub-foot { color: var(--muted); font-size: 11px; }
@@ -88,8 +89,8 @@ body.dashboard.vscode-light .ub, body.dashboard.vscode-light .uc-tip { --lilac: 
 .ub-tile[aria-pressed="true"] { border-color: var(--lilac); background: var(--active-card); }
 .ub-tile > span { color: var(--muted); font-size: 11px; }
 .ub-tile b { font-size: 18px; font-weight: 600; line-height: 24px; }
-/* The table shows every name: it grows from five to ten rows, then scrolls under its head. */
-.ub-scroll { min-height: 201px; max-height: 371px; margin-top: 2px; overflow: auto; }
+/* The table shows every name: up to ten rows, then it scrolls under its head. */
+.ub-scroll { max-height: 371px; margin-top: 2px; overflow: auto; }
 .ub-scroll:focus-visible { outline: 1px solid var(--vscode-focusBorder, var(--lilac)); outline-offset: 1px; }
 .ub-table thead th { position: sticky; top: 0; z-index: 1; background: var(--card); }
 .ub-table tbody tr { height: 34px; }

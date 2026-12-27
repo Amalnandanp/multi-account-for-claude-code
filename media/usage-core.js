@@ -145,6 +145,39 @@
   const bar = (share, cls) => `<svg class="ub-bar" aria-hidden="true"><rect class="track" width="100%" height="6" rx="3"/><rect class="${cls}" width="${(share > 0 ? Math.max(0.8, Math.min(100, share)) : 0).toFixed(2)}%" height="6" rx="3"/></svg>`;
   const card = (cls, title, body, side = '') => `<section class="ub-card ${cls}"><header><h2>${title}</h2>${side}</header>${body}</section>`;
 
+  // ---------- moving to a new choice ----------
+
+  const GLIDE = { duration: 280, easing: 'cubic-bezier(.2, 0, 0, 1)' };
+  const calm = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  /** The page before it is drawn again: the cards' heights, what each chart showed and how far the page was scrolled. */
+  function look(box) {
+    const scrolled = [];
+    for (let el = box; el; el = el.parentElement) if (el.scrollTop) scrolled.push([el, el.scrollTop]);
+    return {
+      heights: [...box.querySelectorAll('.ub-card')].map((el) => el.getBoundingClientRect().height),
+      charts: new Map([...box.querySelectorAll('[data-uc]')].map((el) => [el.dataset.uc, el.innerHTML])),
+      scrolled,
+    };
+  }
+  /** Cards grow or shrink to their new height, and only charts that changed come in: columns rise, lines run in, the rest fades. */
+  function glide(box, was, specs) {
+    if (calm() || !box.animate) return;
+    const cards = [...box.querySelectorAll('.ub-card')];
+    const heights = cards.map((el) => el.getBoundingClientRect().height);
+    if (cards.length === was.heights.length) {
+      cards.forEach((el, i) => {
+        if (Math.abs(heights[i] - was.heights[i]) > 1) el.animate([{ height: `${was.heights[i]}px`, overflow: 'hidden' }, { height: `${heights[i]}px`, overflow: 'hidden' }], GLIDE);
+      });
+    }
+    box.querySelectorAll('[data-uc]').forEach((el) => {
+      if (was.charts.get(el.dataset.uc) === el.innerHTML) return;
+      const kind = (specs[el.dataset.uc] || {}).kind;
+      const from = kind === 'cols' ? 'inset(100% 0 0 0)' : kind === 'week' || kind === 'race' ? 'inset(0 100% 0 0)' : '';
+      el.animate(from ? [{ clipPath: from }, { clipPath: 'inset(0 0 0 0)' }] : [{ opacity: 0 }, { opacity: 1 }], { ...GLIDE, duration: from ? 420 : 280 });
+    });
+    was.scrolled.forEach(([el, top]) => (el.scrollTop = top));
+  }
+
   /**
    * Makes a section: view(data, ui, chart) returns the page; chart(id, cls, spec) places a chart. `ui` keeps what is
    * picked; a data-act="ub-<key>" button sets ui[key] to its data-id.
@@ -174,8 +207,10 @@
       const fresh = typeof ui[key] === 'function' ? ui[key](b.dataset.id, last.data) : (ui[key] = b.dataset.id);
       if (fresh === false) return;
       const box = root.parentElement;
+      const was = look(box);
       box.innerHTML = html(last);
       mount(box);
+      glide(box, was, specs);
       const again = [...box.querySelectorAll(`[data-act="${b.dataset.act}"]`)].find((x) => x.dataset.id === b.dataset.id);
       if (again) again.focus({ preventScroll: true });
     });
