@@ -241,11 +241,22 @@
     const name = ui.only === null ? '' : (list.find((x) => x.i === ui.only) || { name: 'Nothing' }).name;
     const run = U.running(d, span, rows, prev, ui.m);
 
+    // A line under each number that puts it in context.
+    const got = Object.fromEntries(Object.keys(MEASURES).map((k) => [k, U.total(rows, k)]));
+    const fresh = rows.reduce((a, r) => a + r[6] + r[7], 0);
+    const active = new Set(rows.map((r) => (ui.range === 'today' ? r[0] : U.dayStart(r[0])))).size;
+    const facts = {
+      tokens: ui.range === 'today' ? `in ${active} hour${active === 1 ? '' : 's'} of use` : `${num(got.tokens / (active || 1))} per day of use`,
+      output: `${share(got.output, got.tokens)} of tokens`,
+      thinking: `${share(got.thinking, got.output)} of output`,
+      read: `${share(got.read, got.read + fresh)} of all reading`,
+      replies: `${num(got.tokens / (got.replies || 1))} tokens each`,
+    };
     const tiles = Object.entries(MEASURES)
       .map(([k, m]) => {
-        const v = U.total(rows, k);
+        const v = got[k];
         const by = span.slots.map((s) => U.total(rows.filter((r) => r[0] >= s.from && r[0] < s.to), k));
-        return `<button type="button" class="ub-tile" data-act="ub-m" data-id="${k}" aria-pressed="${k === ui.m}"><span>${m.label}</span><b>${num(v)}</b>${chart(`t-${k}`, 'h20', { kind: 'spark', v: by, cls: k === ui.m ? 'lit' : 'amount' })}</button>`;
+        return `<button type="button" class="ub-tile" data-act="ub-m" data-id="${k}" aria-pressed="${k === ui.m}" aria-description="${esc(m.tip)}"><span>${m.label} ${info(m.tip).replace(' tabindex="0" role="note"', ' aria-hidden="true"')}</span><b>${num(v)}</b><small data-tip-trunc>${v ? facts[k] : '–'}</small>${chart(`t-${k}`, 'h20', { kind: 'spark', v: by, cls: k === ui.m ? 'lit' : 'amount' })}</button>`;
       })
       .join('');
     const table = list
