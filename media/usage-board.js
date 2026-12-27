@@ -1,6 +1,6 @@
-// The dashboard's Usage section, drawn from src/usage-stats.js. First the limits: one week (‹ › goes back) with its
-// forecast and figures, and each day split into its 5-hour sessions. Then the tokens: pick a number (tokens, output, thinking, cache reads,
-// replies) and a time, split it by model, project, app, skill or effort, and select a name to see only that one.
+// The dashboard's Usage section, drawn from src/usage-stats.js. First the limits of one week (its dates and ‹ › are above
+// them): the weekly limit with its forecast and figures, and each day split into its 5-hour sessions. Then the tokens: pick a
+// number (tokens, output, thinking, cache reads, replies) and a time, split it by model, project, app, skill or effort, and select a name to see only that one.
 // Limits (warmer as they fill) and totals are lilac; models and other names have their own fixed colours, never lilac.
 (function () {
   'use strict';
@@ -89,26 +89,48 @@
     const ringed = (id, l) => `<div class="ub-now">${chart(id, 'ring', { kind: 'ring', p: l.p, name: `${pct(l.p)} used` })}<div><b>${l.head}</b><p>${l.text}</p></div></div>`;
     const now = (l) => ({ p: l.p, head: l.live ? `Resets in ${U.left(l.reset - d.now)}` : 'Not started', text: l.live ? U.ahead(l.reset, d.now) : 'Starts with your next message' });
     const range = (x) => `${U.md(x.start)} – ${U.md(x.reset)}`;
-    const title = !w || !i ? 'this week' : i === 1 ? 'last week' : range(w);
+    const named = !w || w.current ? 'this week' : d.now - w.reset < WEEK ? 'last week' : '';
+    const title = named || range(w);
 
     // One session can be in two days: count it once.
     const sess = w ? [...new Map(w.days.flatMap((x) => x.parts.filter((p) => p.end)).map((p) => [p.end, p])).values()] : [];
     const top = sess.reduce((a, s) => (!a || s.peak > a.peak ? s : a), null);
-    const split = sess.length ? { kind: 'cols', name: `Weekly limit used each day, split into 5-hour sessions, ${title}`, fmt: pct, colors: [], buckets: w.days.map((x) => ({
-      label: U.wd(x.start),
-      tip: `${U.wd(x.start)}, ${U.md(x.start)}\n${x.value === null ? 'none|Nothing yet|' : `lim|Of the week|${pct(x.value)}\nnone|Sessions|${x.parts.filter((p) => p.end).length}`}`,
-      v: x.parts.map((p) => p.value),
-      cls: x.parts.map((p) => (p.end ? shade(p.peak) : 'qx')),
-      tips: x.parts.map((p) => partTip(p, x.start)),
-    })) } : null;
+    // This week's days without use yet show the week before as outlines, so the chart is never just empty.
+    const last = w && w.current ? d.weeks[i + 1] : null;
+    const lastName = last && Math.abs(last.reset - (w.reset - WEEK)) < 2 * HOUR ? 'Last week' : last ? range(last) : '';
+    const lastSess = last ? last.days.flatMap((x) => x.parts.filter((p) => p.end)) : [];
+    const outline = (x, k) => {
+      if (!last || x.parts.length || (sess.length && U.addDays(U.dayStart(x.start), 1) <= d.now)) return null;
+      // A week starts and ends in the middle of a day, so its first weekday comes twice.
+      const same = last.days.filter((y) => U.wd(y.start) === U.wd(x.start));
+      const day = same.length > 1 && k ? same[same.length - 1] : same[0];
+      return day && day.parts.length ? day : null;
+    };
+    const buckets = (w ? w.days : []).map((x, k) => {
+      const was = outline(x, k);
+      const from = was || x;
+      const own = x.value === null ? 'none|Nothing yet|' : `lim|Of the week|${pct(x.value)}\nnone|Sessions|${x.parts.filter((p) => p.end).length}`;
+      return {
+        label: U.wd(x.start),
+        tip: `${U.wd(x.start)}, ${U.md(x.start)}\n${own}${was ? `\nwas|${lastName}|${pct(was.value || 0)}` : ''}`,
+        v: from.parts.map((p) => p.value),
+        cls: from.parts.map((p) => (was ? 'was' : p.end ? shade(p.peak) : 'qx')),
+        tips: from.parts.map((p) => (was ? `${lastName}\n${partTip(p, was.start)}` : partTip(p, x.start))),
+      };
+    });
+    const outlined = buckets.some((b) => b.cls.includes('was'));
+    const split = w ? { kind: 'cols', name: `Weekly limit used each day, split into 5-hour sessions, ${title}`, fmt: pct, colors: [], max: buckets.some((b) => b.v.some((v) => v > 0)) ? 0 : 100, buckets } : null;
+    const keys = [...(sess.length ? FULLNESS.map(([, cls, name]) => ({ name, cls })) : []), ...(outlined ? [{ name: lastName, cls: 'was' }] : [])];
+    const lastOne = lastSess[lastSess.length - 1];
+    const lastTop = lastSess.reduce((a, s) => (!a || s.peak > a.peak ? s : a), null);
     const five = `
       <div class="ub-weekrow">${lim.five && !i ? ringed('five', now(lim.five)) : ringed('five', { p: top ? top.peak : 0, head: `${sess.length} session${sess.length === 1 ? '' : 's'}`, text: 'Fullest one shown' })}
-        <div class="ub-weekchart">${split ? `${U.legend(FULLNESS.map(([, cls, name]) => ({ name, cls })))}${chart('sess', 'h150 grow', split)}` : nothing(`No sessions ${i > 1 ? `in ${title}` : title}.`)}</div></div>
-      ${top ? `<dl class="ub-facts across">${i ? '' : fact('Sessions', sess.length)}${fact('Fullest session', `${pct(top.peak)} <small>${i ? U.md(top.start) : U.wd(top.start)}</small>`)}${w.fullSession ? fact('A full session', `≈ ${pct(w.fullSession)} <small>of the week</small>`, 'How much of the weekly limit one 5-hour session takes when it is used up, going by the sessions of that week.') : ''}</dl>` : ''}`;
+        <div class="ub-weekchart">${split ? `${keys.length ? U.legend(keys) : ''}${chart('sess', 'h150 grow', split)}` : nothing(`No sessions ${named || `in ${title}`}.`)}</div></div>
+      ${top ? `<dl class="ub-facts across">${i ? '' : fact('Sessions', sess.length)}${fact('Fullest session', `${pct(top.peak)} <small>${i ? U.md(top.start) : U.wd(top.start)}</small>`)}${w.fullSession ? fact('A full session', `≈ ${pct(w.fullSession)} <small>of the week</small>`, 'How much of the weekly limit one 5-hour session takes when it is used up, going by the sessions of that week.') : ''}</dl>` : lastOne ? `<dl class="ub-facts across">${fact('Last session', `${pct(lastOne.peak)} <small>${U.md(lastOne.start)}</small>`)}${fact('Fullest before', `${pct(lastTop.peak)} <small>${U.md(lastTop.start)}</small>`)}</dl>` : ''}`;
     const fiveCard = U.card('', `5-hour sessions ${info('How much of the weekly limit each day used. Each block is one 5-hour session: the stronger the colour, the more of its 5-hour limit it used.')}`, five);
 
     if (!w) return `<div class="ub-row half">${fiveCard}</div>`;
-    const wk = !i && lim.week ? now(lim.week) : { p: w.peak, head: range(w), text: i ? 'Used that week' : `Resets ${U.ahead(w.reset, d.now)}` };
+    const wk = w.current && lim.week ? now(lim.week) : { p: w.peak, head: w.current ? 'Used this week' : 'Used that week', text: !w.current ? `Reset ${U.md(w.reset)}` : `Resets ${U.ahead(w.reset, d.now)}` };
     const c = w.compare;
     const facts = [
       w.average > 0 ? fact('Average a day', pct(w.average)) : '',
@@ -120,12 +142,17 @@
     const spec = weekChart(d, i);
     const legend = U.legend([{ name: i ? 'That week' : 'This week', cls: 'lim' }, ...(spec.prev.length ? [{ name: 'The week before', cls: 'prev' }] : []), ...(w.forecast.length > 1 ? [{ name: 'Forecast', cls: 'fcast' }] : [])]);
     const arrow = (to, label, cls, off) => `<button type="button" class="icon-btn ${cls}" data-act="ub-week" data-id="${to}" aria-label="${label}" ${off ? 'disabled' : ''}><svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true"><path d="M6.5 4L10.5 8L6.5 12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
-    const nav = `<div class="ub-weeknav">${arrow('back', 'Previous week', 'back', i >= d.weeks.length - 1)}<span>${title[0].toUpperCase()}${title.slice(1)}</span>${arrow('next', 'Next week', '', !i)}</div>`;
-    return `<div class="ub-row half">
+    // The week both cards show: its name (older weeks go by their dates), from when to when, and ‹ › at the right end.
+    const moment = (t) => `${U.wd(t)} ${U.md(t)}, ${U.clock(t)}`;
+    const dates = `${moment(w.start)} – ${moment(w.reset)}`;
+    const head = `<div class="ub-weekhead" role="group" aria-label="Week shown">
+      <h2 aria-live="polite">${named ? `${named[0].toUpperCase()}${named.slice(1)} <small>${dates}</small>` : dates}</h2>
+      <div class="ub-weeknav">${arrow('back', 'Previous week', 'back', i >= d.weeks.length - 1)}${arrow('next', 'Next week', '', !i)}</div></div>`;
+    return `${head}<div class="ub-row half">
       ${U.card('', 'Weekly limit', `
         <div class="ub-weekrow">${ringed('wk', wk)}<div class="ub-weekchart">${legend}${chart('week', 'h150 grow', spec)}</div></div>
         ${facts.length ? `<dl class="ub-facts across">${facts.join('')}</dl>` : ''}`,
-        `<span class="ub-say${!i && (w.hitAt || w.reachedAt) ? ' warn' : ''}">${esc(outlook(w))}</span><span class="ub-grow"></span>${nav}`)}
+        `<span class="ub-say${!i && (w.hitAt || w.reachedAt) ? ' warn' : ''}">${esc(outlook(w))}</span>`)}
       ${fiveCard}
     </div>`;
   }
@@ -156,7 +183,7 @@
   const LATE = ['project', 'skill', 'effort'];
   U.section('usage', 'Usage', {
     range: '30', m: 'tokens', by: 'model', only: null, i: 0,
-    /** ‹ › in the Weekly limit card. */
+    /** ‹ › above the two limit cards. */
     week(id, d) {
       this.i = Math.max(0, Math.min(d.weeks.length - 1, this.i + (id === 'back' ? 1 : -1)));
     },

@@ -44,9 +44,12 @@ body.dashboard.vscode-light .ub, body.dashboard.vscode-light .uc-tip { --lilac: 
 .ub-weekrow { display: grid; flex: 1; grid-template-columns: 112px minmax(0, 1fr); align-items: stretch; gap: 16px; }
 .ub-weekchart { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .ub-weekchart .ub-legend { justify-content: flex-end; }
-.ub-weeknav { display: flex; align-items: center; gap: 4px; font-size: 11px; }
-.ub-weeknav span { min-width: 62px; color: var(--muted); text-align: center; white-space: nowrap; }
-.ub-weeknav .icon-btn { width: 22px; height: 22px; }
+/* Above the two limit cards: the week they show, and ‹ › at the right end. */
+.ub-weekhead { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.ub-weekhead h2 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; min-width: 0; font-size: 13px; font-weight: 600; }
+.ub-weekhead small { color: var(--muted); font-size: 11px; font-weight: 400; }
+.ub-weeknav { flex: none; display: flex; align-items: center; gap: 6px; }
+.ub-weeknav .icon-btn { width: 26px; height: 26px; border: 1px solid var(--line-strong); border-radius: 6px; }
 .ub-weeknav .icon-btn:disabled { opacity: .35; cursor: default; }
 .ub-weeknav .back svg { transform: rotate(180deg); }
 
@@ -106,6 +109,8 @@ body.dashboard.vscode-light .ub, body.dashboard.vscode-light .uc-tip { --lilac: 
 .uc .q2 { fill: color-mix(in srgb, var(--lilac) 45%, var(--card)); } .key.q2 { background: color-mix(in srgb, var(--lilac) 45%, var(--card)); }
 .uc .q3 { fill: color-mix(in srgb, var(--lilac) 68%, var(--card)); } .key.q3 { background: color-mix(in srgb, var(--lilac) 68%, var(--card)); }
 .uc .q4 { fill: color-mix(in srgb, var(--lilac) 100%, var(--card)); } .key.q4 { background: color-mix(in srgb, var(--lilac) 100%, var(--card)); }
+/* The week before, where this week has nothing yet. */
+.uc .was { fill: color-mix(in srgb, var(--lilac) 6%, transparent); stroke: var(--faint); } .key.was { box-sizing: border-box; border: 1px solid var(--faint); background: none; }
 .uc .qx { fill: var(--cx); } .key.qx { background: var(--cx); }
 .ub .f-ok { fill: var(--lilac); } .ub .f-warm { fill: var(--full-warm); } .ub .f-hot { fill: var(--full-hot); } .ub .f-max { fill: var(--full-max); }
 .key { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 2px; background: transparent; }

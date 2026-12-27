@@ -6,7 +6,7 @@ All notable changes to Account Hub for Claude Code (formerly Account Hub for Cla
 
 ### New features
 - **Usage** in the dashboard: one page with charts of an account's limits and tokens.
-- **Weekly limit** shows how the week is filling up, with the week before and the forecast, your average day and your most used day. ‹ › goes back through earlier weeks. **5-hour sessions** splits each day into its sessions; the stronger the colour, the more of its 5-hour limit a session used.
+- **Weekly limit** shows how the week is filling up, with the week before and the forecast, your average day and your most used day. **5-hour sessions** splits each day into its sessions; the stronger the colour, the more of its 5-hour limit a session used, and days without use yet show the week before as outlines. The week's dates are above both, with ‹ › for earlier weeks.
 - **Tokens** for today, 7, 30 or 90 days. Click **Tokens**, **Output**, **Thinking**, **Cache reads** or **Replies** to see that number in every chart, and split it by model, project, app, skill or effort. Select a name in the table to see only that one.
 - Also on the page: when you use Claude by weekday and hour, a running total, your projects, and what the tokens were (new text, thinking, answers).
 - Token totals are kept on this computer after Claude Code deletes its old session files, from the first time you open the page.
