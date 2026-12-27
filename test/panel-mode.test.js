@@ -142,7 +142,7 @@ const { createModelGuide } = require('../src/model-guide');
     }) }),
     window: any({ state: { focused: true }, createStatusBarItem: () => ({ show() {}, hide() {}, dispose() {} }), setStatusBarMessage() {}, showInformationMessage: async () => undefined, showWarningMessage: async () => undefined, showErrorMessage: async () => undefined }),
     commands: any({ executeCommand: async () => undefined }), env: any({}),
-    extensions: any({ getExtension: (id) => (id === 'anthropic.claude-code' ? { packageJSON: { version: '9.9.9', contributes: { configuration: [{ properties: { 'claudeCode.initialPermissionMode': { type: 'string' } } }] } } } : undefined) }),
+    extensions: any({ getExtension: (id) => (id === 'anthropic.claude-code' ? { extensionPath: path.join(tmp, 'claude-code'), packageJSON: { version: '9.9.9', contributes: { configuration: [{ properties: { 'claudeCode.initialPermissionMode': { type: 'string' } } }] } } } : undefined) }),
   });
   const orig = Module._load;
   Module._load = function (r, ...a) { return r === 'vscode' ? stub : orig.call(this, r, ...a); };
