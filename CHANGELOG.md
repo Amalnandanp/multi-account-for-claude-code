@@ -12,7 +12,8 @@ All notable changes to Account Hub for Claude Code (formerly Account Hub for Cla
 - Token totals are kept on this computer after Claude Code deletes its old session files, from the first time you open the page.
 
 ### Design and usability
-- The **Usage** view in the side panel is shorter: the chart and the total. **Week** still splits each day into its 5-hour sessions. The forecast in words, the figures and the list of sessions are in the dashboard, one click away with **For more details, open the Usage dashboard**.
+- The **Usage** view in the side panel is shorter: the chart, the total and the forecast. **Week** still splits each day into its 5-hour sessions. The other figures and the list of sessions are in the dashboard, one click away with **Open the Usage dashboard**.
+- Chart tooltips in the side panel have two lines, and **Models** names the model you point at.
 
 ### Fixes
 - Chats from the Claude desktop app now count for the account that made them, in **Models** and in the use counts of **Skills**. Before, they could all show under one account.

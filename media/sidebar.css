@@ -443,6 +443,8 @@ body.narrow .card .actions { display: none; }
   pointer-events: none;
 }
 .float-tip[hidden] { display: none; }
+.float-tip.lines { width: max-content; padding: 5px 10px; white-space: pre-line; }
+.float-tip.lines::first-line { font-weight: 600; }
 .float-tip.wide { width: max-content; max-width: 236px; padding: 6px 10px; border-radius: 6px; white-space: normal; overflow-wrap: anywhere; }
 .float-tip .strong { font-weight: 600; }
 
@@ -735,7 +737,7 @@ body.vscode-light .seg button.on { color: #fff; }
 .xaxis.placed > span { position: absolute; flex: none; text-align: left; white-space: nowrap; }
 .xaxis.placed > span::before { content: ""; position: absolute; left: 0; top: -5px; width: 1px; height: 3px; background: var(--line-strong); }
 
-/* The card under the chart: the total, or the models' shares. */
+/* The card under the chart: the total and the prediction, or the models' shares. */
 .sum-card { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
 .sum-card hr { width: 100%; margin: 0; border: 0; border-top: 1px solid var(--line); }
 .total { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
@@ -750,8 +752,28 @@ body.vscode-light .seg button.on { color: #fff; }
 .stat .value { flex: none; font-weight: 600; font-variant-numeric: tabular-nums; }
 .swatch { flex: none; width: 8px; height: 8px; border-radius: 2px; }
 
-
-.hist .link.more { justify-self: start; font-size: 11px; text-align: left; }
+/* Opens the dashboard's Usage page: a filled lilac card, so it stands out from the figures above it. */
+.dash-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--lilac) 55%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--lilac) 14%, var(--bg));
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.dash-card:hover { border-color: var(--lilac); background: color-mix(in srgb, var(--lilac) 22%, var(--bg)); }
+.dash-card:focus-visible { outline: 1px solid var(--vscode-focusBorder, var(--lilac)); outline-offset: 1px; }
+.dash-card-icon { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 6px; background: var(--lilac); color: var(--primary-fg); }
+.dash-card-text { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.dash-card-text b { font-size: 12px; font-weight: 600; }
+.dash-card-text small { font-size: 10px; color: var(--muted); }
+.dash-card .chev { flex: none; width: 16px; height: 16px; color: var(--lilac-text); }
 
 /* Narrow sidebar: picker and pill stack, days become letters, shorter forecast. */
 @media (max-width: 269px) {

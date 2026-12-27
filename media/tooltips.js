@@ -23,19 +23,22 @@
     if (el.hasAttribute('data-tip-trunc')) {
       if (el.scrollWidth <= el.clientWidth + 1) return false;
       box.textContent = el.getAttribute('data-tip-trunc') || el.textContent.trim();
-      box.classList.remove('wide');
+      box.classList.remove('wide', 'lines');
       return true;
     }
     if (el.dataset.tip) {
       box.textContent = el.dataset.tip;
       // data-tip-wide: a sentence that may wrap, styled like the ⓘ tooltips.
       box.classList.toggle('wide', el.hasAttribute('data-tip-wide'));
+      // A line break in the text: a title line, then the numbers.
+      box.classList.toggle('lines', el.dataset.tip.includes('\n'));
       return true;
     }
     const src = el.querySelector(':scope > .tipbox');
     if (!src) return false;
     box.replaceChildren(...[...src.childNodes].map((n) => n.cloneNode(true)));
     box.classList.add('wide');
+    box.classList.remove('lines');
     return true;
   }
 
@@ -43,7 +46,7 @@
     if (!cur || !cur.isConnected) return hide();
     const vw = document.documentElement.clientWidth;
     const vh = document.documentElement.clientHeight;
-    box.style.maxWidth = `${Math.max(120, Math.min(box.classList.contains('wide') ? 236 : Infinity, vw - 2 * EDGE))}px`;
+    box.style.maxWidth = `${Math.max(120, Math.min(box.classList.contains('wide') ? 236 : box.classList.contains('lines') ? 280 : Infinity, vw - 2 * EDGE))}px`;
     const r = cur.getBoundingClientRect();
     const w = box.offsetWidth;
     const h = box.offsetHeight;

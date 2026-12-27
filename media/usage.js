@@ -1,7 +1,7 @@
 // Usage view: a chart of one account's use over time. Row 1: the account picker (only with two or more signed-in
 // accounts) and the Day | Week | Models pill. Row 2: the period with ‹ ›. Then the chart (Week splits each day into its
-// 5-hour sessions), a small card with the total (the shares in Models), a link to the dashboard's Usage page, which has
-// the rest, and when the numbers were last updated.
+// 5-hour sessions), a small card with the total and the prediction (the shares in Models), a card that opens the
+// dashboard's Usage page, which has the rest, and when the numbers were last updated.
 (function () {
   'use strict';
   const vscode = acquireVsCodeApi();
@@ -77,7 +77,7 @@
   // ---------- chart ----------
 
   /**
-   * cols: [{ h: 0..1 or null, cls, tip, parts?: [0..1] }]; x: [{ text, short, pos?, now? }].
+   * cols: [{ h: 0..1 or null, cls, tip, parts?: [{ h: 0..1, cls, tip }] }]; x: [{ text, short, pos?, now? }].
    * Heights and positions are set through the CSSOM after rendering (the CSP blocks inline styles).
    */
   function chart({ cols, top, x, bands = [], kind }) {
@@ -85,14 +85,10 @@
     const col = (c) => {
       const inner = c.parts
         ? `<div class="bar stack ${c.cls || ''}" data-h="${c.h}">${c.parts
-            .map((p, i) =>
-              typeof p === 'number'
-                ? `<i class="part s${i}" data-h="${p}"></i>`
-                : `<i class="part ${p.cls}" data-h="${p.h}" ${p.tip ? `data-tip="${esc(p.tip)}"` : ''}></i>`
-            )
+            .map((p) => `<i class="part ${p.cls}" data-h="${p.h}" data-tip="${esc(p.tip)}"></i>`)
             .join('')}</div>`
         : `<div class="bar ${c.cls}" ${c.h != null ? `data-h="${c.h}"` : ''}></div>`;
-      return `<div class="col" ${c.tip ? `data-tip="${esc(c.tip)}" tabindex="0" aria-label="${esc(c.tip)}"` : ''}>${inner}</div>`;
+      return `<div class="col" ${c.tip ? `data-tip="${esc(c.tip)}" tabindex="0" aria-label="${esc(c.tip.replace(/\n/g, ' · '))}"` : ''}>${inner}</div>`;
     };
     const xs = x
       .map((l) => `<span class="${l.now ? 'now' : ''}" ${l.pos != null ? `data-l="${l.pos}"` : ''}><span class="long">${esc(l.text)}</span><span class="short">${esc(l.short || l.text)}</span></span>`)
@@ -124,10 +120,31 @@
   }
   const weekDates = (w) => [`${date(w.start)} ${clock(w.start)} – ${date(w.reset)} ${clock(w.reset)}`, `${shortDate(w.start)} – ${shortDate(w.reset)}`];
 
-  /** Only once the weekly limit is reached: when it resets. The forecast is in the bars and on the dashboard. */
-  function limitLine(w) {
-    if (!w || !w.current || !w.forecast || !w.forecast.reached) return '';
-    return line(`Weekly limit reached. It resets ${date(w.reset)} at ${clock(w.reset)}.`, `Resets ${weekday(w.reset)} ${clock(w.reset)}`, 'accent');
+  /** The prediction: where this week is heading, or when it resets once the limit is reached. */
+  function forecastLine(w) {
+    if (!w.current) return '';
+    const f = w.forecast;
+    if (f && f.reached) {
+      const at = f.reachedAt;
+      const when = at ? `${sameDay(at, state.now) ? 'today' : `on ${weekday(at)}`} at ${clock(at)}` : '';
+      return line(
+        `You reached the weekly limit${when ? ` ${when}` : ''}. It resets ${date(w.reset)} at ${clock(w.reset)}.`,
+        `Limit reached · resets ${weekday(w.reset)} ${clock(w.reset)}`,
+        'accent'
+      );
+    }
+    // In the first 24 hours of the week the forecast goes by past weeks; after that, by this week's pace.
+    const by = f && f.basis === 'lastWeek' ? 'Going by last week,' : f && f.basis === 'usual' ? 'Going by your usual week,' : 'At this pace';
+    if (f && f.hitAt) {
+      const when = sameDay(f.hitAt, state.now) ? 'today' : `on ${weekday(f.hitAt)}`;
+      return line(`${by} you’ll hit 100% ${when} around ${hour(f.hitAt)}`, `100% by ${sameDay(f.hitAt, state.now) ? 'today' : weekday(f.hitAt)} ~${hour(f.hitAt)}`, 'accent');
+    }
+    if (f) return line(`${by} you’ll be at about ${whole(f.end)} when it resets`, `~${whole(f.end)} by the reset`, 'accent');
+    if (w.forecastFrom) {
+      const day = sameDay(w.forecastFrom, state.now) ? 'today' : weekday(w.forecastFrom);
+      return line(`The forecast starts ${day} at ${clock(w.forecastFrom)}.`, `Forecast from ${day === 'today' ? '' : `${day} `}${clock(w.forecastFrom)}`, 'muted');
+    }
+    return line('Not enough days yet for a forecast this week.', 'No forecast this week', 'muted');
   }
   /** What an empty future day says: when the forecast starts. */
   const notYet = (w) =>
@@ -139,9 +156,9 @@
   const span = (x) => `${weekday(x.start)} ${clock(x.start)} – ${sameDay(x.start, x.end) ? '' : `${weekday(x.end)} `}${clock(x.end)}`;
   /** A session's tooltip: time, 5-hour peak and its share of the week (and of the day when it crosses midnight). */
   function sessionTip(x, day) {
-    if (x.unknown) return `${day} · ${pct(x.value)} couldn’t be matched to a session (used before history started, or while no readings were saved)`;
+    if (x.unknown) return `${day} · no session\n${pct(x.value)} couldn’t be matched to a session (used before history started, or while no readings were saved)`;
     const onDay = Math.abs(x.total - x.value) >= 0.05 ? ` (${pct(x.value)} on ${day})` : '';
-    return `${span(x)} · 5-hour ${whole(x.peak)} · ${plus(x.total)} of the week${onDay}`;
+    return `${span(x)}\n5-hour ${whole(x.peak)} · ${plus(x.total)} of the week${onDay}`;
   }
   /** How hard a session pushed its 5-hour limit, as a shade: 1 under 25%, 2 under 50%, 3 under 80%, 4 from 80%. */
   const level = (peak) => (peak >= 80 ? 4 : peak >= 50 ? 3 : peak >= 25 ? 2 : 1);
@@ -163,15 +180,15 @@
     const cols = w.slots.map((s) => {
       // The first and last days are part days: the week starts and ends at its reset time.
       const d = `${date(s.start)}${s.part === 'from' ? ` from ${clock(s.start)}` : s.part === 'until' ? ` until ${clock(s.end)}` : ''}`;
-      if (s.kind === 'future') return { h: s.predicted / top, cls: 'pred', tip: `${d} · predicted ~${pct(s.predicted)}` };
+      if (s.kind === 'future') return { h: s.predicted / top, cls: 'pred', tip: `${d}\npredicted ~${pct(s.predicted)}` };
       if (s.kind === 'limit') {
         const why = w.forecast && w.forecast.reached ? 'limit reached' : 'likely at the limit';
-        return { h: null, cls: 'none limit', tip: `${d} · ${why} · resets ${weekday(w.reset)} ${clock(w.reset)}` };
+        return { h: null, cls: 'none limit', tip: `${d}\n${why} · resets ${weekday(w.reset)} ${clock(w.reset)}` };
       }
-      if (s.kind === 'none') return { h: null, cls: 'none', tip: `${d} · ${s.start > state.now ? notYet(w) : 'before history started'}` };
+      if (s.kind === 'none') return { h: null, cls: 'none', tip: `${d}\n${s.start > state.now ? notYet(w) : 'before history started'}` };
       const last = s.lastWeek != null ? ` · last week ${pct(s.lastWeek)}` : '';
       const n = (s.sessions || []).filter((x) => !x.unknown).length;
-      const tip = `${d} · ${pct(s.value)}${s.kind === 'today' ? ' so far' : ''}${n ? ` · ${n} session${n === 1 ? '' : 's'}` : ''}${last}`;
+      const tip = `${d}\n${pct(s.value)}${s.kind === 'today' ? ' so far' : ''}${n ? ` · ${n} session${n === 1 ? '' : 's'}` : ''}${last}`;
       const parts = dayParts(s, s.kind === 'today');
       if (parts) return { h: s.value / top, parts, cls: s.kind === 'today' ? 'today' : 'past', tip };
       return { h: s.value / top, cls: `${s.kind === 'today' ? 'today' : 'past'} ${s.value > 0 ? '' : 'zero'}`, tip };
@@ -184,7 +201,7 @@
       body: chart({ cols, top, x, kind: 'week' }) + (split ? `<p class="sess-key">${both('Blocks are 5-hour sessions. Stronger colour = fuller.', 'Blocks: 5-hour sessions')}</p>` : ''),
       card: card([
         totalLine(whole(w.total), w.current ? 'of the weekly limit used' : 'of the weekly limit used that week', 'used'),
-        limitLine(w),
+        forecastLine(w),
       ]),
     };
   }
@@ -197,9 +214,9 @@
     const top = scale(Math.max(...vals, 1));
     const cols = d.hours.map((h) => {
       const r = hourRange(h.start);
-      if (h.kind === 'future') return { h: h.predicted / top, cls: 'pred', tip: `${r} · usually ~${pct(h.predicted)}` };
+      if (h.kind === 'future') return { h: h.predicted / top, cls: 'pred', tip: `${r}\nusually ~${pct(h.predicted)}` };
       if (h.kind === 'none' || h.value == null) return { h: null, cls: 'blank' };
-      return { h: h.value / top, cls: `${h.kind === 'today' ? 'today' : 'past'} ${h.value > 0 ? '' : 'zero'}`, tip: `${r} · ${pct(h.value)}` };
+      return { h: h.value / top, cls: `${h.kind === 'today' ? 'today' : 'past'} ${h.value > 0 ? '' : 'zero'}`, tip: `${r}\n${pct(h.value)} of the weekly limit` };
     });
     const x = [0, 6, 12, 18].map((h) => ({ text: hour(d.day + h * HOUR), pos: h / 24 }));
     const bands = d.windows.map((w) => {
@@ -215,7 +232,7 @@
       card: card([
         // At the limit, lead with that and when it resets (as Week does), not with today's 0%.
         atLimit ? totalLine('100%', 'of the weekly limit used', 'used') : totalLine(pct(d.total) || '0%', d.today ? 'of the weekly limit used today' : 'of the weekly limit used that day', 'used'),
-        atLimit ? limitLine(week) : '',
+        atLimit ? forecastLine(week) : '',
       ]),
     };
   }
@@ -232,17 +249,19 @@
     if (!m.total) return empty('No Claude Code replies on this computer in this week.');
     const sums = m.days.map((d) => d.parts.reduce((a, b) => a + b, 0));
     const top = scale(Math.max(...sums, 1));
+    // Others is always the last legend entry: give it the faintest shade.
+    const shade = (md, i) => `s${md.others ? 3 : i}`;
     const cols = m.days.map((d, i) => {
       const future = w.current && w.slots[i].kind !== 'past' && w.slots[i].kind !== 'today';
       if (future) return { h: null, cls: 'none' };
       const tot = sums[i];
-      if (!tot) return { h: 0, cls: 'past zero', tip: `${date(d.start)} · no replies` };
-      // Others is always the last legend entry: give it the faintest shade.
-      const parts = d.parts.map((p) => p / tot);
-      return { h: tot / top, parts, tip: `${date(d.start)} · ${pct(tot)} of the week’s tokens` };
+      if (!tot) return { h: 0, cls: 'past zero', tip: `${date(d.start)}\nno replies` };
+      const used = m.models.map((md, k) => ({ md, k, v: d.parts[k] || 0 })).filter((p) => p.v > 0);
+      const parts = used.map(({ md, k, v }) => ({ h: v / tot, cls: shade(md, k), tip: `${md.name}\n${date(d.start)} · ${pct(v)} of the week’s tokens` }));
+      return { h: tot / top, parts, tip: `${date(d.start)} · ${pct(tot)} of the week’s tokens\n${used.map((p) => `${p.md.name} ${pct(p.v)}`).join(', ')}` };
     });
     const legend = m.models
-      .map((md, i) => `<div class="stat"><span class="label"><i class="swatch s${md.others ? 3 : i}"></i>${esc(md.name)}</span><span class="value">${esc(pct(md.share))}</span></div>`)
+      .map((md, i) => `<div class="stat"><span class="label"><i class="swatch ${shade(md, i)}"></i>${esc(md.name)}</span><span class="value">${esc(pct(md.share))}</span></div>`)
       .join('');
     return { ...head, body: chart({ cols, top, x, kind: 'week models' }), card: card([`<div class="stats">${legend}</div>`]) };
   }
@@ -283,8 +302,13 @@
     return `<p class="updated ${old ? 'old' : ''}" aria-live="polite">Updated ${esc(ago(u.fetchedAt))}${esc(note)}</p>`;
   }
 
-  /** The forecast in words, the figures, tokens and projects are on the dashboard's Usage page. */
-  const details = () => '<button type="button" class="link more" data-act="details">For more details, open the Usage dashboard</button>';
+  /** Opens the dashboard's Usage page: the figures, tokens and projects are there. */
+  const details = () => `
+        <button type="button" class="dash-card" data-act="details">
+          <span class="dash-card-icon">${icon('usage')}</span>
+          <span class="dash-card-text"><b>Open the Usage dashboard</b><small>${both('More details: tokens, projects, sessions', 'More details')}</small></span>
+          ${chevron('right')}
+        </button>`;
 
   function render() {
     const a = state.account;
