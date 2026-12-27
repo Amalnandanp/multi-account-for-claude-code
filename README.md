@@ -90,7 +90,7 @@ The **Usage** view charts how an account uses its limits. With two or more accou
 - **Limits:** Each card's "More details" shows how much of the 5-hour session and the weekly limit is used, and when each resets.
 - **Weekly pace:** The weekly limit says whether you're using it faster or slower than the week is passing: **Under pace**, **On pace** or **Ahead of pace** (you'd run out before it resets). A tick on the bar marks how much of the week has gone.
 - **Day:** Hour by hour, with the 5-hour session windows of that day shaded.
-- **Week:** One bar per day, from one weekly reset to the next. Today is bright, and dashed bars show the forecast. The total for the week is below.
+- **Week:** One bar per day, from one weekly reset to the next, split into its 5-hour sessions. Today is bright, and dashed bars show the forecast. The total for the week is below.
 - **Models:** Which models used the most tokens this week, read from Claude Code's session files on this computer.
 - **Usage dashboard:** The weekly limit with its forecast and the week before, each day split into its 5-hour sessions, and the tokens of today, 7, 30 or 90 days by model, project, app, skill or effort. It also shows when you use Claude and what the tokens were. Tokens are those of Claude Code on this computer; use on claude.ai and other computers counts towards the limits only.
 
