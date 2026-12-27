@@ -303,7 +303,7 @@
         ${U.card('', `Running total${suffix}`, `${U.legend([{ name: ui.range === 'today' ? 'Today' : `Last ${ui.range} days`, cls: 'ink' }, ...(run.before.some(Boolean) ? [{ name: ui.range === 'today' ? 'Yesterday' : `The ${ui.range} days before`, cls: 'prev' }] : [])])}${chart('race', 'h150 grow', { kind: 'race', name: `Running total of ${M.label}`, slots: span.slots, ...run, tip: (i) => [span.slots[i].title, i < run.now.length ? `ink|So far|${num(run.now[i])}` : '', run.before.some(Boolean) ? `prev|Before|${num(run.before[i])}` : ''].filter(Boolean).join('\n') })}`)}
       </div>
       <div class="ub-row half">
-        ${U.card('', `${second === 'app' ? 'Apps' : 'Projects'}${suffix}`, `<div class="ub-five">${secondList.length ? ranked(secondList, sum, 5) : nothing('Known for about the last 30 days only.')}</div>`)}
+        ${U.card('', `${second === 'app' ? 'Apps' : 'Projects'}${suffix}`, secondList.length ? ranked(secondList, sum, 5) : nothing('Known for about the last 30 days only.'))}
         ${tokens ? U.card('', `What the tokens were${suffix}`, `${madeBar}<ul class="ub-share">${made.map((m) => `<li><i class="key ${m.cls}"></i><span>${m.name}</span>${info(m.tip)}<small>${num(m.v)}</small><b>${share(m.v, tokens)}</b></li>`).join('')}</ul>`) : ''}
       </div>` : ''}`;
   });

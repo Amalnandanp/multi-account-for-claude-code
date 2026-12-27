@@ -88,9 +88,7 @@ body.dashboard.vscode-light .ub, body.dashboard.vscode-light .uc-tip { --lilac: 
 .ub-tile[aria-pressed="true"] { border-color: var(--lilac); background: var(--active-card); }
 .ub-tile > span { color: var(--muted); font-size: 11px; }
 .ub-tile b { font-size: 18px; font-weight: 600; line-height: 24px; }
-/* Room for five names, so the cards below keep their place. The table shows every name: it grows from five to ten rows, then
-   scrolls under its head. The donut's card grows with its names. */
-.ub-five { min-height: 190px; }
+/* The table shows every name: it grows from five to ten rows, then scrolls under its head. */
 .ub-scroll { min-height: 201px; max-height: 371px; margin-top: 2px; overflow: auto; }
 .ub-scroll:focus-visible { outline: 1px solid var(--vscode-focusBorder, var(--lilac)); outline-offset: 1px; }
 .ub-table thead th { position: sticky; top: 0; z-index: 1; background: var(--card); }
