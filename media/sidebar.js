@@ -510,6 +510,18 @@
       </section>`;
   }
 
+  /** A dated tip from the Claude docs. It stays at the bottom of the view while the accounts scroll above it. Closing it closes it in Claude settings too. */
+  function tipCard() {
+    const t = state.tip;
+    if (!t || state.rating || ui.rated || ui.addOpen) return '';
+    return `
+      <div class="tip-dock"><section class="tip-card" aria-labelledby="tip-title">
+        <div class="tip-head">${icon('bulb')}<h2 id="tip-title">Claude tip</h2>${iconBtn('tipClose', t.id, 'close', 'Close this tip')}</div>
+        <p><b>${esc(t.title)}.</b> ${esc(t.text)}${t.link ? ` <button type="button" class="link ext" data-action="tipOpen" data-id="${esc(t.id)}" data-tip="Opens the Claude docs in your browser"><span>Read more</span>${icon('open-external', 'xs')}</button>` : ''}</p>
+        <button type="button" class="link tip-more" data-action="tipShow">${t.more ? `${Number(t.more)} more` : 'Open Claude settings'}</button>
+      </section></div>`;
+  }
+
   /** The New tag on Open Dashboard: true in a release that adds something to the dashboard, false in the others. */
   const DASHBOARD_NEW = true;
   /** Under the accounts: opens the dashboard tab, where there is room for more. */
@@ -612,7 +624,7 @@
     const anyIn = state.accounts.some((a) => a.signedIn);
     const signingIn = state.accounts.filter((a) => a.pending === 'login');
     const main = anyIn
-      ? `<ul class="list" aria-label="Claude accounts">${ordered().map(accountCard).join('')}</ul>${dashboardLink()}${addSection()}${ratingCard()}${menuHtml()}`
+      ? `<ul class="list" aria-label="Claude accounts">${ordered().map(accountCard).join('')}</ul>${dashboardLink()}${addSection()}${ratingCard()}${tipCard()}${menuHtml()}`
       : signingIn.length
         ? `<ul class="list" aria-label="Claude accounts">${signingIn.map(accountCard).join('')}</ul>`
         : emptyState();

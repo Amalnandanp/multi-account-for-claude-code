@@ -125,7 +125,7 @@ const last = (p, type) => [...p.sent].reverse().find((m) => m.type === type);
   assert(/default-src 'none'/.test(html), 'strict CSP');
   assert.strictEqual((html.match(/<script /g) || []).length, (html.match(new RegExp(`<script nonce="${nonce.replace(/[+/=]/g, '\\$&')}" src=`, 'g')) || []).length, 'every script has the nonce and a src');
   assert(!/<script[^>]*>[^<]/.test(html), 'no inline script');
-  for (const f of ['sidebar.css', 'dashboard.css', 'icons.js', 'tooltips.js', 'dropdown.js', 'dashboard.js']) {
+  for (const f of ['sidebar.css', 'dashboard.css', 'icons.js', 'tooltips.js', 'dropdown.js', 'popup.js', 'dashboard.js']) {
     assert(html.includes(f), `loads ${f}`);
     assert(fs.existsSync(path.join(ROOT, 'media', f)), `media/${f} exists`);
   }
@@ -139,8 +139,8 @@ const last = (p, type) => [...p.sent].reverse().find((m) => m.type === type);
   assert.strictEqual(st.section, 'skills');
   assert.strictEqual(st.accountId, 'b', 'defaults to the active account');
   assert.deepStrictEqual(st.accounts.map((a) => a.initials), ['WO', 'PS']);
-  assert.deepStrictEqual(st.sections.map((s) => s.id), SECTIONS.map((s) => s.id));
-  assert.deepStrictEqual(st.sections.filter((s) => !s.later).map((s) => s.id), ['skills', 'connectors', 'plugins'], 'Skills, Connectors and Plugins open so far');
+  assert.deepStrictEqual(st.sections.map((s) => s.id), ['skills', 'connectors', 'plugins', 'claude'], 'only what is built is in the menu');
+  assert.strictEqual(SECTIONS.length, 4);
   assert.strictEqual(st.hasData, false);
 
   const before = p1.sent.length;
@@ -150,7 +150,7 @@ const last = (p, type) => [...p.sent].reverse().find((m) => m.type === type);
   await p1.receive({ type: 'pick', id: 42 });
   await p1.receive(null);
   await p1.receive({ type: 'evil', path: '/etc' });
-  assert.strictEqual(p1.sent.length, before, 'later sections, unknown ids and bad messages change nothing');
+  assert.strictEqual(p1.sent.length, before, 'sections that are not built, unknown ids and bad messages change nothing');
   assert.strictEqual(mem.get(PICK_KEY), undefined);
   await p1.receive({ type: 'nav', id: 'connectors' });
   assert.strictEqual(last(p1, 'state').section, 'connectors', 'Connectors opens from the menu');
@@ -275,7 +275,7 @@ const last = (p, type) => [...p.sent].reverse().find((m) => m.type === type);
     send(state);
     let page = app.innerHTML;
     assert(page.includes('aria-current="page"') && page.includes('>Skills<'), 'Skills is the open section');
-    assert((page.match(/nav-later">Later</g) || []).length === 3, 'everything but Skills and Connectors is marked Later');
+    assert((page.match(/class="nav-item/g) || []).length === 4 && !/>(Usage|History|Settings|Later)</.test(page), 'no items that can not be opened');
     assert(page.includes('Work &lt;b&gt;') && !page.includes('Work <b>'), 'account names are escaped');
     assert(!page.includes('pill active') && page.includes('aria-haspopup="menu"'), 'the picker shows the account, without an Active pill');
     assert(page.includes('Skills for this account will show here.'), 'placeholder until the Skills view is added');
@@ -289,12 +289,12 @@ const last = (p, type) => [...p.sent].reverse().find((m) => m.type === type);
     assert(app.innerHTML.includes('<p class="probe">&lt;7&gt;</p>'), 'section data reaches its renderer');
     send({ type: 'section', id: 'skills', accountId: 'c', data: { n: 'other' }, loading: false });
     assert(!app.innerHTML.includes('other'), "another account's data is not shown");
-    // Clicks: Later items do nothing, the picker opens a menu, a pick is sent.
+    // Clicks: disabled items do nothing, the picker opens a menu, a pick is sent.
     const target = (dataset, attrs = {}) => ({ closest: (sel) => (sel === '[data-act]' ? { dataset, getAttribute: (k) => attrs[k] || null } : null) });
     app.querySelector = (sel) => (sel === '.dash' ? { contains: () => true } : null);
     const click = (t) => handlers.app.click.forEach((f) => f({ target: t }));
     click(target({ act: 'nav', id: 'usage' }, { 'aria-disabled': 'true' }));
-    assert.strictEqual(posted.length, 0, 'a Later item sends nothing');
+    assert.strictEqual(posted.length, 0, 'a disabled item sends nothing');
     click(target({ act: 'menu' }));
     assert(app.innerHTML.includes('role="menu"'), 'the picker menu opens');
     click(target({ act: 'pick', id: 'c' }));
@@ -330,6 +330,68 @@ const last = (p, type) => [...p.sent].reverse().find((m) => m.type === type);
     send({ ...state, accounts: [] , accountId: '' });
     assert(app.innerHTML.includes('Add an account in the side panel'), 'no accounts: a pointer to the side panel');
     console.log('PASS the webview draws the menu, picker and section, escapes names and sends the right messages');
+  }
+
+  // ---------- confirmations go away by themselves ----------
+  {
+    const vm = require('vm');
+    let note = null, seen, timer = null, clicks = 0, moved;
+    const make = (text, id) => ({ textContent: text, hover: false, focus: false, matches() { return this.hover; }, contains() { return this.focus; }, querySelector: (sel) => (sel === '[data-id]' ? (id ? { dataset: { id } } : null) : { click: () => (clicks++, (note = null), seen()) }) });
+    const app = { addEventListener() {}, querySelector: (sel) => (sel === '.sk-note-bar .sk-change-ok' ? note : null), querySelectorAll: () => [] };
+    vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'media', 'dashboard.js'), 'utf8'), {
+      window: { addEventListener() {}, ICONS: {}, MutationObserver: function (f) { seen = f; this.observe = () => {}; } },
+      document: { getElementById: () => app, addEventListener: (t, f) => t === 'pointermove' && (moved = f), activeElement: null },
+      setTimeout: (f, ms) => (timer = { f, ms }), clearTimeout: () => (timer = null),
+      acquireVsCodeApi: () => ({ postMessage() {}, setState() {} }),
+    });
+    const show = (n) => ((note = n), seen());
+    const go = () => { const t = timer; timer = null; t.f(); };
+    show(make('Saved', '1'));
+    const first = timer;
+    seen();
+    assert(first.ms === 10000 && timer === first, 'a redraw does not start the time again');
+    show(make('Saved', '2'));
+    assert(timer !== first, 'the next change does');
+    note.hover = true;
+    go();
+    assert(!clicks && timer, 'waits while the mouse is on it');
+    note.hover = false;
+    note.focus = true;
+    go();
+    assert(!clicks && timer, 'and while Undo has the keyboard');
+    note.focus = false;
+    moved();
+    go();
+    assert(!clicks && timer, 'and while the mouse moves');
+    show(make('x'.repeat(200)));
+    assert(timer.ms > 15000 && timer.ms <= 20000, 'a long one stays longer');
+    const later = make('Later');
+    show(later);
+    later.hover = false;
+    await new Promise((r) => setTimeout(r, 850));
+    go();
+    assert(clicks === 1 && !timer, 'closed as if × was clicked');
+    show(null);
+    assert(!timer, 'an error (not .sk-change-ok) has no timer');
+    for (const f of fs.readdirSync(path.join(ROOT, 'media')).filter((x) => x.endsWith('.js'))) {
+      const js = fs.readFileSync(path.join(ROOT, 'media', f), 'utf8');
+      if (f !== 'dashboard.js' && js.includes('sk-note-bar" role')) assert(/data-act="[a-z]+-note-close"/.test(js), `${f}: its message can be closed`);
+    }
+    console.log('PASS confirmations go away by themselves, unless you are using them');
+  }
+
+  // Every question before something is done is the same pop-up, with a button that changes nothing (media/popup.js).
+  {
+    let questions = 0;
+    for (const f of fs.readdirSync(path.join(ROOT, 'media')).filter((x) => /^(claude-settings|connectors|plugins|skills.*)\.js$/.test(x))) {
+      const js = fs.readFileSync(path.join(ROOT, 'media', f), 'utf8');
+      assert(!/<(?!dialog)[a-z]+[^>]*role="alertdialog"/.test(js), `${f}: no question as a card`);
+      const asks = js.split('<dialog class="sk-dialog sk-confirm"').slice(1);
+      questions += asks.length;
+      for (const q of asks) assert(/^[^>]*role="alertdialog" data-own="ask" data-key="/.test(q) && /data-cancel|\$\{body\}/.test(q.split('</dialog>')[0]), `${f}: a question can be cancelled`);
+    }
+    assert.strictEqual(questions, 11);
+    console.log('PASS every question is a pop-up with Cancel');
   }
 
   // ---------- wiring in the extension and the manifest ----------

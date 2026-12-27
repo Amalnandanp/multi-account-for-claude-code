@@ -1,5 +1,6 @@
 // One menu design for every drop-down in the dashboard: a <select> keeps its value, label and `change` event, but opens
-// our own .menu (as the account picker does) instead of the system's list. An option's data-tip becomes its tooltip.
+// our own .menu (as the account picker does) instead of the system's list. An option's data-tip becomes its tooltip, and its
+// data-note a second line that says what the choice does.
 (function () {
   'use strict';
   const EDGE = 8;
@@ -7,7 +8,7 @@
   let menu = null;
   let owner = null;
 
-  const items = () => (menu ? [...menu.querySelectorAll('button')] : []);
+  const items = () => (menu ? [...menu.querySelectorAll('button:not(:disabled)')] : []);
 
   function close(refocus) {
     if (!menu) return;
@@ -53,15 +54,24 @@
       b.setAttribute('role', 'option');
       b.setAttribute('aria-selected', String(o.selected));
       b.dataset.value = o.value;
+      b.disabled = o.disabled;
       if (o.dataset.tip) {
         b.dataset.tip = o.dataset.tip;
         b.dataset.tipWide = '';
       }
       b.textContent = o.textContent;
+      if (o.dataset.note) {
+        const n = document.createElement('span');
+        n.className = 'dd-note';
+        n.textContent = o.dataset.note;
+        b.appendChild(n);
+      }
       menu.appendChild(b);
     }
     document.body.appendChild(menu);
     place();
+    const current = menu.querySelector('[aria-selected="true"]');
+    if (current && current.offsetTop + current.offsetHeight > menu.clientHeight) menu.scrollTop = current.offsetTop - 4; // a long list opens at the choice
     // With the mouse nothing looks pointed at yet; with the keyboard the current choice has the focus.
     (byKey ? menu.querySelector('[aria-selected="true"]') || items()[0] || menu : menu).focus({ preventScroll: true });
   }

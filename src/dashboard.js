@@ -1,5 +1,5 @@
 // Dashboard: Account Hub in one editor tab, for things the side panel has no room for. A left menu of sections
-// (Skills so far; the others show as Later) and an account picker in the header.
+// and an account picker in the header.
 //
 // Sections that show data register a loader with registerSection(id, { load }). load(account, { force }) gets the
 // picked account ({ id, label, configDir, folder }) and returns the section's data (anything JSON can carry); the
@@ -11,16 +11,14 @@ const crypto = require('crypto');
 const VIEW_TYPE = 'claudeMultiAccount.dashboard';
 const PICK_KEY = 'dashboard.accountId';
 
-/** The left menu, top to bottom. `later` items show in the menu but can't be opened yet. */
+/** The left menu, top to bottom. A section is added here once it is built. */
 const SECTIONS = [
   { id: 'skills', label: 'Skills', icon: 'sparkle' },
   { id: 'connectors', label: 'Connectors', icon: 'plug' },
   { id: 'plugins', label: 'Plugins', icon: 'package' },
-  { id: 'usage', label: 'Usage', icon: 'usage', later: true },
-  { id: 'history', label: 'History', icon: 'history', later: true },
-  { id: 'settings', label: 'Settings', icon: 'settings', later: true, divider: true },
+  { id: 'claude', label: 'Claude settings', icon: 'toggles' },
 ];
-const isLive = (id) => SECTIONS.some((s) => s.id === id && !s.later);
+const isLive = (id) => SECTIONS.some((s) => s.id === id);
 const DEFAULT_SECTION = 'skills';
 
 /** Two letters: the first letters of the first two words, or the first two letters of a single word (as in the sidebar). */
@@ -130,7 +128,7 @@ class Dashboard {
     return {
       type: 'state',
       section: this.section,
-      sections: SECTIONS.map(({ id, label, icon, later, divider }) => ({ id, label, icon, later: !!later, divider: !!divider })),
+      sections: SECTIONS.map(({ id, label, icon }) => ({ id, label, icon })),
       accounts: list.map((a) => ({ id: a.id, label: a.label, initials: initials(a.label), active: !!a.active })),
       accountId: acc ? acc.id : '',
       hasData: this.sections.has(this.section),
@@ -225,6 +223,7 @@ class Dashboard {
 ${script('icons.js')}
 ${script('tooltips.js')}
 ${script('dropdown.js')}
+${script('popup.js')}
 ${script('dashboard.js')}
 ${this.scripts.map(script).join('\n')}
 </body>

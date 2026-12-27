@@ -125,12 +125,6 @@
     const b = (act, label, ic, more = '') => `<button type="button" class="btn ${more || 'ghost'}" data-act="plugins-${act}" data-id="${esc(r.key)}" aria-label="${esc(`${label} ${r.title}`)}">${ic ? icon(ic, 'xs') : ''}${label}</button>`;
     let end;
     if (r.busy) end = `<div class="btns">${working(r, v)}</div>`;
-    else if (ui.confirm === r.key && r.canChange) end = `
-      <div class="cn-confirm" role="alertdialog" aria-labelledby="pg-confirm-t" aria-describedby="pg-confirm-d">
-        <p id="pg-confirm-t"><b>Uninstall ${esc(r.title)} from ${esc(where)}?</b></p>
-        <p id="pg-confirm-d" class="muted">${has ? `Its ${esc(has)} go with it. ` : ''}${r.project ? "It is also taken out of the project's settings." : 'Your other accounts keep theirs.'} Its saved data is kept.</p>
-        <div class="btns"><button type="button" class="btn remove" data-act="plugins-uninstall-yes" data-id="${esc(r.key)}">Uninstall</button>${r.on && r.canSet ? `<button type="button" class="btn ghost" data-act="plugins-set" data-id="${esc(r.key)}">Turn off instead</button>` : ''}<button type="button" class="btn ghost" data-act="plugins-uninstall-no" data-id="${esc(r.key)}">Cancel</button></div>
-      </div>`;
     else {
       const l = [
         r.canSet ? b('set', r.on ? 'Turn off' : 'Turn on', '', r.on ? '' : 'pg-on') : '',
@@ -139,6 +133,12 @@
         r.group === 'claudeai' ? `<button type="button" class="btn ghost" data-act="plugins-manage" data-id="details">${icon('open-external', 'xs')}Manage on claude.ai</button>` : '',
       ].join('');
       end = l && `<div class="btns">${l}</div>`;
+      if (ui.confirm === r.key && r.canChange) end += `
+      <dialog class="sk-dialog sk-confirm" role="alertdialog" data-own="ask" data-key="uninstall" aria-labelledby="pg-confirm-t" aria-describedby="pg-confirm-d">
+        <h2 id="pg-confirm-t">Uninstall ${esc(r.title)} from ${esc(where)}?</h2>
+        <p id="pg-confirm-d" class="muted">${has ? `Its ${esc(has)} go with it. ` : ''}${r.project ? "It is also taken out of the project's settings." : 'Your other accounts keep theirs.'} Its saved data is kept.</p>
+        <div class="btns sk-dialog-btns"><button type="button" class="btn ghost" data-act="plugins-uninstall-no" data-id="${esc(r.key)}" data-cancel>Cancel</button>${r.on && r.canSet ? `<button type="button" class="btn ghost" data-act="plugins-set" data-id="${esc(r.key)}">Turn off instead</button>` : ''}<button type="button" class="btn remove" data-act="plugins-uninstall-yes" data-id="${esc(r.key)}">Uninstall</button></div>
+      </dialog>`;
     }
     return `
       <div class="sk-details cn-details">
@@ -514,7 +514,6 @@
         e.preventDefault();
         return update();
       }
-      if (ui.tab === 'mine' && ui.confirm) return cancel();
       if (act !== 'plugins-search' && act !== 'plugins-find' && (ui.tab === 'discover' ? ui.found : ui.selected)) return close();
       return;
     }

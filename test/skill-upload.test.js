@@ -139,7 +139,7 @@ function unzip(buf) {
   assert(html.includes('Not there yet') && html.includes('data-act="skills-upload-ask"'));
   assert(draw({ ...asked, uploading: undefined, signedOut: { syncedAt: 0 } }).includes('Not there at the last sync'));
   html = draw(asked);
-  assert(html.includes('Upload /notes to claude.ai?') && html.includes('Sign in there as <b>Wo&lt;rk</b>') && html.includes('hold a password or key: .env.') && html.includes('All 4 files go') && !html.includes('skills-upload-ask"'));
+  assert(html.includes('Upload /notes to claude.ai?') && html.includes('Sign in there as <b>Wo&lt;rk</b>') && html.includes('hold a password or key: .env.') && html.includes('All 4 files go') && /<dialog class="sk-dialog sk-confirm"/.test(html));
   html = draw(ready);
   assert(html.includes('notes.zip is ready') && html.includes('data-act="skills-upload-show"') && html.includes('>Done<'));
   assert(draw({ ...asked, uploading: { ...asked.uploading, failed: true } }).includes("The ZIP couldn&#39;t be made"));

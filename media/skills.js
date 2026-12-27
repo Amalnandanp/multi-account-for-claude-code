@@ -35,7 +35,7 @@
   const SOURCE_ORDER = ['project', 'enterprise', 'claudeai', 'plugin', 'personal'];
 
   /** What the person has picked; kept while the tab is open. */
-  const ui = { q: '', source: 'all', state: 'all', sort: 'source', open: {}, found: {}, foundFor: '', selected: '', scope: 'account', scopeFor: {}, checked: new Set(), note: null, noteId: 0, tab: '', context: '', models: {}, newPlace: '', uninstall: '', pluginBusy: '', focusRemove: false, focusUpload: false, focusUse: false };
+  const ui = { q: '', source: 'all', state: 'all', sort: 'source', open: {}, found: {}, foundFor: '', selected: '', scope: 'account', scopeFor: {}, checked: new Set(), note: null, noteId: 0, tab: '', context: '', models: {}, newPlace: '', uninstall: '', pluginBusy: '' };
   const CONTEXT_LABEL = { '200k': '200k tokens', '400k': '400k tokens', '1m': '1M tokens' };
   /** "1M tokens", "200k tokens". */
   const tokens = (n) => `${n >= 1e6 ? `${Math.round(n / 1e4) / 100}M` : `${Math.round(n / 100) / 10}k`} tokens`;
@@ -609,22 +609,23 @@
     const all = d.skills.filter((x) => x.source === 'plugin' && x.plugin === s.plugin);
     const name = s.pluginLabel || s.plugin;
     const busy = ui.pluginBusy ? ' disabled' : '';
+    let question = '';
     if (ui.uninstall === s.key) {
       const short = all.map((x) => x.name.split(':').pop());
       const p = s.pluginParts || {};
       const more = [p.agents ? `${count(p.agents)} agent${p.agents === 1 ? '' : 's'}` : '', p.hooks ? 'its hooks' : '', p.connectors ? 'its connectors' : ''].filter(Boolean);
-      return `
-      <section class="sk-plugin sk-ask" role="alertdialog" aria-labelledby="sk-un-t">
-        <h3 id="sk-un-t" class="bad">${icon('alert', 'sm')}<span>Uninstall the ${esc(name)} plugin from ${s.pluginHere === 'project' ? 'this project' : esc(view.account.label)}?</span></h3>
+      question = `
+      <dialog class="sk-dialog sk-confirm" role="alertdialog" data-own="ask" data-key="uninstall" aria-labelledby="sk-un-t">
+        <h2 id="sk-un-t" class="bad">${icon('alert', 'sm')}<span>Uninstall the ${esc(name)} plugin from ${s.pluginHere === 'project' ? 'this project' : esc(view.account.label)}?</span></h2>
         <p>This removes everything that came with it:</p>
         <ul><li>${count(all.length)} skill${all.length === 1 ? '' : 's'}: ${esc(short.slice(0, 5).join(', '))}${short.length > 5 ? ` and ${count(short.length - 5)} more` : ''}</li>${more.map((m) => `<li>${esc(m)}</li>`).join('')}</ul>
         <p class="muted">${s.pluginHere === 'project' ? "It is also taken out of the project's settings." : 'Other accounts keep it.'} Its saved data is kept. You can install it again in Discover plugins.</p>
-        <div class="btns">
-          <button type="button" class="btn remove" data-act="skills-plugin" data-do="uninstall" data-id="${esc(s.key)}"${busy}>Uninstall</button>
+        <div class="btns sk-dialog-btns">
+          <button type="button" class="btn ghost" data-act="skills-plugin-cancel" data-cancel>Cancel</button>
           <button type="button" class="btn ghost" data-act="skills-plugin" data-do="disable" data-id="${esc(s.key)}"${busy}>Turn off instead</button>
-          <button type="button" class="btn ghost" data-act="skills-plugin-cancel">Cancel</button>
+          <button type="button" class="btn remove" data-act="skills-plugin" data-do="uninstall" data-id="${esc(s.key)}"${busy}>Uninstall</button>
         </div>
-      </section>`;
+      </dialog>`;
     }
     return `
       <section class="sk-plugin" aria-label="${esc(name)} plugin">
@@ -634,7 +635,7 @@
           <button type="button" class="btn ghost" data-act="skills-plugin" data-do="disable" data-id="${esc(s.key)}"${busy}>${ui.pluginBusy ? 'Working…' : 'Turn off plugin'}</button>
           <button type="button" class="btn ghost sk-delete" data-act="skills-plugin-ask" data-id="${esc(s.key)}"${busy}>${icon('trash', 'xs')}Uninstall plugin</button>
         </div>
-      </section>`;
+      </section>${question}`;
   }
 
   /** Delete for a personal skill: asks first, naming the accounts that lose it (data.removing, from the host). */
@@ -645,16 +646,16 @@
     const what = r.stays ? 'Its folder is linked from another place and stays there.' : 'Its folder goes to the Trash, so you can put it back.';
     const btn = (all, label, main) => `<button type="button" class="btn ${main ? 'remove' : 'ghost sk-delete'}" data-act="skills-remove" data-do="${all ? 'all' : 'here'}" data-id="${esc(s.key)}">${esc(label)}</button>`;
     return `
-      <section class="sk-plugin sk-ask" role="alertdialog" aria-labelledby="sk-rm-t">
-        <h3 id="sk-rm-t" class="bad">${icon('alert', 'sm')}<span>Delete /${esc(s.name)}${many ? '' : ` from ${esc(view.account.label)}`}?</span></h3>
+      <dialog class="sk-dialog sk-confirm" role="alertdialog" data-own="ask" data-key="delete" aria-labelledby="sk-rm-t">
+        <h2 id="sk-rm-t" class="bad">${icon('alert', 'sm')}<span>Delete /${esc(s.name)}${many ? '' : ` from ${esc(view.account.label)}`}?</span></h2>
         ${many ? `<p>${count(r.labels.length)} accounts use this one copy: ${esc(r.labels.join(', '))}.${r.here ? '' : ' Deleting it takes it out of all of them.'}</p>` : ''}
         <p class="muted">${r.here ? `Only ${esc(view.account.label)}: the other accounts keep it. All accounts: ${what.charAt(0).toLowerCase()}${what.slice(1)}` : what}${s.onClaude ? ' The copy on claude.ai stays.' : ''}</p>
-        <div class="btns">
-          ${r.here ? btn(false, `Only ${view.account.label}`, true) + btn(true, 'All accounts') : btn(true, many ? 'Delete from all' : 'Delete', true)}
+        <div class="btns sk-dialog-btns">
+          <button type="button" class="btn ghost" data-act="skills-remove-cancel" data-cancel>Cancel</button>
           ${canSet(s) && s.state !== 'off' ? `<button type="button" class="btn ghost" data-act="skills-remove-off" data-id="${esc(s.key)}">Turn off instead</button>` : ''}
-          <button type="button" class="btn ghost" data-act="skills-remove-cancel">Cancel</button>
+          ${r.here ? btn(true, 'All accounts') + btn(false, `Only ${view.account.label}`, true) : btn(true, many ? 'Delete from all' : 'Delete', true)}
         </div>
-      </section>`;
+      </dialog>`;
   }
 
   /** Use in chat for a skill the active account doesn't have: copy it there, use that account's own, or switch (data.using). */
@@ -673,18 +674,17 @@
     const btn = (how, label, main) => `<button type="button" class="btn${main ? '' : ' ghost'}" data-act="skills-use-how" data-do="${how}" data-id="${esc(s.key)}">${esc(label)}</button>`;
     const first = u.state === 'missing' ? btn('copy', `Copy to ${u.label}`, true) : u.state === 'differs' ? btn('theirs', `Use ${u.label}'s`, true) : '';
     return `
-      <section class="sk-plugin sk-ask sk-use" role="group" aria-labelledby="sk-use-t">
-        <h3 id="sk-use-t">${icon('question', 'sm')}<span>${esc(title)}</span></h3>
+      <dialog class="sk-dialog sk-confirm" role="alertdialog" data-own="ask" data-key="use" aria-labelledby="sk-use-t">
+        <h2 id="sk-use-t">${icon('question', 'sm')}<span>${esc(title)}</span></h2>
         <p>${esc(text)}</p>
         ${u.canSwitch ? `<p class="muted">If you switch to ${esc(own)}, click Use in chat again after that.</p>` : ''}
-        <div class="btns">${first}${u.canSwitch ? btn('switch', `Switch to ${own}`, !first) : ''}${btn('cancel', 'Cancel')}</div>
-      </section>`;
+        <div class="btns sk-dialog-btns">${btn('cancel', 'Cancel').replace('<button', '<button data-cancel')}${u.canSwitch ? btn('switch', `Switch to ${own}`, !first) : ''}${first}</div>
+      </dialog>`;
   }
 
   /** Where the skill is, each place with its own buttons: this computer, and claude.ai for the person's own skills. */
   function placesBlock(s, d, esc, icon) {
-    if (s.canRemove && d.canRemove && d.removing && d.removing.key === s.key) return removeBlock(s, d, esc, icon);
-    if (s.canUpload && d.uploading && d.uploading.key === s.key) return uploadBlock(s, d, esc, icon);
+    const question = s.canRemove && d.canRemove && d.removing && d.removing.key === s.key ? removeBlock(s, d, esc, icon) : s.canUpload && d.uploading && d.uploading.key === s.key ? uploadBlock(s, d, esc, icon) : '';
     const del = (attrs, label) => `<button type="button" class="btn ghost sk-delete" ${attrs} aria-label="${esc(label)}">`;
     const short = s.name.split(':').pop();
     const there = `Opens your skills on claude.ai in the browser. Sign in there as ${view.account.label}, open the menu of ${short} and choose Delete. ${s.uploaded ? 'Then click Sync now above the list.' : 'The copy on this computer stays.'}`;
@@ -705,7 +705,7 @@
           ${s.canRemove && d.canRemove ? `${del(`data-act="skills-remove-ask" data-id="${esc(s.key)}"`, 'Delete from this computer')}${icon('trash', 'xs')}Delete</button>` : ''}
         </div>
         ${cloud ? `<div class="sk-at">${cloud}</div>` : ''}
-      </section>`;
+      </section>${question}`;
   }
 
   /** Sync now, or that it is syncing. '' when Claude Code can't sync this account. */
@@ -725,21 +725,21 @@
   function uploadBlock(s, d, esc, icon) {
     const u = d.uploading;
     const steps = '<b>+</b>, <b>Create skill</b>, <b>Upload a skill</b>';
-    const close = (label) => `<button type="button" class="btn ghost" data-act="skills-upload-cancel">${label}</button>`;
+    const close = (label) => `<button type="button" class="btn ghost" data-act="skills-upload-cancel" data-cancel>${label}</button>`;
     const warn = (label, text) => `<p class="sk-callout warn">${icon('alert', 'xs')}<span><b>${esc(label)}.</b> ${esc(text)}</span></p>`;
     const block = (title, body) => `
-      <section class="sk-plugin sk-ask sk-upload" role="group" aria-labelledby="sk-up-t">
-        <h3 id="sk-up-t">${icon(u.problems.length ? 'alert' : u.zip ? 'check' : 'question', 'sm')}<span>${esc(title)}</span></h3>
+      <dialog class="sk-dialog sk-confirm" role="alertdialog" data-own="ask" data-key="upload-${u.problems.length ? 'fix' : u.zip ? 'ready' : 'ask'}" aria-labelledby="sk-up-t">
+        <h2 id="sk-up-t">${icon(u.problems.length ? 'alert' : u.zip ? 'check' : 'question', 'sm')}<span>${esc(title)}</span></h2>
         ${body}
-      </section>`;
+      </dialog>`;
     if (u.problems.length) {
       return block('Fix this before you upload', `${u.problems.map((p) => warn(p.label, p.text)).join('')}
-        <div class="btns">${s.review ? `<button type="button" class="btn" data-act="skills-review" data-id="${esc(s.key)}">${icon('book', 'xs')}Review</button>` : ''}<button type="button" class="btn ghost" data-act="skills-open" data-id="${esc(s.key)}">${icon('open-external', 'xs')}Open SKILL.md</button>${close('Cancel')}</div>`);
+        <div class="btns sk-dialog-btns">${close('Cancel')}<button type="button" class="btn ghost" data-act="skills-open" data-id="${esc(s.key)}">${icon('open-external', 'xs')}Open SKILL.md</button>${s.review ? `<button type="button" class="btn" data-act="skills-review" data-id="${esc(s.key)}">${icon('book', 'xs')}Review</button>` : ''}</div>`);
     }
     if (u.zip) {
       return block(`${u.zip} is ready`, `<p>It's in ${esc(u.folder)}. On claude.ai, signed in as ${esc(view.account.label)}, choose ${steps} and pick it.</p>
         <p class="muted">${d.sync ? 'After that, click Sync now to see it here.' : 'The skill shows as uploaded here the next time Claude Code syncs.'}</p>
-        <div class="btns"><button type="button" class="btn" data-act="skills-upload-show">${icon('folder', 'xs')}Show ZIP</button><button type="button" class="btn ghost" data-act="skills-uploads">${icon('open-external', 'xs')}Open claude.ai</button>${syncBtn(d, icon, 'btn ghost')}${close('Done')}</div>`);
+        <div class="btns sk-dialog-btns">${close('Done')}${syncBtn(d, icon, 'btn ghost')}<button type="button" class="btn ghost" data-act="skills-uploads">${icon('open-external', 'xs')}Open claude.ai</button><button type="button" class="btn" data-act="skills-upload-show">${icon('folder', 'xs')}Show ZIP</button></div>`);
     }
     const files = `${u.files === 1 ? 'Only SKILL.md goes' : `All ${count(u.files)} files go`} in the ZIP.${u.skipped ? ` ${count(u.skipped)} link${u.skipped === 1 ? '' : 's'} to other places ${u.skipped === 1 ? 'is' : 'are'} left out.` : ''}`;
     return block(`Upload /${s.name} to claude.ai?`, `${u.failed ? warn("The ZIP couldn't be made", 'Check that your Downloads folder can be written to, then try again.') : ''}
@@ -750,7 +750,7 @@
         </ol>
         ${u.private.length ? warn('Look at these first', `They may hold a password or key: ${u.private.join(', ')}${u.privateMore ? ` and ${u.privateMore} more` : ''}.`) : ''}
         <p class="muted">${files}</p>
-        <div class="btns"><button type="button" class="btn" data-act="skills-upload" data-id="${esc(s.key)}">Make ZIP and open claude.ai</button>${close('Cancel')}</div>`);
+        <div class="btns sk-dialog-btns">${close('Cancel')}<button type="button" class="btn" data-act="skills-upload" data-id="${esc(s.key)}">Make ZIP and open claude.ai</button></div>`);
   }
 
   /** Installed plugins that are turned off have no skills in the list: named here, with a way back. */
@@ -994,32 +994,11 @@
   function mounted(root) {
     if (!root || !root.querySelectorAll) return;
     fitIcons(root);
-    if (ui.focusUse) {
-      const b = root.querySelector && root.querySelector('.sk-use .btn');
-      if (b) {
-        ui.focusUse = false;
-        b.focus();
-      }
-    }
     if (ui.focusFind) {
       const b = root.querySelector && root.querySelector('[data-act="discover-q"]');
       if (b || ui.tab !== 'discover') ui.focusFind = false;
       // After the redraw has put the focus back where it was.
       if (b) setTimeout(() => b.isConnected && b.focus({ preventScroll: true }));
-    }
-    if (ui.focusUpload) {
-      const b = root.querySelector && root.querySelector('.sk-upload .btn');
-      if (b) {
-        ui.focusUpload = false;
-        b.focus();
-      }
-    }
-    if (ui.focusRemove) {
-      const b = root.querySelector && root.querySelector('[data-act="skills-remove-cancel"]');
-      if (b) {
-        ui.focusRemove = false;
-        b.focus();
-      }
     }
     if (window.SkillsDiscover && window.SkillsDiscover.mounted) window.SkillsDiscover.mounted(root);
     const dialog = root.querySelector && root.querySelector('.sk-dialog:not([data-own])');
@@ -1182,11 +1161,9 @@
       return update();
     }
     if (act === 'skills-remove-ask') {
-      ui.focusRemove = true;
       return view.post({ type: 'skills:remove-ask', key });
     }
     if (act === 'skills-upload-ask' || act === 'skills-upload') {
-      ui.focusUpload = true;
       return view.post({ type: act === 'skills-upload' ? 'skills:upload' : 'skills:upload-ask', key });
     }
     if (act === 'skills-upload-cancel') return view.post({ type: 'skills:upload-ask' });
@@ -1201,10 +1178,7 @@
     }
     if (act === 'skills-plugin-ask' || act === 'skills-plugin-cancel') {
       ui.uninstall = act === 'skills-plugin-ask' ? key : '';
-      update();
-      const b = document.querySelector(`.dash-body [data-act="${ui.uninstall ? 'skills-plugin-cancel' : 'skills-plugin-ask'}"]`);
-      if (b) b.focus();
-      return;
+      return update();
     }
     if (act === 'skills-plugin') {
       const doing = el.dataset.do;
@@ -1218,8 +1192,6 @@
     if (act === 'skills-open') return view.post({ type: 'skills:open', key });
     if (act === 'skills-reveal') return view.post({ type: 'skills:reveal', key });
     if (act === 'skills-use') {
-      const s = view.data.skills.find((x) => x.key === key);
-      ui.focusUse = !!(s && s.chatOn);
       return view.post({ type: 'skills:use', key });
     }
     if (act === 'skills-use-how') return view.post({ type: 'skills:use-how', key, how: el.dataset.do });

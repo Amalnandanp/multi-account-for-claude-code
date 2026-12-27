@@ -131,7 +131,7 @@ link(at(work, 'lent'), at(side, 'lent'));
   let html = draw({ ...page, removing: undefined });
   assert(html.includes('data-act="skills-remove-ask"') && !html.includes('alertdialog'));
   html = draw(page);
-  assert(html.includes('Delete /outside from Wo&lt;rk?') && html.includes('stays there') && html.includes('Turn off instead') && !html.includes('data-act="skills-remove-ask"'));
+  assert(html.includes('Delete /outside from Wo&lt;rk?') && html.includes('stays there') && html.includes('Turn off instead') && /<dialog class="sk-dialog sk-confirm"/.test(html));
   html = draw({ ...page, removing: { key: k, labels: ['Work', 'Side'], here: true, stays: false } });
   assert(html.includes('2 accounts use this one copy: Work, Side.') && html.includes('>Only Wo&lt;rk<') && html.includes('>All accounts<'));
   click({ act: 'skills-remove', do: 'here', id: k });
