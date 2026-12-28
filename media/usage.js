@@ -332,7 +332,7 @@
     else if (state.view === 'models' && state.week) v = { ...modelsView(state.week, state.models), nav: state.week, unit: 'week' };
     else if (state.week) v = { ...weekView(state.week), nav: state.week, unit: 'week' };
     if (!v) {
-      const msg = state.usage && state.usage.updating ? 'Getting usage from Claude Code…' : 'No usage saved yet. Press refresh, or use Claude Code with this account.';
+      const msg = state.usage && state.usage.updating ? 'Getting usage from Claude Code…' : state.usage && state.usage.noWeek ? 'Claude Code gives no weekly limit for this account, so there is no week to show.' : 'No usage saved yet. Press refresh, or use Claude Code with this account.';
       app.innerHTML = `<div class="hist">${top}<p class="muted">${msg}</p></div>`;
       return;
     }

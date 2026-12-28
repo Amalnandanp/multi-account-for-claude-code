@@ -9,8 +9,8 @@ Module._load = function (r, ...a) { return r === 'vscode' ? stub : load.call(thi
 const m = new Module(SRC, null);
 m.filename = SRC;
 m.paths = Module._nodeModulePaths(path.dirname(SRC));
-m._compile(`${fs.readFileSync(SRC, 'utf8')}\nmodule.exports.__t={planName,accountInfo,usageOf,cardUsage,topLimit,statusUsage};`, SRC);
-const { planName, accountInfo, usageOf, cardUsage, topLimit, statusUsage } = m.exports.__t;
+m._compile(`${fs.readFileSync(SRC, 'utf8')}\nmodule.exports.__t={planName,accountInfo,usageOf,cardUsage,topLimit,statusUsage,noLimitsNote,canUse,resetAlerts,resetName,loginState};`, SRC);
+const { planName, accountInfo, usageOf, cardUsage, topLimit, statusUsage, noLimitsNote, resetAlerts, resetName, loginState } = m.exports.__t;
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'plans-'));
 const acc = { id: 'x', label: 'X', configDir: dir };
@@ -55,8 +55,35 @@ assert.strictEqual(write(...ULTRA, [session(30, at(2)), week]).card.five.percent
 for (const type of ['claude_pro', 'claude_max', 'claude_team', 'claude_enterprise']) assert.strictEqual(write(type, '', [session(0, null), week]).card.five.percent, 0, `${type}: a session that has not started still shows`);
 console.log('PASS Ultra shows no 5-hour limit unless Claude Code gives one; other plans keep it');
 
+// Every mix of limits a plan can have, through the card's own drawing code.
+const names = (c) => c && [c.five && 'five', c.weekly && 'weekly', ...c.others.map((l) => l.name)].filter(Boolean);
+const teamWeek = { kind: 'team_weekly', percent: 100, resets_at: at(50) };
+const teamDay = { kind: 'team_daily', percent: 80, resets_at: at(5) };
+for (const [who, type, limits, want] of [
+  ['Free, session only', 'claude_free', [session(20, at(2))], ['five']],
+  ['Pro', 'claude_pro', [session(20, at(2)), week], ['five', 'weekly']],
+  ['Max with Fable', 'claude_max', [session(20, at(2)), week, fable], ['five', 'weekly', 'Weekly Fable limit']],
+  ['Team with shared limits', 'claude_team', [session(20, at(2)), week, teamWeek, teamDay], ['five', 'weekly', 'Weekly team limit', 'Team daily limit']],
+  ['Enterprise with seats', 'claude_enterprise', [session(20, at(2)), week, fable], ['five', 'weekly', 'Weekly Fable limit']],
+  ['only a model limit', 'claude_enterprise', [fable], ['Weekly Fable limit']],
+  ['billed by use', 'claude_enterprise', [], null],
+]) assert.deepStrictEqual(names(write(type, '', limits).card), want, who);
+let r = write('claude_enterprise', '', []);
+assert.strictEqual(noLimitsNote(acc, r.info), 'Claude Code gives no usage limits for this plan.');
+r = write('claude_pro', '', [week]);
+assert.strictEqual(noLimitsNote(acc, r.info), '');
+loginState.set('x', { signedInWith: { value: 'API key' } });
+assert(/Claude subscriptions/.test(noLimitsNote(acc, r.info)), 'an API key has no plan limits');
+loginState.delete('x');
+const full = [{ ...fable, percent: 100 }, { ...fable, percent: 100, scope: { model: { display_name: 'Opus' } } }, teamDay];
+const { record } = resetAlerts({}, write('claude_max', '', full).usage.limits);
+assert.deepStrictEqual(Object.keys(record).map(resetName), ['weekly Fable limit', 'weekly Opus limit'], 'two model limits are kept apart');
+assert.strictEqual(resetName('team_daily'), 'team daily limit');
+assert.strictEqual(resetName('session'), '5-hour limit');
+console.log('PASS Free, Pro, Max, Team, Enterprise and API key accounts each show the limits they have');
+
 // The dashboard's Usage page and the card, drawn from the same numbers.
-const draw = (five, sessions) => {
+const draw = (five, sessions, byUse) => {
   const NOW = Date.now(), DAY = 864e5, reset = NOW + 3 * DAY, start = reset - 7 * DAY;
   const el = () => ({ addEventListener() {}, querySelector: () => null, querySelectorAll: () => [], style: {}, classList: { add() {}, remove() {}, toggle() {} }, appendChild() {} });
   const win = { ICONS: {}, DashboardSections: {}, addEventListener() {}, matchMedia: () => ({ matches: true, addEventListener() {} }) };
@@ -70,10 +97,13 @@ const draw = (five, sessions) => {
     limits: [...(five ? [{ kind: 'session', label: 'Current session', percent: 20, shown: 20, reset: NOW + 36e5 }] : []), { kind: 'weekly_all', label: 'Current week (all models)', percent: 40, shown: 40, reset }],
     weeks: [{ start, reset, current: true, peak: 40, line: [[start, 0], [NOW, 40]], forecast: [], hitAt: null, end: null, compare: null, average: 10, most: null, fullSession: null, days }],
   };
+  if (byUse) Object.assign(data, { limits: [], weeks: [], rows: [[NOW - (NOW % 36e5), 0, 0, 0, 0, 0, 10, 0, 100, 50, 0, 1]], names: { model: ['Opus'], app: ['VS Code'], project: ['p'], skill: ['s'], effort: ['high'] }, spend: { used: 12, limit: 50, currency: 'USD' } });
   return win.DashboardSections.usage.render({ data, account: { id: 'x', label: 'X' }, error: '', icon: () => '', esc: String, post() {}, nudge() {} });
 };
 assert(draw(true, true).includes('5-hour sessions'), 'with a 5-hour limit: the sessions card');
 const ultra = draw(false, false);
 assert(!/5-hour|[Ss]ession/.test(ultra) && ultra.includes('Weekly limit') && !ultra.includes('ub-row half"><section'), 'without one: the weekly card alone');
 assert(draw(false, true).includes('5-hour sessions'), 'a week that still had sessions keeps its card');
+const none = draw(false, false, true);
+assert(!/5-hour|Weekly limit/.test(none) && none.includes('Usage now') && none.includes('Extra usage'), 'billed by use: only what it spent');
 console.log('PASS the Usage dashboard leaves out the sessions card on a plan without a 5-hour limit');

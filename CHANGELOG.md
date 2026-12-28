@@ -10,7 +10,9 @@ All notable changes to Account Hub for Claude Code (formerly Account Hub for Cla
 ### Fixes
 - **Ultra** accounts now say **Ultra** instead of **Max**. Ultra is the new name of Max 20x.
 - Ultra has no 5-hour limit, so its card, the status bar's card, the account picker and the **Usage** pages now show the weekly limit only. The ring on the card fills with the weekly limit. If Anthropic gives an Ultra account a temporary session limit, it still shows.
-- A weekly limit for one model, such as Fable's, now shows with the model's name.
+- A weekly limit for one model, such as Fable's, now shows with the model's name, and has its own line under **More details**.
+- Limits a whole team shares (daily or weekly) now show under **More details** and in alerts.
+- On a plan without usage limits, or with an API key, the card now says so instead of asking you to run Claude Code.
 
 ## 2.22.0 — 2026-12-28
 

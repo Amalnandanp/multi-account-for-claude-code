@@ -133,7 +133,7 @@
     const body = open
       ? `<div class="more-body" id="more-body-${esc(a.id)}">
           ${a.plan ? row('Plan', planBadge(a.plan)) : ''}${a.org ? row('Organization', `<b class="more-val">${esc(a.org)}</b>`) : ''}${signIn}
-          ${u ? limit('5-hour session', u.five) + limit('Weekly limit', u.weekly) : '<div class="caption">Usage shows here after Claude Code runs as this account.</div>'}
+          ${u ? limit('5-hour session', u.five) + limit('Weekly limit', u.weekly) + (u.others || []).map((l) => limit(esc(l.name), l)).join('') : `<div class="caption">${esc(a.noLimits || 'Usage shows here after Claude Code runs as this account.')}</div>`}
         </div>`
       : '';
     return `<div class="more-details">
