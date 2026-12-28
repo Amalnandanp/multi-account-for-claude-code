@@ -443,6 +443,8 @@ body.narrow .card .actions { display: none; }
   pointer-events: none;
 }
 .float-tip[hidden] { display: none; }
+.float-tip.lines { width: max-content; padding: 5px 10px; white-space: pre-line; }
+.float-tip.lines::first-line { font-weight: 600; }
 .float-tip.wide { width: max-content; max-width: 236px; padding: 6px 10px; border-radius: 6px; white-space: normal; overflow-wrap: anywhere; }
 .float-tip .strong { font-weight: 600; }
 
@@ -728,21 +730,6 @@ body.vscode-light .seg button.on { color: #fff; }
 .sess-key { margin: 6px 0 0 26px; font-size: 9px; color: var(--muted); }
 .sess-u { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ink) 18%, var(--bg)) 0 3px, transparent 3px 6px); }
 .part.sess:hover { filter: brightness(1.15); }
-/* Day view: the list of that day's sessions under the chart. */
-.sessions { margin-top: 12px; display: grid; gap: 6px; }
-.sess-head, .sess-row { display: grid; grid-template-columns: minmax(0, 1fr) 88px 46px; gap: 8px; align-items: baseline; }
-.sess-head { font-size: 9px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
-.sess-head span:last-child, .sess-add { text-align: right; }
-.sess-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.sess-row { font-size: 11px; border-radius: 4px; }
-.sess-row.top .sess-time { font-weight: 600; }
-.sess-time { min-width: 0; }
-.sess-time small { display: block; font-size: 9px; color: var(--muted); }
-.sess-peak { display: flex; align-items: center; gap: 6px; font-size: 10px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.meter-bar { position: relative; flex: 1; height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
-.meter-bar > i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; background: var(--lilac); }
-.sess-add { font-weight: 600; font-variant-numeric: tabular-nums; }
-.sess-row.unknown { color: var(--muted); }
 .xaxis { grid-column: 2; display: flex; gap: 6px; font-size: 9px; color: var(--muted); }
 .xaxis > span { flex: 1; text-align: center; }
 .xaxis > span.now { color: var(--ink); font-weight: 600; }
@@ -750,7 +737,7 @@ body.vscode-light .seg button.on { color: #fff; }
 .xaxis.placed > span { position: absolute; flex: none; text-align: left; white-space: nowrap; }
 .xaxis.placed > span::before { content: ""; position: absolute; left: 0; top: -5px; width: 1px; height: 3px; background: var(--line-strong); }
 
-/* The card under the chart: total, forecast, then figures. */
+/* The card under the chart: the total and the prediction, or the models' shares. */
 .sum-card { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
 .sum-card hr { width: 100%; margin: 0; border: 0; border-top: 1px solid var(--line); }
 .total { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
@@ -763,19 +750,36 @@ body.vscode-light .seg button.on { color: #fff; }
 .stat { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 11px; }
 .stat .label { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--muted); }
 .stat .value { flex: none; font-weight: 600; font-variant-numeric: tabular-nums; }
-.stat .value.accent { color: var(--lilac-text); }
 .swatch { flex: none; width: 8px; height: 8px; border-radius: 2px; }
+
+/* Opens the dashboard's Usage page: a filled lilac card, so it stands out from the figures above it. */
+.dash-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--lilac) 55%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--lilac) 14%, var(--bg));
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.dash-card:hover { border-color: var(--lilac); background: color-mix(in srgb, var(--lilac) 22%, var(--bg)); }
+.dash-card:focus-visible { outline: 1px solid var(--vscode-focusBorder, var(--lilac)); outline-offset: 1px; }
+.dash-card-icon { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 6px; background: var(--lilac); color: var(--primary-fg); }
+.dash-card-text { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.dash-card-text b { font-size: 12px; font-weight: 600; }
+.dash-card-text small { font-size: 10px; color: var(--muted); }
+.dash-card .chev { flex: none; width: 16px; height: 16px; color: var(--lilac-text); }
 
 /* Narrow sidebar: picker and pill stack, days become letters, shorter forecast. */
 @media (max-width: 269px) {
   .hist-top { flex-direction: column; align-items: flex-start; }
   .hist .long { display: none; }
   .hist .short { display: inline; }
-  .sess-head { display: none; }
-  .sess-row { grid-template-columns: minmax(0, 1fr) auto; row-gap: 0; }
-  .sess-peak { grid-column: 1; grid-row: 2; }
-  .sess-peak .meter-bar { display: none; }
-  .sess-add { grid-column: 2; grid-row: 1; }
 }
 .empty { margin: 0; padding: 12px 16px; color: var(--muted); }
 
@@ -840,16 +844,23 @@ body:has(.tip-dock) { padding-bottom: 0; }
 .tip-dock { margin-top: auto; padding: 12px 16px 16px; }
 @media (min-height: 400px) {
   .tip-dock { position: sticky; bottom: 0; z-index: 5; background: var(--bg); }
-  html:has(.tip-dock) { scroll-padding-bottom: 150px; }
+  html:has(.tip-dock) { scroll-padding-bottom: 110px; }
 }
-.tip-card { display: grid; gap: 4px; padding: 8px 12px 10px; border: 1px solid var(--lilac); border-radius: 8px; }
+.tip-card { position: relative; display: grid; gap: 4px; padding: 8px 12px 10px; border: 1px solid var(--lilac); border-radius: 8px; }
 .tip-head { display: flex; align-items: center; gap: 8px; margin-right: -6px; }
 .tip-head > .i { flex: none; color: var(--lilac-text); }
 .tip-card h2 { flex: 1; margin: 0; font-size: 12px; line-height: 18px; font-weight: 600; }
 .tip-card p { margin: 0; font-size: 11px; line-height: 16px; color: var(--muted); overflow-wrap: anywhere; }
-.tip-card p b { color: var(--ink); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
-.tip-card .link { font-size: 11px; line-height: 16px; white-space: nowrap; }
-.tip-more { justify-self: start; }
+.tip-card p b { color: var(--ink); font-weight: 600; }
+.tip-card p { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.tip-count { flex: none; color: var(--muted); font-size: 11px; }
+/* The title is the button; it covers the whole card, under the close button. */
+.tip-open { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.tip-open::after { content: ''; position: absolute; inset: 0; border-radius: 8px; }
+.tip-open:focus-visible { outline: none; }
+.tip-open:focus-visible::after { outline: 1px solid var(--vscode-focusBorder, var(--lilac)); outline-offset: 1px; }
+.tip-card:hover { background: var(--lilac-fill); }
+.tip-card .icon-btn { position: relative; z-index: 1; }
 
 /* ---------- settings view ---------- */
 body.settings-view { padding-bottom: 0; }

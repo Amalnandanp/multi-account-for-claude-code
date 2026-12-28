@@ -1,6 +1,7 @@
 // Usage view: a chart of one account's use over time. Row 1: the account picker (only with two or more signed-in
-// accounts) and the Day | Week | Models pill. Row 2: the period with ‹ ›. Then the chart, one card with the total,
-// forecast and figures, and when the numbers were last updated.
+// accounts) and the Day | Week | Models pill. Row 2: the period with ‹ ›. Then the chart (Week splits each day into its
+// 5-hour sessions), a small card with the total and the prediction (the shares in Models), a card that opens the
+// dashboard's Usage page, which has the rest, and when the numbers were last updated.
 (function () {
   'use strict';
   const vscode = acquireVsCodeApi();
@@ -37,7 +38,8 @@
   }
   /** A share of the week with its sign: "+6.4%", or "under 1%" for tiny amounts. */
   const plus = (v) => (v > 0 && v < 1 ? 'under 1%' : `+${pct(v)}`);
-  const whole = (v) => (v > 0 && v < 1 ? '<1%' : `${Math.floor(v)}%`);
+  /** How much of a limit is used, as Claude shows it: rounded up. */
+  const whole = (v) => `${Math.ceil((Number(v) || 0) - 1e-6)}%`;
   const weekday = (t) => new Date(t).toLocaleDateString([], { weekday: 'short' });
   const date = (t) => new Date(t).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
   const shortDate = (t) => new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short' });
@@ -67,22 +69,6 @@
     const days = Math.round(d / DAY);
     return `${days} day${days === 1 ? '' : 's'} ago`;
   }
-  function resetsIn(iso) {
-    const t = Date.parse(iso || '');
-    if (isNaN(t) || t <= Date.now()) return '';
-    const d = t - Date.now();
-    const h = Math.floor(d / HOUR);
-    const m = Math.max(1, Math.round((d % HOUR) / MIN));
-    return `resets in ${h ? `${h} hr ` : ''}${m} min`;
-  }
-  const money = (v, cur) => {
-    try {
-      return new Intl.NumberFormat([], { style: 'currency', currency: cur || 'USD' }).format(v);
-    } catch {
-      return `${v} ${cur || ''}`;
-    }
-  };
-
   /** The top of the scale: a round number a little above the tallest bar. */
   function scale(max) {
     const steps = [2, 4, 10, 20, 30, 40, 50, 60, 80, 100];
@@ -92,7 +78,7 @@
   // ---------- chart ----------
 
   /**
-   * cols: [{ h: 0..1 or null, cls, tip, parts?: [0..1] }]; x: [{ text, short, pos?, now? }].
+   * cols: [{ h: 0..1 or null, cls, tip, parts?: [{ h: 0..1, cls, tip }] }]; x: [{ text, short, pos?, now? }].
    * Heights and positions are set through the CSSOM after rendering (the CSP blocks inline styles).
    */
   function chart({ cols, top, x, bands = [], kind }) {
@@ -100,14 +86,10 @@
     const col = (c) => {
       const inner = c.parts
         ? `<div class="bar stack ${c.cls || ''}" data-h="${c.h}">${c.parts
-            .map((p, i) =>
-              typeof p === 'number'
-                ? `<i class="part s${i}" data-h="${p}"></i>`
-                : `<i class="part ${p.cls}" data-h="${p.h}" ${p.tip ? `data-tip="${esc(p.tip)}"` : ''}></i>`
-            )
+            .map((p) => `<i class="part ${p.cls}" data-h="${p.h}" data-tip="${esc(p.tip)}"></i>`)
             .join('')}</div>`
         : `<div class="bar ${c.cls}" ${c.h != null ? `data-h="${c.h}"` : ''}></div>`;
-      return `<div class="col" ${c.tip ? `data-tip="${esc(c.tip)}" tabindex="0" aria-label="${esc(c.tip)}"` : ''}>${inner}</div>`;
+      return `<div class="col" ${c.tip ? `data-tip="${esc(c.tip)}" tabindex="0" aria-label="${esc(c.tip.replace(/\n/g, ' · '))}"` : ''}>${inner}</div>`;
     };
     const xs = x
       .map((l) => `<span class="${l.now ? 'now' : ''}" ${l.pos != null ? `data-l="${l.pos}"` : ''}><span class="long">${esc(l.text)}</span><span class="short">${esc(l.short || l.text)}</span></span>`)
@@ -125,16 +107,11 @@
   }
 
   const both = (long, short) => `<span class="long">${esc(long)}</span><span class="short">${esc(short == null ? long : short)}</span>`;
-  /** A figure in the card; the narrow sidebar uses the short label and value when given. */
-  const row = (label, value, cls = '', short = {}) =>
-    `<div class="stat"><span class="label">${both(label, short.label)}</span><span class="value ${cls}">${both(value, short.value)}</span></div>`;
   const totalLine = (value, long, short) =>
     `<div class="total"><b>${esc(value)}</b><span class="long">${esc(long)}</span><span class="short">${esc(short || long)}</span></div>`;
   const line = (text, short, cls = '') =>
     `<p class="note ${cls}"><span class="long">${esc(text)}</span><span class="short">${esc(short || text)}</span></p>`;
   const card = (parts) => `<div class="sum-card">${parts.filter(Boolean).join('')}</div>`;
-  const divider = '<hr>';
-
   // ---------- views ----------
 
   function weekHeading(w) {
@@ -144,6 +121,7 @@
   }
   const weekDates = (w) => [`${date(w.start)} ${clock(w.start)} – ${date(w.reset)} ${clock(w.reset)}`, `${shortDate(w.start)} – ${shortDate(w.reset)}`];
 
+  /** The prediction: where this week is heading, or when it resets once the limit is reached. */
   function forecastLine(w) {
     if (!w.current) return '';
     const f = w.forecast;
@@ -175,16 +153,13 @@
 
   // ---------- 5-hour sessions ----------
 
-  /** "8:20 am – 1:20 pm" ("Wed 8:20 am – 1:20 pm" with days), with both days when the session runs past midnight ("Thu 11:39 pm – Fri 4:39 am"). */
-  const span = (x, days) => {
-    if (!sameDay(x.start, x.end)) return `${weekday(x.start)} ${clock(x.start)} – ${weekday(x.end)} ${clock(x.end)}`;
-    return `${days ? `${weekday(x.start)} ` : ''}${clock(x.start)} – ${clock(x.end)}`;
-  };
+  /** "Wed 8:20 am – 1:20 pm", with both days when the session runs past midnight ("Thu 11:39 pm – Fri 4:39 am"). */
+  const span = (x) => `${weekday(x.start)} ${clock(x.start)} – ${sameDay(x.start, x.end) ? '' : `${weekday(x.end)} `}${clock(x.end)}`;
   /** A session's tooltip: time, 5-hour peak and its share of the week (and of the day when it crosses midnight). */
   function sessionTip(x, day) {
-    if (x.unknown) return `${day} · ${pct(x.value)} couldn’t be matched to a session (used before history started, or while no readings were saved)`;
+    if (x.unknown) return `${day} · no session\n${pct(x.value)} couldn’t be matched to a session (used before history started, or while no readings were saved)`;
     const onDay = Math.abs(x.total - x.value) >= 0.05 ? ` (${pct(x.value)} on ${day})` : '';
-    return `${span(x, true)} · 5-hour ${whole(x.peak)} · ${plus(x.total)} of the week${onDay}`;
+    return `${span(x)}\n5-hour ${whole(x.peak)} · ${plus(x.total)} of the week${onDay}`;
   }
   /** How hard a session pushed its 5-hour limit, as a shade: 1 under 25%, 2 under 50%, 3 under 80%, 4 from 80%. */
   const level = (peak) => (peak >= 80 ? 4 : peak >= 50 ? 3 : peak >= 25 ? 2 : 1);
@@ -206,55 +181,28 @@
     const cols = w.slots.map((s) => {
       // The first and last days are part days: the week starts and ends at its reset time.
       const d = `${date(s.start)}${s.part === 'from' ? ` from ${clock(s.start)}` : s.part === 'until' ? ` until ${clock(s.end)}` : ''}`;
-      if (s.kind === 'future') return { h: s.predicted / top, cls: 'pred', tip: `${d} · predicted ~${pct(s.predicted)}` };
+      if (s.kind === 'future') return { h: s.predicted / top, cls: 'pred', tip: `${d}\npredicted ~${pct(s.predicted)}` };
       if (s.kind === 'limit') {
         const why = w.forecast && w.forecast.reached ? 'limit reached' : 'likely at the limit';
-        return { h: null, cls: 'none limit', tip: `${d} · ${why} · resets ${weekday(w.reset)} ${clock(w.reset)}` };
+        return { h: null, cls: 'none limit', tip: `${d}\n${why} · resets ${weekday(w.reset)} ${clock(w.reset)}` };
       }
-      if (s.kind === 'none') return { h: null, cls: 'none', tip: `${d} · ${s.start > state.now ? notYet(w) : 'before history started'}` };
+      if (s.kind === 'none') return { h: null, cls: 'none', tip: `${d}\n${s.start > state.now ? notYet(w) : 'before history started'}` };
       const last = s.lastWeek != null ? ` · last week ${pct(s.lastWeek)}` : '';
       const n = (s.sessions || []).filter((x) => !x.unknown).length;
-      const tip = `${d} · ${pct(s.value)}${s.kind === 'today' ? ' so far' : ''}${n ? ` · ${n} session${n === 1 ? '' : 's'}` : ''}${last}`;
+      const tip = `${d}\n${pct(s.value)}${s.kind === 'today' ? ' so far' : ''}${n ? ` · ${n} session${n === 1 ? '' : 's'}` : ''}${last}`;
       const parts = dayParts(s, s.kind === 'today');
       if (parts) return { h: s.value / top, parts, cls: s.kind === 'today' ? 'today' : 'past', tip };
       return { h: s.value / top, cls: `${s.kind === 'today' ? 'today' : 'past'} ${s.value > 0 ? '' : 'zero'}`, tip };
     });
     const x = w.slots.map((s) => ({ text: weekday(s.start), short: weekday(s.start).slice(0, 1), now: s.kind === 'today' }));
-    const u = state.usage;
-    const extras = w.current && u ? [...u.extras.map((e) => row(e.label.replace(/^\w/, (c) => c.toUpperCase()), whole(e.percent)))] : [];
-    if (w.current && u && u.spend) {
-      const sp = u.spend;
-      extras.push(row('Extra usage', sp.limit != null ? `${money(sp.used, sp.currency)} of ${money(sp.limit, sp.currency)}` : money(sp.used, sp.currency)));
-    }
-    let compare = '';
-    if (w.compare != null) {
-      const c = w.compare;
-      const same = Math.abs(c) < 0.5;
-      compare = row('Compared with last week', same ? 'About the same' : `${pct(Math.abs(c))} ${c > 0 ? 'more' : 'less'} by now`, 'accent', {
-        label: 'Vs last week',
-        value: same ? 'Same' : `${c > 0 ? '+' : '−'}${pct(Math.abs(c))}`,
-      });
-    }
-    const stats = [
-      w.average > 0 ? row('Average per day', pct(w.average)) : '',
-      w.sessionCount ? row(w.current ? '5-hour sessions this week' : '5-hour sessions that week', String(w.sessionCount), '', { label: 'Sessions' }) : '',
-      w.fullSession ? row('A full 5-hour session', `≈ ${pct(w.fullSession)} of the week`, '', { label: 'Full session', value: `≈ ${pct(w.fullSession)}` }) : '',
-      w.most ? row('Most used day', `${weekday(w.most.start)} · ${pct(w.most.value)}`) : '',
-      compare,
-      ...extras,
-    ].filter(Boolean);
+    const split = w.slots.some((s) => (s.sessions || []).some((x) => !x.unknown));
     return {
       heading: weekHeading(w),
       dates: weekDates(w),
-      body:
-        chart({ cols, top, x, kind: 'week' }) +
-        (w.slots.some((sl) => (sl.sessions || []).some((x) => !x.unknown))
-          ? `<p class="sess-key">${both('Each block is a 5-hour session. The stronger the colour, the more of its 5-hour limit it used.', 'Blocks: 5-hour sessions; stronger = heavier')}</p>`
-          : ''),
+      body: chart({ cols, top, x, kind: 'week' }) + (split ? `<p class="sess-key">${both('Blocks are 5-hour sessions. Stronger colour = fuller.', 'Blocks: 5-hour sessions')}</p>` : ''),
       card: card([
         totalLine(whole(w.total), w.current ? 'of the weekly limit used' : 'of the weekly limit used that week', 'used'),
         forecastLine(w),
-        stats.length ? divider + `<div class="stats">${stats.join('')}</div>` : '',
       ]),
     };
   }
@@ -267,9 +215,9 @@
     const top = scale(Math.max(...vals, 1));
     const cols = d.hours.map((h) => {
       const r = hourRange(h.start);
-      if (h.kind === 'future') return { h: h.predicted / top, cls: 'pred', tip: `${r} · usually ~${pct(h.predicted)}` };
+      if (h.kind === 'future') return { h: h.predicted / top, cls: 'pred', tip: `${r}\nusually ~${pct(h.predicted)}` };
       if (h.kind === 'none' || h.value == null) return { h: null, cls: 'blank' };
-      return { h: h.value / top, cls: `${h.kind === 'today' ? 'today' : 'past'} ${h.value > 0 ? '' : 'zero'}`, tip: `${r} · ${pct(h.value)}` };
+      return { h: h.value / top, cls: `${h.kind === 'today' ? 'today' : 'past'} ${h.value > 0 ? '' : 'zero'}`, tip: `${r}\n${pct(h.value)} of the weekly limit` };
     });
     const x = [0, 6, 12, 18].map((h) => ({ text: hour(d.day + h * HOUR), pos: h / 24 }));
     const bands = d.windows.map((w) => {
@@ -277,51 +225,15 @@
       const r = Math.min(1, (w.end - d.day) / DAY);
       return { l, w: Math.max(0, r - l) };
     });
-    // The day's 5-hour sessions, one row each: time, a bar for the 5-hour peak, and its share of the week.
-    const known = (d.sessions || []).filter((x) => !x.unknown);
-    const unknown = (d.sessions || []).find((x) => x.unknown);
-    const heaviest = known.reduce((a, b) => (!a || b.value > a.value ? b : a), null);
-    const tag = (x) => {
-      if (x.now) return `now · ${resetsIn(new Date(x.end).toISOString())}`;
-      if (x.from) return `from ${weekday(x.start)} ${clock(x.start)} · ${plus(x.total)} in all`;
-      if (x.continues) return `continues to ${weekday(x.end)} · ${plus(x.total)} in all`;
-      return '';
-    };
-    const sessRow = (x) => {
-      const t = tag(x);
-      const time = x.now ? `${clock(x.start)} – now` : x.from ? `${clock(d.day)} – ${clock(x.end)}` : x.continues ? `${clock(x.start)} – 12:00 am` : span(x);
-      return `<li class="sess-row ${x === heaviest && known.length > 1 ? 'top' : ''}" data-tip="${esc(sessionTip(x, weekday(d.day)))}" tabindex="0">
-        <span class="sess-time">${esc(time)}${t ? `<small>${esc(t)}</small>` : ''}</span>
-        <span class="sess-peak"><i class="meter-bar"><i data-w="${Math.min(100, x.peak) / 100}"></i></i><span>${esc(whole(x.peak))}</span></span>
-        <span class="sess-add">${esc(plus(x.value))}</span></li>`;
-    };
-    const list = known.length || unknown
-      ? `<div class="sessions">
-          <div class="sess-head" aria-hidden="true"><span>5-hour sessions</span><span>5-hour</span><span>Week</span></div>
-          <ol class="sess-list">${known.map(sessRow).join('')}${
-            unknown ? `<li class="sess-row unknown" data-tip="${esc(sessionTip(unknown, weekday(d.day)))}" tabindex="0"><span class="sess-time">No session<small>couldn’t be matched to one</small></span><span class="sess-peak"></span><span class="sess-add">${esc(plus(unknown.value))}</span></li>` : ''
-          }</ol></div>`
-      : '';
-    const s = state.session;
-    // At the weekly limit nothing more can be used until it resets, so the 5-hour % doesn't matter.
-    const session = !atLimit && d.today && s && s.resetsAt ? line(`5-hour session: ${s.percent}% · ${resetsIn(s.resetsAt)}`, `5-hour: ${s.percent}%`) : '';
-    const stats = [
-      atLimit ? row('Used today', pct(d.total) || '0%') : '',
-      d.most ? row('Most used hour', `${hourRange(d.most.start)} · ${pct(d.most.value)}`, '', { label: 'Top hour' }) : '',
-      row(d.today ? '5-hour sessions started today' : '5-hour sessions started that day', String(known.filter((x) => !x.from).length), '', { label: 'Sessions' }),
-      week && week.average > 0 ? row('Average per day', pct(week.average)) : '',
-    ].filter(Boolean);
     const heading = d.today ? 'Today' : d.offset === 1 ? 'Yesterday' : weekday(d.day);
     return {
       heading,
       dates: [date(d.day), date(d.day)],
-      body: chart({ cols, top, x, bands, kind: 'day' }) + list,
+      body: chart({ cols, top, x, bands, kind: 'day' }),
       card: card([
         // At the limit, lead with that and when it resets (as Week does), not with today's 0%.
         atLimit ? totalLine('100%', 'of the weekly limit used', 'used') : totalLine(pct(d.total) || '0%', d.today ? 'of the weekly limit used today' : 'of the weekly limit used that day', 'used'),
         atLimit ? forecastLine(week) : '',
-        session,
-        divider + `<div class="stats">${stats.join('')}</div>`,
       ]),
     };
   }
@@ -338,17 +250,19 @@
     if (!m.total) return empty('No Claude Code replies on this computer in this week.');
     const sums = m.days.map((d) => d.parts.reduce((a, b) => a + b, 0));
     const top = scale(Math.max(...sums, 1));
+    // Others is always the last legend entry: give it the faintest shade.
+    const shade = (md, i) => `s${md.others ? 3 : i}`;
     const cols = m.days.map((d, i) => {
       const future = w.current && w.slots[i].kind !== 'past' && w.slots[i].kind !== 'today';
       if (future) return { h: null, cls: 'none' };
       const tot = sums[i];
-      if (!tot) return { h: 0, cls: 'past zero', tip: `${date(d.start)} · no replies` };
-      // Others is always the last legend entry: give it the faintest shade.
-      const parts = d.parts.map((p) => p / tot);
-      return { h: tot / top, parts, tip: `${date(d.start)} · ${pct(tot)} of the week’s tokens` };
+      if (!tot) return { h: 0, cls: 'past zero', tip: `${date(d.start)}\nno replies` };
+      const used = m.models.map((md, k) => ({ md, k, v: d.parts[k] || 0 })).filter((p) => p.v > 0);
+      const parts = used.map(({ md, k, v }) => ({ h: v / tot, cls: shade(md, k), tip: `${md.name}\n${date(d.start)} · ${pct(v)} of the week’s tokens` }));
+      return { h: tot / top, parts, tip: `${date(d.start)} · ${pct(tot)} of the week’s tokens\n${used.map((p) => `${p.md.name} ${pct(p.v)}`).join(', ')}` };
     });
     const legend = m.models
-      .map((md, i) => `<div class="stat"><span class="label"><i class="swatch s${md.others ? 3 : i}"></i>${esc(md.name)}</span><span class="value">${esc(pct(md.share))}</span></div>`)
+      .map((md, i) => `<div class="stat"><span class="label"><i class="swatch ${shade(md, i)}"></i>${esc(md.name)}</span><span class="value">${esc(pct(md.share))}</span></div>`)
       .join('');
     return { ...head, body: chart({ cols, top, x, kind: 'week models' }), card: card([`<div class="stats">${legend}</div>`]) };
   }
@@ -389,6 +303,14 @@
     return `<p class="updated ${old ? 'old' : ''}" aria-live="polite">Updated ${esc(ago(u.fetchedAt))}${esc(note)}</p>`;
   }
 
+  /** Opens the dashboard's Usage page: the figures, tokens and projects are there. */
+  const details = () => `
+        <button type="button" class="dash-card" data-act="details">
+          <span class="dash-card-icon">${icon('usage')}</span>
+          <span class="dash-card-text"><b>Open the Usage dashboard</b><small>${both('More details: tokens, projects, sessions', 'More details')}</small></span>
+          ${chevron('right')}
+        </button>`;
+
   function render() {
     const a = state.account;
     if (!state.anySignedIn && (!a || !a.signedIn)) {
@@ -427,6 +349,7 @@
         </div>
         ${v.body}
         ${v.card}
+        ${details()}
         ${updated()}
       </div>`;
     // Sizes go through the CSSOM because the webview's CSP blocks inline style attributes.
@@ -456,6 +379,7 @@
       return;
     }
     menuOpen = false;
+    if (act === 'details') return vscode.postMessage({ type: 'details' });
     if (act === 'pick') vscode.postMessage({ type: 'pick', id: el.dataset.id });
     else if (act === 'view') vscode.postMessage({ type: 'view', view: el.dataset.view });
     else if (act === 'nav') vscode.postMessage({ type: 'nav', dir: Number(el.dataset.dir) });

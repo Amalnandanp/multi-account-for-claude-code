@@ -24,11 +24,11 @@ assert.strictEqual(resetShort(at(0,12,0),now),'12:00 pm','2 hours or more: the t
 console.log('PASS reset time counts down under 2 hours, then says today, tomorrow, the weekday or the date');
 
 const L=(kind,percent,resetsAt='',label='')=>({kind,percent,resetsAt,label});
-assert.strictEqual(statusUsage(L('five_hour',42.4),now),'5h 42%');
+assert.strictEqual(statusUsage(L('five_hour',42.4),now),'5h 43%','rounded up, as Claude shows it');
 assert.strictEqual(statusUsage(L('seven_day',87,'','Current week (all models)'),now),'week 87%');
 assert.strictEqual(statusUsage(L('seven_day_opus',91,'','Current week (Opus)'),now),'Opus week 91%');
 assert.strictEqual(statusUsage(L('seven_day',100,at(4,17,30),'Current week (all models)'),now),'week limit · resets Sun 5:30 pm');
-assert.strictEqual(statusUsage(L('five_hour',99.6,at(0,10,25)),now),'5h 99%','rounded down: 99.6% is not reached');
+assert.strictEqual(statusUsage(L('five_hour',99.6,at(0,10,25)),now),'5h 100%','shown as Claude does; the limit itself is not reached yet');
 assert.strictEqual(statusUsage(L('five_hour',100,at(0,10,25)),now),'5h limit · resets in 25 min','100% is reached');
 assert.strictEqual(statusUsage(L('five_hour',100),now),'5h limit','no reset time known');
 console.log('PASS the status bar names the limit its number belongs to');

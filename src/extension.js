@@ -10,6 +10,8 @@ const path = require('path');
 const crypto = require('crypto');
 const { execFile, spawn } = require('child_process');
 const history = require('./history');
+const usageStats = require('./usage-stats');
+const { readOwners, belongs, entryOf, DESKTOP_ENTRY } = require('./desktop-chats');
 const { Dashboard, serializer: dashboardSerializer, VIEW_TYPE: DASHBOARD_VIEW } = require('./dashboard');
 const { createSkillsSection } = require('./skills-section');
 const { createConnectorsSection } = require('./connectors-section');
@@ -747,6 +749,12 @@ const limitLabel = (kind, scope) =>
  * Claude Code saves the same numbers its /usage screen shows in .claude.json
  * (`cachedUsageUtilization`) each time it runs. This reads that copy; it never calls the network.
  */
+/**
+ * The whole % Claude itself shows (/usage, claude.ai): it rounds up, so 6.1 is 7%. `percent` in the saved copy is that
+ * number; the exact one is kept for the sums and the history.
+ */
+const shownPct = (l) => (Number.isInteger(l.shown) ? l.shown : Math.ceil((Number(l.percent) || 0) - 1e-6));
+
 function usageOf(acc, info) {
   const cache = readConfig(acc).cachedUsageUtilization;
   if (!cache || !cache.utilization) return undefined;
@@ -772,6 +780,7 @@ function usageOf(acc, info) {
         kind: l.kind,
         label: limitLabel(l.kind, typeof l.scope === 'string' ? l.scope : ''),
         percent: Number(l.percent_precise ?? l.percent) || 0,
+        shown: l.percent,
         resetsAt: typeof l.resets_at === 'string' ? l.resets_at : '',
         severity: typeof l.severity === 'string' ? l.severity : '',
         dollars: dollars(l.kind),
@@ -783,6 +792,7 @@ function usageOf(acc, info) {
           kind: key,
           label: limitLabel(key),
           percent: Number(u[key].utilization_precise ?? u[key].utilization) || 0,
+          shown: u[key].utilization,
           resetsAt: typeof u[key].resets_at === 'string' ? u[key].resets_at : '',
           dollars: dollars(key),
         });
@@ -820,8 +830,38 @@ const fetchedAtOf = (acc) => {
   return cache && typeof cache.fetchedAtMs === 'number' ? cache.fetchedAtMs : 0;
 };
 
-/** Has Claude been used on this account since `since`? Looks only at when its session files last changed. */
-const workedSince = (acc, since) => modelSources(acc).some((src) => history.sessionFiles(src.folder, since + 1).length > 0);
+/**
+ * Has Claude been used on this account since `since`? Looks at when session files last changed and, as desktop app chats
+ * of every account are in the default folder, at whose chat each one is.
+ */
+const workedSince = (acc, since) =>
+  modelSources(acc).some((src) => history.sessionFiles(src.folder, since + 1).some((f) => belongs(src, entryOf(f), f, '').mine));
+
+/** Account ids waiting for their turn after Refresh: one `claude` runs at a time. */
+const usageQueue = [];
+function nextInQueue() {
+  while (!usageFetch.accountId && usageQueue.length) {
+    const acc = findAccount(usageQueue.shift());
+    if (acc) refreshUsage(true, acc);
+  }
+}
+
+/** The dashboard's Refresh: waits for fresh numbers of one account (not when the last try was seconds ago). */
+async function freshUsage(acc) {
+  const before = fetchedAtOf(acc);
+  const until = Date.now() + 25000;
+  while (usageFetch.accountId && usageFetch.accountId !== acc.id && Date.now() < until) await new Promise((r) => setTimeout(r, 100));
+  refreshUsage(true, acc);
+  while (usageFetch.accountId === acc.id && fetchedAtOf(acc) === before && Date.now() < until) await new Promise((r) => setTimeout(r, 100));
+}
+
+/** Refresh: fresh numbers for every signed-in account, the active one first. */
+function refreshEveryAccount() {
+  const { accounts, active, infos, duplicateOf } = snapshot();
+  const list = accounts.filter((a) => infos.get(a.id).signedIn && !duplicateOf.has(a.id) && !isExpired(a, infos.get(a.id)));
+  usageQueue.splice(0, usageQueue.length, ...[...list.filter((a) => a === active), ...list.filter((a) => a !== active)].map((a) => a.id));
+  nextInQueue();
+}
 
 /** What the last usageTick() saw, to notice a copy Claude Code saved by itself. */
 let usageSeen = '';
@@ -829,7 +869,8 @@ let usageSeen = '';
 /**
  * Runs every 20 s in the focused window. Draws the numbers Claude Code saved since the last look, and asks for fresh
  * ones about a minute after the last fetch for an account that was used since then (the active one first; others can
- * be at work in a terminal). An active account that isn't used is asked about once its copy is 10 minutes old.
+ * be at work in a terminal or the desktop app). Any other account is asked about once its copy is 10 minutes
+ * old: it may be in use on claude.ai or another computer.
  */
 function usageTick() {
   const { accounts, active, infos, duplicateOf } = snapshot();
@@ -845,7 +886,7 @@ function usageTick() {
     const wait = usageFetch.failed.has(a.id) ? USAGE_STALE_MS : USAGE_WORK_MS;
     const due = Date.now() - at >= USAGE_WORK_MS && Date.now() - (usageFetch.tried.get(a.id) || 0) >= wait;
     if (due && workedSince(a, at)) refreshUsage(true, a, { quiet: true });
-    else if (a === active) refreshUsage();
+    else refreshUsage(false, a, { quiet: a !== active });
   }
 }
 
@@ -894,6 +935,7 @@ function refreshUsage(force = false, acc = activeAccount(), { quiet = false } = 
       if (fetchedAtOf(acc) > before) usageFetch.failed.delete(acc.id);
       else usageFetch.failed.add(acc.id);
       refreshAll();
+      nextInQueue();
     });
 }
 
@@ -1484,6 +1526,7 @@ async function removeAccount(acc, deleteFolder) {
   }
   writeStore(getAccounts().filter((a) => a.id !== acc.id));
   history.forget(acc.id);
+  usageStats.forget(acc.id);
   if (!remove && !getAccounts().some((a) => sameDir(folderOf(a), folder))) {
     try {
       removeClaudeName(folder);
@@ -1741,6 +1784,13 @@ const ALERT_LEVELS = [50, 80, 100];
 const DEFAULT_ALERT_LEVELS = [80, 100];
 
 /**
+ * Anthropic's holiday offer: use counts half towards the 5-hour and weekly limits. The numbers Claude Code gives already
+ * include it, so this only marks the cards, and stops by itself. Enterprise is left out: only some of those plans have it.
+ */
+const DOUBLE_USE = { from: Date.UTC(2026, 11, 21, 19), to: Date.UTC(2027, 0, 4, 0), plans: ['Pro', 'Max', 'Ultra', 'Team'] };
+const doubleUntil = (plan, now = Date.now()) => (now >= DOUBLE_USE.from && now < DOUBLE_USE.to && DOUBLE_USE.plans.includes(plan) ? DOUBLE_USE.to : 0);
+
+/**
  * What an account card shows: the 5-hour and weekly limits from the saved /usage copy (no network). A limit whose
  * reset time has passed reads 0%, because Claude Code has not saved the new window yet.
  */
@@ -1754,13 +1804,15 @@ function cardUsage(acc, info) {
     if (!l) return null;
     const t = Date.parse(l.resetsAt);
     const over = !isNaN(t) && t <= Date.now();
-    const percent = over ? 0 : Math.max(0, Math.min(100, Math.floor(l.percent)));
+    const percent = over ? 0 : Math.max(0, Math.min(100, shownPct(l)));
     const out = { percent, resetsAt: over ? '' : l.resetsAt, level: fullLevel(percent) };
     const pace = group === 'weekly' && !over ? weeklyPace(l.percent, l.resetsAt) : null;
     return pace ? { ...out, pace: pace.pace, time: pace.time } : out;
   };
   const five = pick('fiveHour');
   const weekly = pick('weekly');
+  const double = doubleUntil(info.plan);
+  for (const l of [five, weekly]) if (l && double) l.double = double;
   return five || weekly ? { five, weekly } : null;
 }
 
@@ -2217,10 +2269,6 @@ class AccountsViewProvider {
         return vscode.commands.executeCommand('claudeMultiAccount.openDashboard');
       case 'tipShow':
         return showTips();
-      case 'tipOpen': {
-        const url = modelGuide ? modelGuide.tipUrl(m.id) : '';
-        return url && safeUrl(url) && vscode.env.openExternal(vscode.Uri.parse(url, true));
-      }
       case 'tipClose':
         if (modelGuide) await modelGuide.closeTips([m.id]);
         tipChanged();
@@ -2279,19 +2327,34 @@ class AccountsViewProvider {
 }
 
 /**
- * "Usage" view: a chart of one account's use over time (Day, Week or Models), with the total, forecast and a few
- * figures below it. Built from the readings in history.js and, for Models, Claude Code's own session files.
+ * "Usage" view: a chart of one account's use over time (Day, Week or Models), with the total below it and a
+ * link to the dashboard's Usage page for the rest. Built from the readings in history.js and, for Models, Claude Code's own session files.
  */
-/** The Claude desktop app's sessions say so in each line ("entrypoint"). */
-const DESKTOP_ENTRY = 'claude-desktop';
+/** The desktop app's own list of whose chat is whose, read again after a minute. */
+let owners = { at: 0, list: null };
+function desktopOwners() {
+  if (!owners.list || Date.now() - owners.at > 60000) owners = { at: Date.now(), list: readOwners() };
+  return owners.list;
+}
 
 /**
  * Where the Models view reads an account's sessions. The Claude desktop app always saves its sessions in the default
  * ~/.claude folder, whichever account it is signed in as (that account is the one in ~/.claude.json). So when the desktop
  * app is signed in to another account than the default folder's own, its sessions there belong to that account:
- * they are added to it and left out of the default folder's account.
+ * they are added to it and left out of the default folder's account. That is only the fallback: a chat the app lists for
+ * an account always counts for that account (`owners`, see belongs() in desktop-chats.js), whoever is signed in now.
  */
 function modelSources(acc, accounts = getAccounts()) {
+  const list = sourcesBySignIn(acc, accounts);
+  const uuid = (acc.profile && acc.profile.accountUuid) || '';
+  const chats = uuid ? desktopOwners() : null;
+  if (!chats || !chats.any) return list;
+  const shared = path.join(HOME, '.claude');
+  if (chats.has(uuid) && !list.some((s) => sameDir(s.folder, shared))) list.push({ folder: shared, only: [DESKTOP_ENTRY], known: true });
+  return list.map((s) => ({ ...s, owners: chats, accountUuid: uuid }));
+}
+
+function sourcesBySignIn(acc, accounts) {
   const own = { folder: folderOf(acc) };
   const live = fileProfile({ id: '', label: '', configDir: '' });
   const desktop = live && live.accountUuid;
@@ -2370,19 +2433,12 @@ class UsageViewProvider extends AccountsViewProvider {
       usage: usage && {
         fetchedAt: usage.fetchedAt,
         updating: usageFetch.accountId === acc.id,
-        // Model-only weekly limits (e.g. Opus) and extra usage: shown as extra rows in the Week card.
-        extras: usage.limits
-          .filter((l) => limitGroup(l.kind) === 'weekly' && l.kind !== 'seven_day' && l.kind !== 'weekly_all')
-          .filter((l) => !l.resetsAt || Date.parse(l.resetsAt) > now)
-          .map((l) => ({ label: limitName(l), percent: l.percent })),
-        spend: usage.spend || null,
       },
-      session: (cardUsage(acc, info) || {}).five || null,
     };
     const week = history.weekView(readings, this.sel.view === 'day' ? 0 : this.sel.offset, now);
     if (this.sel.view === 'day') {
       out.day = history.dayView(readings, this.sel.offset, now);
-      out.week = week && { average: week.average, current: week.current, forecast: week.forecast, reset: week.reset };
+      out.week = week && { current: week.current, forecast: week.forecast, reset: week.reset };
     } else out.week = week;
     if (this.sel.view === 'models' && week) out.models = this.loadModels(acc, week, now);
     const shown = this.sel.view === 'day' ? out.day : week;
@@ -2399,6 +2455,8 @@ class UsageViewProvider extends AccountsViewProvider {
   onMessage(m) {
     if (m.type === 'ready') return this.post();
     if (m.type === 'refresh') return this.refresh();
+    // More details: the dashboard's Usage page, for the account shown here.
+    if (m.type === 'details') return vscode.commands.executeCommand('claudeMultiAccount.openDashboard', 'usage', this.sel.id);
     if (m.type === 'pick' && typeof m.id === 'string') {
       this.sel = { ...this.sel, id: m.id, offset: 0 };
       return this.post();
@@ -2488,10 +2546,12 @@ const AVATAR_STYLES = {
 };
 function avatarSvg(letters, style, size) {
   const r = size / 2;
+  const font = size * 0.36;
+  // Capitals are about 0.71 em tall: half of that below the middle centres them (dominant-baseline is not reliable in an <img>).
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">` +
     `<circle cx="${r}" cy="${r}" r="${r - 0.5}" fill="${style.bg}" stroke="${style.line}"/>` +
-    `<text x="${r}" y="${r + 0.5}" text-anchor="middle" dominant-baseline="central" ${SVG_FONT} font-size="${(size * 0.42).toFixed(1)}" font-weight="600" fill="${style.fg}">${escHtml(letters)}</text></svg>`
+    `<text x="${r}" y="${(r + font * 0.355).toFixed(2)}" text-anchor="middle" ${SVG_FONT} font-size="${font.toFixed(1)}" font-weight="600" fill="${style.fg}">${escHtml(letters)}</text></svg>`
   );
 }
 
@@ -2523,7 +2583,7 @@ const pickAccount = async (placeHolder) => {
       const s = sessionLimit(u);
       // Once the weekly limit is used up, the 5-hour % says nothing useful.
       if (w && w.percent >= 100) right = ['Weekly limit reached', resetText(w.resetsAt).replace(/^Resets/, 'resets')].filter(Boolean).join(' · ');
-      else if (s) right = `Session ${Math.floor(s.percent)}%`;
+      else if (s) right = `Session ${shownPct(s)}%`;
     }
     const org = info.org && !isPersonalOrg(info) ? info.org : '';
     return {
@@ -2609,8 +2669,7 @@ function limitShortName(l) {
 
 /** What the status bar shows after the account name for its highest limit: "5h 42%", or "week limit · resets Sun 5:30 pm" once reached. */
 function statusUsage(top, now = Date.now()) {
-  const pct = Math.floor(top.percent);
-  if (pct < 100) return `${limitShortName(top)} ${pct}%`;
+  if (!(top.percent >= 100)) return `${limitShortName(top)} ${shownPct(top)}%`;
   const reset = resetShort(top.resetsAt, now);
   return `${limitShortName(top)} limit${reset ? ` · resets ${reset}` : ''}`;
 }
@@ -2685,10 +2744,12 @@ function hoverInk() {
     ? {
         theme: 'light', ink: '#2a2833', muted: '#6e6a78', line: '#e7e1da', track: '#e9e3f5',
         bar: { '': '#9c88c4', warm: '#c98a4b', hot: '#d4703f', full: '#c4493a' }, pace: { under: '#2e6b45', on: '#6e6a78', ahead: '#d4703f' },
+        box: '#faf8fd', edge: '#e4deee', soft: '#f3eefb', softInk: '#5e4f80', button: '#7f62c4', onButton: '#ffffff',
       }
     : {
         theme: 'dark', ink: '#e6e3ec', muted: '#9a97a3', line: '#2c2b31', track: '#2c2b31',
         bar: { '': '#b9a7d9', warm: '#e6b98c', hot: '#f4a27e', full: '#ef8f86' }, pace: { under: '#8fd3a8', on: '#9a97a3', ahead: '#f4a27e' },
+        box: '#262529', edge: '#36343d', soft: '#2f2b3a', softInk: '#d6cceb', button: '#b9a7d9', onButton: '#1f1c28',
       };
 }
 
@@ -2719,86 +2780,136 @@ const clip = (text, max) => {
   return [...t].length > max ? `${[...t].slice(0, max - 1).join('')}…` : t;
 };
 
+/** The two lines under a ring: when the limit resets, then the time, the weekly pace or that it is reached. */
+function ringNotes(l, t, now = Date.now()) {
+  const at = Date.parse(l.resetsAt || '');
+  if (isNaN(at)) return [Number(l.percent) > 0 ? '' : 'Not started', null];
+  if (at <= now) return ['Reset since saved', null];
+  const soon = at - now < 5 * 3600000;
+  const first = soon ? cardResetText(l.resetsAt, now) : `Resets ${resetShort(l.resetsAt, now).replace(/^tomorrow/, WEEKDAYS[new Date(at).getDay()])}`; // half a card wide: "Tue", not "tomorrow"
+  if ((Number(l.percent) || 0) >= 100) return [first, { text: 'Limit reached', color: t.bar.full, dot: true }];
+  const pace = limitGroup(l.kind) === 'weekly' ? weeklyPace(l.percent, l.resetsAt, now) : null;
+  if (pace) return [first, { text: PACE_TEXT[pace.pace], color: t.pace[pace.pace], dot: true }];
+  const d = new Date(at);
+  return [first, { text: soon ? `at ${clock(at)}` : `${d.getDate()} ${MONTHS[d.getMonth()]}`, color: t.muted }];
+}
+
+const CARD_WIDTH = 272;
+/** VS Code's hover box adds about 4 px above and 8 px at the sides; the card and the buttons top the sides up to 12 px. */
+const CARD_SIDE = 4;
+const svgImage = (w, h, body) => ({
+  uri: `data:image/svg+xml;base64,${Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${body}</svg>`).toString('base64')}`,
+  width: w,
+  height: h,
+});
+const svgText = (x, y, size, text, fill, weight = 400, anchor = 'start') =>
+  `<text x="${x}" y="${y}" text-anchor="${anchor}" ${SVG_FONT} font-size="${size}" font-weight="${weight}" fill="${fill}">${escHtml(text)}</text>`;
+
 /**
- * The hover card from the design, drawn as one SVG: avatar, name, the plan at the right end of that row (glyph and name, no outline), email,
- * then one block per limit: the big % (and the pace label for a weekly limit) above its bar, the limit name and reset time below it.
- * Bars are coloured by how full they are (fullLevel); a weekly bar has a tick for how much of the week has passed.
+ * The hover card, drawn as one SVG: avatar, name, email and plan; then the first two limits side by side, each a ring with its name,
+ * reset time and pace; any other limit as a bar below. Rings and bars are coloured by how full they are (fullLevel).
+ * Text is placed by explicit baselines: an <img> SVG does not centre reliably with dominant-baseline.
  */
 function hoverCard(acc, info, limits, footer) {
   const t = hoverInk();
-  const W = 232; // a compact card: about the width of the links row under it
-  // VS Code's hover box adds about 4 px above and 8 px at the sides; this tops it up to an even 12 px.
-  const PAD = { top: 8, side: 4, bottom: 1 };
-  const head = 25;
-  const BLOCK = 44; // big %, bar, name and reset
-  const SEP = 21; // space between blocks, with a line in the middle
-  const body = limits.length ? head + 14 + limits.length * BLOCK + (limits.length - 1) * SEP : head - 2;
-  const height = body + (footer ? 19 : 0);
-  const name = clip(acc.label, 24);
-  const parts = [];
+  const W = CARD_WIDTH;
+  const GAP = 10;
+  const BOX = 138;
+  const parts = [avatarSvg(initialsOf(acc.label), AVATAR_STYLES[t.theme], 24).replace('<svg ', '<svg x="0" y="2" ')];
 
-  // Text is placed by explicit baselines (about 0.35 em below a centre line): an <img> SVG does not
-  // centre reliably with dominant-baseline.
-  const av = avatarSvg(initialsOf(acc.label), AVATAR_STYLES[t.theme], 24);
-  parts.push(
-    av.replace('<svg ', '<svg x="0" y="0" '),
-    `<text x="32" y="11" ${SVG_FONT} font-size="12" font-weight="600" fill="${t.ink}">${escHtml(name)}</text>`
-  );
-  if (info.plan) {
-    // The plan at the right end of the name row (glyph and name, no outline), apart from the name.
-    const glyph = PLAN_ICON_NAMES[info.plan.toLowerCase()];
-    const gx = W - planTextWidth(info.plan, 10) * 0.92 - 14;
+  const plan = info.plan ? clip(info.plan, 12) : '';
+  const pill = plan ? Math.ceil(planTextWidth(plan, 10) * 1.06 + 32) : 0;
+  if (plan) {
+    const glyph = PLAN_ICON_NAMES[plan.toLowerCase()];
     parts.push(
-      glyph ? iconSvg(glyph, gx, 2, 11, t.muted) : '',
-      `<text x="${W}" y="11" text-anchor="end" ${SVG_FONT} font-size="10" font-weight="500" fill="${t.muted}">${escHtml(info.plan)}</text>`
+      `<rect x="${W - pill}" y="4" width="${pill}" height="19" rx="9.5" fill="${t.soft}"/>`,
+      glyph ? iconSvg(glyph, W - pill + 8, 8, 11, t.softInk) : '',
+      svgText(W - 9, 17.2, 10, plan, t.softInk, 600, 'end')
     );
   }
-  const sub = info.signedIn ? [info.email, info.org && !isPersonalOrg(info) ? info.org : ''].filter(Boolean).join(' · ') : 'Not signed in';
-  parts.push(`<text x="32" y="24" ${SVG_FONT} font-size="10" fill="${t.muted}">${escHtml(clip(sub, 38))}</text>`);
+  const sub = [info.email, info.org && !isPersonalOrg(info) ? info.org : ''].filter(Boolean).join(' · ');
+  const room = W - 34 - (pill ? pill + 8 : 0);
+  parts.push(svgText(34, 12, 13, clip(acc.label, Math.floor(room / 7.8)), t.ink, 600), svgText(34, 26, 10.5, clip(sub, Math.floor(room / 6.2)), t.muted));
 
-  limits.forEach((l, i) => {
-    const y = head + 14 + i * (BLOCK + SEP);
-    const stale = !!l.resetsAt && Date.parse(l.resetsAt) <= Date.now();
-    const raw = stale ? 0 : Number(l.percent) || 0;
-    const pct = Math.max(0, Math.min(100, Math.floor(raw)));
-    const color = t.bar[fullLevel(raw)];
-    const pace = !stale && limitGroup(l.kind) === 'weekly' ? weeklyPace(raw, l.resetsAt) : null;
-    const barY = y + 24;
-    if (i) parts.push(`<rect x="0" y="${y - SEP / 2 - 0.5}" width="${W}" height="1" fill="${t.line}"/>`);
-    parts.push(
-      `<text x="0" y="${y + 18}" ${SVG_FONT} font-size="20" font-weight="600" fill="${t.ink}">${pct}%</text>`,
-      `<rect x="0" y="${barY}" width="${W}" height="5" rx="2.5" fill="${t.track}"/>`,
-      pct > 0 ? `<rect x="0" y="${barY}" width="${Math.max(5, (W * pct) / 100).toFixed(1)}" height="5" rx="2.5" fill="${color}"/>` : '',
-      `<text x="0" y="${barY + 18}" ${SVG_FONT} font-size="10" font-weight="500" fill="${t.muted}">${escHtml(clip(cardLimitName(l), 20))}</text>`,
-      `<text x="${W}" y="${barY + 18}" text-anchor="end" ${SVG_FONT} font-size="10" fill="${t.muted}">${escHtml(clip(cardResetText(l.resetsAt), 30))}</text>`
-    );
-    if (pace) {
-      const text = PACE_TEXT[pace.pace];
-      const pc = t.pace[pace.pace];
-      const tx = Math.min(W - 1, Math.max(1, (W * pace.time) / 100));
+  // What is left of a limit whose reset has passed since it was saved: nothing used yet.
+  const used = (l) => (l.resetsAt && Date.parse(l.resetsAt) <= Date.now() ? 0 : Math.max(0, shownPct(l)));
+  let y = 28;
+  const rings = limits.slice(0, 2);
+  if (rings.length) {
+    y += 14;
+    const bw = rings.length === 2 ? (W - GAP) / 2 : W;
+    rings.forEach((l, i) => {
+      const x = i * (bw + GAP);
+      const cx = x + bw / 2;
+      const cy = y + 48;
+      const r = 32;
+      const round = 2 * Math.PI * r;
+      const raw = used(l);
+      const pct = Math.min(100, raw);
+      const [first, second] = ringNotes(l, t);
       parts.push(
-        `<rect x="${(tx - 1).toFixed(1)}" y="${barY - 2.5}" width="2" height="10" rx="1" fill="${t.ink}"/>`,
-        `<circle cx="${(W - planTextWidth(text, 10) * 0.92 - 6).toFixed(1)}" cy="${y + 14}" r="2.5" fill="${pc}"/>`,
-        `<text x="${W}" y="${y + 17.5}" text-anchor="end" ${SVG_FONT} font-size="10" font-weight="500" fill="${pc}">${text}</text>`
+        `<rect x="${x + 0.5}" y="${y + 0.5}" width="${bw - 1}" height="${BOX - 1}" rx="9" fill="${t.box}" stroke="${t.edge}"/>`,
+        `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${t.track}" stroke-width="8"/>`,
+        pct > 0 ? `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${t.bar[fullLevel(raw)]}" stroke-width="8" stroke-linecap="round" stroke-dasharray="${((round * pct) / 100).toFixed(1)} ${round.toFixed(1)}" transform="rotate(-90 ${cx} ${cy})"/>` : '',
+        svgText(cx, cy + 6, 17, `${pct}%`, t.ink, 600, 'middle'),
+        svgText(cx, y + 101, 11, clip(cardLimitName(l), 20), t.ink, 600, 'middle'),
+        svgText(cx, y + 115, 10, first, t.muted, 400, 'middle')
       );
-    }
+      if (second) {
+        const half = (planTextWidth(second.text, 9.5) * 0.92) / 2;
+        parts.push(
+          second.dot ? `<circle cx="${(cx - half - 2).toFixed(1)}" cy="${y + 125.5}" r="2.5" fill="${second.color}"/>` : '',
+          svgText(second.dot ? (cx + 5).toFixed(1) : cx, y + 129, 9.5, second.text, second.color, 500, 'middle')
+        );
+      }
+    });
+    y += BOX;
+  }
+  limits.slice(2).forEach((l) => {
+    const raw = used(l);
+    const pct = Math.min(100, raw);
+    y += 8;
+    parts.push(
+      `<rect x="0.5" y="${y + 0.5}" width="${W - 1}" height="37" rx="9" fill="${t.box}" stroke="${t.edge}"/>`,
+      svgText(12, y + 16, 10.5, clip(cardLimitName(l), 24), t.ink, 600),
+      svgText(12, y + 29, 9.5, ringNotes(l, t)[0], t.muted),
+      `<rect x="146" y="${y + 16}" width="74" height="6" rx="3" fill="${t.track}"/>`,
+      pct > 0 ? `<rect x="146" y="${y + 16}" width="${Math.max(6, (74 * pct) / 100).toFixed(1)}" height="6" rx="3" fill="${t.bar[fullLevel(raw)]}"/>` : '',
+      svgText(W - 12, y + 24, 13, `${pct}%`, t.ink, 600, 'end')
+    );
+    y += 38;
   });
   if (footer) {
-    // Clock as in the Usage view, sized to the text.
-    const clock = footer.startsWith('Updated') ? iconSvg('history', 0, body + 8, 11, t.muted) : '';
-    parts.push(clock, `<text x="${clock ? 15 : 0}" y="${body + 17}" ${SVG_FONT} font-size="10" fill="${t.muted}">${escHtml(clip(footer, 46))}</text>`);
+    const icon = footer.startsWith('Updated') ? iconSvg('history', 0, y + 8, 11, t.muted) : '';
+    parts.push(icon, svgText(icon ? 15 : 0, y + 17, 10, clip(footer, 46), t.muted));
+    y += 19;
   }
-  const w = W + PAD.side * 2;
-  const h = height + PAD.top + PAD.bottom;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><g transform="translate(${PAD.side} ${PAD.top})">${parts.join('')}</g></svg>`;
-  return { uri: `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`, width: w, height: h };
+  return svgImage(W + CARD_SIDE * 2, y + 9, `<g transform="translate(${CARD_SIDE} 8)">${parts.join('')}</g>`);
 }
 
-const HOVER_COMMANDS = ['claudeMultiAccount.switch', 'claudeMultiAccount.refresh', 'claudeMultiAccount.settings', 'claudeMultiAccount.manage', 'claudeMultiAccount.add'];
+/**
+ * The row under the card: a filled button for the dashboard's Usage page, then Switch, Refresh and Settings as icons. A hover allows no
+ * buttons, so each is an image inside a command link; the space between them is part of the images.
+ */
+function hoverButtons(acc, canSwitch) {
+  const t = hoverInk();
+  const H = 28;
+  const BELOW = 6; // room under the buttons: the hover box has only 4 px
+  const small = [canSwitch && ['switch', 'Switch account', 'claudeMultiAccount.switch'], ['refresh', 'Refresh usage', 'claudeMultiAccount.refresh'], ['settings', 'Settings', 'claudeMultiAccount.settings']].filter(Boolean);
+  const wide = CARD_WIDTH - small.length * (H + 8);
+  const link = (img, label, command) => `[<img src="${img.uri}" width="${img.width}" height="${img.height}" alt="${label}">](command:${command} "${label}")`;
+  const main = svgImage(CARD_SIDE + wide, H + BELOW, `<rect x="${CARD_SIDE}" width="${wide}" height="${H}" rx="7" fill="${t.button}"/>${iconSvg('usage', CARD_SIDE + 12, 7.5, 13, t.onButton)}${svgText(CARD_SIDE + 31, 18, 11, 'Usage dashboard', t.onButton, 600)}`);
+  const args = encodeURIComponent(JSON.stringify(['usage', acc.id]));
+  return [
+    link(main, 'Open the Usage dashboard', `claudeMultiAccount.openDashboard?${args}`),
+    ...small.map(([icon, label, command]) => link(svgImage(H + 8, H + BELOW, `<rect x="8.5" y="0.5" width="${H - 1}" height="${H - 1}" rx="7" fill="${t.box}" stroke="${t.edge}"/>${iconSvg(icon, 15.5, 7.5, 13, t.ink)}`), label, command)),
+  ].join('');
+}
+
+const HOVER_COMMANDS = ['claudeMultiAccount.openDashboard', 'claudeMultiAccount.switch', 'claudeMultiAccount.refresh', 'claudeMultiAccount.settings', 'claudeMultiAccount.manage', 'claudeMultiAccount.add'];
 
 const LINK = {
   switch: '[$(arrow-swap) Switch](command:claudeMultiAccount.switch)',
-  refresh: '[$(refresh) Refresh](command:claudeMultiAccount.refresh)',
   settings: '[$(settings) Settings](command:claudeMultiAccount.settings)',
   signIn: '[$(account) Sign in](command:claudeMultiAccount.manage)',
   add: '[$(add) Add account](command:claudeMultiAccount.add)',
@@ -2835,12 +2946,11 @@ function tooltipFor(acc, info, usage, pinned, { canSwitch = true, anySignedIn = 
     info.signedIn ? info.email : 'not signed in',
     ...limits.map((l) => {
       const pace = limitGroup(l.kind) === 'weekly' ? weeklyPace(l.percent, l.resetsAt) : null;
-      return `${cardLimitName(l)} ${Math.floor(l.percent)}% used${pace ? `, ${PACE_TEXT[pace.pace].toLowerCase()}` : ''}`;
+      return `${cardLimitName(l)} ${shownPct(l)}% used${pace ? `, ${PACE_TEXT[pace.pace].toLowerCase()}` : ''}`;
     }),
   ].join(', ');
   md.appendMarkdown(`<img src="${card.uri}" width="${card.width}" height="${card.height}" alt="${escHtml(alt)}">\n\n`);
-  md.appendMarkdown('---\n\n');
-  md.appendMarkdown(links([canSwitch && LINK.switch, LINK.refresh, LINK.settings]));
+  md.appendMarkdown(hoverButtons(acc, canSwitch));
   return md;
 }
 
@@ -2863,7 +2973,7 @@ let showTips = () => {};
 /** The newest tip for the Accounts view, and how many more there are: none while an account signs in or the rating card shows (one thing at a time). */
 function claudeTip(signingIn, rating) {
   const tips = modelGuide && !signingIn && !rating ? modelGuide.tips() : [];
-  return tips.length ? { id: tips[0].id, title: tips[0].title, text: tips[0].text, link: !!tips[0].url, more: tips.length - 1 } : null;
+  return tips.length ? { id: tips[0].id, title: tips[0].title, text: tips[0].text, more: tips.length - 1 } : null;
 }
 
 function activate(context) {
@@ -3055,6 +3165,22 @@ function activate(context) {
     return dashboard.load('claude');
   };
   context.subscriptions.push(claudeSettingsSection, dashboard.registerSection('claude', claudeSettingsSection, 'claude-settings.js'));
+  // Usage: limits and tokens of the picked account.
+  const usageSection = usageStats.createUsageSection({
+    host: {
+      sources: (acc) => (fullAccount(acc) ? modelSources(fullAccount(acc)) : []),
+      fresh: async (acc) => {
+        const full = fullAccount(acc);
+        if (full && accountInfo(full).signedIn) await freshUsage(full);
+      },
+      usage: (acc) => {
+        const full = fullAccount(acc);
+        const info = full && accountInfo(full);
+        return info && info.signedIn ? usageOf(full, info) : undefined;
+      },
+    },
+  });
+  context.subscriptions.push(dashboard.registerSection('usage', usageSection, ['usage-charts.js', 'usage-core.js', 'usage-board.js']));
   // Right side, low priority: it sits near the right edge and doesn't move when other items (line, language) come and go.
   const bar = vscode.window.createStatusBarItem('claudeMultiAccount.status', vscode.StatusBarAlignment.Right, -100);
   bar.name = 'Account Hub for Claude Code';
@@ -3074,7 +3200,7 @@ function activate(context) {
     const flags = `${pinned ? ' $(pin)' : ''}${acc && duplicateOf.has(acc.id) ? ' $(error)' : ''}`;
     const usage = acc && info.signedIn ? usageOf(acc, info) : undefined;
     const top = topLimit(usage);
-    const pct = top ? Math.floor(top.percent) : undefined;
+    const pct = top ? top.percent : undefined;
     bar.color = undefined;
     bar.backgroundColor = undefined;
     clearTimeout(barTick);
@@ -3101,7 +3227,7 @@ function activate(context) {
         // The highest limit, named, so a 0% 5-hour window never hides a full week.
         bar.text = `${STATUS_ICON} ${acc.label}${top ? ` · ${statusUsage(top)}` : ''}${flags}`;
         // The same steps as the bars: warm text from 75%, peach from 90%, so you notice before you hit the limit.
-        const level = top ? fullLevel(top.percent) : '';
+        const level = top ? fullLevel(shownPct(top)) : '';
         if (level === 'warm') bar.color = new vscode.ThemeColor('accountSwitcher.statusWarning');
         if (level === 'hot') bar.color = new vscode.ThemeColor('accountSwitcher.statusCritical');
       }
@@ -3148,7 +3274,7 @@ function activate(context) {
     vscode.window.registerWebviewViewProvider('claudeMultiAccount.usage', usageProvider),
     vscode.window.registerWebviewViewProvider('claudeMultiAccount.settingsView', settingsProvider),
     vscode.window.registerWebviewPanelSerializer(DASHBOARD_VIEW, dashboardSerializer(dashboard)),
-    vscode.commands.registerCommand('claudeMultiAccount.openDashboard', (section) => dashboard.open(typeof section === 'string' ? section : undefined)),
+    vscode.commands.registerCommand('claudeMultiAccount.openDashboard', (section, accountId) => dashboard.open(typeof section === 'string' ? section : undefined, typeof accountId === 'string' ? accountId : undefined)),
     vscode.commands.registerCommand('claudeMultiAccount.switch', async () => {
       const reloads = vscode.workspace.getConfiguration('claudeMultiAccount').get('reloadAfterSwitch') === 'always';
       const base = 'Switch Claude account';
@@ -3171,7 +3297,7 @@ function activate(context) {
     vscode.commands.registerCommand('claudeMultiAccount.unpin', unpinProject),
     vscode.commands.registerCommand('claudeMultiAccount.refresh', () => {
       refreshAll();
-      refreshUsage(true);
+      refreshEveryAccount();
     }),
     // The Usage view's Refresh: the account shown there, which may not be the active one.
     vscode.commands.registerCommand('claudeMultiAccount.refreshUsage', () => usageProvider.refresh()),

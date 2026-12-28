@@ -10,6 +10,7 @@ const fs = require('fs');
 const path = require('path');
 const readline = require('readline');
 const history = require('./history');
+const { belongs } = require('./desktop-chats');
 
 const DAY = 24 * 60 * 60 * 1000;
 /** The Uses column counts this far back. */
@@ -72,7 +73,7 @@ function runsOnLine(o) {
 
 /**
  * Skill runs in one session file between from and to: [{ name, by, t, cwd, app }]. Lines are skipped unless they can
- * hold one. `mark(entrypoint)` gives extra fields for the run, or null to leave the line out.
+ * hold one. `mark(entrypoint, cwd)` gives extra fields for the run, or null to leave the line out.
  */
 function readFile(file, from, to, seen, mark) {
   return new Promise((resolve) => {
@@ -94,7 +95,7 @@ function readFile(file, from, to, seen, mark) {
         return;
       }
       const entrypoint = typeof o.entrypoint === 'string' ? o.entrypoint : '';
-      const extra = mark(entrypoint);
+      const extra = mark(entrypoint, typeof o.cwd === 'string' ? o.cwd : '');
       if (!extra) return;
       const t = Date.parse(o.timestamp || '');
       if (isNaN(t) || t < from || t > to) return;
@@ -119,11 +120,14 @@ async function readRuns(sources, now = Date.now()) {
   const seen = new Set();
   const runs = [];
   for (const src of typeof sources === 'string' ? [{ folder: sources }] : sources) {
-    const mark = (e) => {
-      if (src.only) return src.only.includes(e) ? { otherFolder: true } : null;
-      return src.skip && src.skip.includes(e) ? { otherAccount: true } : {};
-    };
-    for (const f of history.sessionFiles(src.folder, from)) runs.push(...(await readFile(f, from, now + 60000, seen, mark)));
+    for (const f of history.sessionFiles(src.folder, from)) {
+      const mark = (entry, cwd) => {
+        const { mine } = belongs(src, entry, f, cwd);
+        if (src.only) return mine ? { otherFolder: true } : null;
+        return mine ? {} : { otherAccount: true };
+      };
+      runs.push(...(await readFile(f, from, now + 60000, seen, mark)));
+    }
   }
   return runs.sort((a, b) => a.t - b.t);
 }

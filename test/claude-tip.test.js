@@ -121,7 +121,7 @@ require('../src/skill-store').get = async (url) => (fetched.push(url), { status:
   await view.receive({ type: 'ready' });
   await wait();
   const now = () => [...view.sent].reverse().find((m) => m.type === 'state');
-  assert.deepStrictEqual([fetched.length, now().tip], [1, { id: 'new-tip', title: 'One model', text: tip.text, link: true, more: 0 }], 'a newer tip shows once it is read, without its address');
+  assert.deepStrictEqual([fetched.length, now().tip], [1, { id: 'new-tip', title: 'One model', text: tip.text, more: 0 }], 'a newer tip shows once it is read, without its address');
   await view.receive({ type: 'ready' });
   await wait();
   assert.strictEqual(fetched.length, 1, 'once a day');
@@ -133,9 +133,7 @@ require('../src/skill-store').get = async (url) => (fetched.push(url), { status:
   assert(settings().data.tips[0].id === 'new-tip' && settings().data.showTips > 0, 'Claude settings opens with the same tip open');
   await lastPanel.receive({ type: 'settings:advice-open', id: 'new-tip' });
   await lastPanel.receive({ type: 'settings:advice-open', id: 'https://evil.example/' });
-  await view.receive({ type: 'tipOpen', id: 'new-tip' });
-  await view.receive({ type: 'tipOpen', id: 'https://evil.example/' });
-  assert.deepStrictEqual(opened, [tip.url, tip.url], 'only the tip\'s own page opens');
+  assert.deepStrictEqual(opened, [tip.url], 'only the tip\'s own page opens');
   await global.update('rating', { firstSeen: 1, switches: 9 });
   await view.receive({ type: 'ready' });
   assert.deepStrictEqual([now().rating, now().tip], [true, null], 'never together with the rating card');
@@ -160,16 +158,16 @@ require('../src/skill-store').get = async (url) => (fetched.push(url), { status:
   const doc = { body: { dataset: {}, classList: { toggle() {}, contains: () => false } }, activeElement: null, addEventListener() {}, getElementById: (id) => (id === 'app' ? app : null) };
   const posted = [];
   vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'media', 'sidebar.js'), 'utf8'), { window: win, document: doc, CSS: { escape: (x) => x }, setInterval() {}, setTimeout() {}, clearTimeout() {}, acquireVsCodeApi: () => ({ getState: () => null, setState() {}, postMessage: (m) => posted.push({ ...m }) }) });
-  const one = { id: 'new-tip', title: 'One model', text: tip.text, link: true, more: 0 };
+  const one = { id: 'new-tip', title: 'One model', text: tip.text, more: 0 };
   const draw = (extra) => (win.message({ data: { ...now(), rating: false, tip: one, ...extra } }), app.innerHTML);
   const html = draw({});
-  assert(html.includes('<b>One model.</b> Pick &lt;b&gt;one&lt;/b&gt; model. <button') && html.indexOf('tip-card') > html.indexOf('Add account') && />Open Claude settings</.test(html) && !/ more<\/button>[^]* more</.test(html), 'below Add account, its text escaped');
-  assert(/data-action="tipShow">2 more</.test(draw({ tip: { ...one, more: 2 } })), 'how many more, when there are');
-  assert(!/tipOpen/.test(draw({ tip: { ...one, link: false } })), 'no page, no Read more');
+  assert(html.includes('<b>One model.</b> Pick &lt;b&gt;one&lt;/b&gt; model.</p>') && !/Read more|Open Claude settings/.test(html) && html.indexOf('tip-card') > html.indexOf('Add account') && !/tip-count/.test(html), 'below Add account, its text escaped');
+  assert(/tip-count">2 more</.test(draw({ tip: { ...one, more: 2 } })), 'how many more, when there are');
+  assert(/class="tip-open" data-action="tipShow"/.test(html), 'the card itself opens the tips');
   assert(!/tip-card/.test(draw({ tip: null })) && !/tip-card/.test(draw({ rating: true })));
   assert(!/tip-card/.test(draw({ accounts: now().accounts.map((a) => ({ ...a, signedIn: false })) })), 'not in the empty state');
-  for (const action of ['tipShow', 'tipOpen', 'tipClose']) app.click({ target: { closest: () => ({ dataset: { action, id: 'new-tip' } }) } });
-  assert.deepStrictEqual(posted.slice(-3).map((m) => m.type), ['tipShow', 'tipOpen', 'tipClose']);
+  for (const action of ['tipShow', 'tipClose']) app.click({ target: { closest: () => ({ dataset: { action, id: 'new-tip' } }) } });
+  assert.deepStrictEqual(posted.slice(-2).map((m) => m.type), ['tipShow', 'tipClose']);
   console.log('PASS the card: at the very bottom, escaped, hidden without a tip');
   for (const s of context.subscriptions) try { s && s.dispose && s.dispose(); } catch {}
   process.exit(0);

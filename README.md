@@ -27,7 +27,7 @@ Account Hub for Claude Code lets you switch the Claude Code extension in VS Code
 | [Add multiple accounts](#add-multiple-accounts) | Add as many Claude accounts as you need. Sign in in your browser; no terminal. |
 | [Switch in one click](#switch-in-one-click) | Switch from an account's card, the status bar or the quick pick. |
 | [Manage your accounts](#manage-your-accounts) | • **Rename:** give an account a new name, right on its card.<br>• **Sign in and out:** sign in and out of any account right from the extension.<br>• **Remove:** sign out and move the account's folder to the Trash.<br>• **Pin to a project:** get a reminder to switch when you open that project with another account. |
-| [Usage and forecast](#usage-and-forecast) | • **Limits:** how much of the 5-hour session and the weekly limit each account has used.<br>• **Day:** usage for each hour of the day.<br>• **Week:** usage for each day, with a forecast for the rest of the week.<br>• **Models:** how much each model is used. |
+| [Usage and forecast](#usage-and-forecast) | • **Limits:** how much of the 5-hour session and the weekly limit each account has used.<br>• **Day:** usage for each hour of the day.<br>• **Week:** usage for each day, with a forecast for the rest of the week.<br>• **Models:** how much each model is used.<br>• **Usage dashboard:** tokens by model, project and app, with your weekly limit and 5-hour sessions. |
 | [Status bar](#status-bar) | • **Live usage:** the active account's name and usage, always in view.<br>• **Account details:** hover to see its plan, both limits, when they reset and your weekly pace.<br>• **Quick switch:** click to pick any account and switch to it. |
 | [Dashboard and skills](#dashboard-and-skills) | • **Skills list:** every skill an account can use, where it comes from and how often it ran.<br>• **On or off:** set a skill to On, Name only, You only or Off, for the account or just this project.<br>• **Checks:** skill files with problems, name clashes and how full Claude's skill list is.<br>• **Share skills:** copy a personal skill from one account to another.<br>• **Connectors:** see which apps each account can use, sign in to them and add new ones.<br>• **Plugins:** see what each account has and what's inside, and turn off, update, uninstall or install plugins. |
 | [Manage alerts](#manage-alerts) | • **Usage alerts:** a notification when the 5-hour or the weekly limit reaches 50%, 80% or 100%.<br>• **Sign-in expiry alert:** a warning a day before a sign-in expires.<br>• **Smart alerts:** a notification when a used-up limit resets, and an optional warning when usage runs much faster than usual.<br>• **Pinned account reminder:** a reminder to switch when you open a project with an account other than the one pinned to it.<br>*Highly customizable: turn any alert on or off and choose its levels in Settings.* |
@@ -83,31 +83,32 @@ Each card shows the name and email. The ring around the avatar fills as the 5-ho
 
 ### Usage and forecast
 
-![The Usage view in three modes. Week: one block per 5-hour session in each day's bar, a forecast for the days ahead, and daily averages. Day: today hour by hour, split into its 5-hour sessions. Models: Opus 5.5 58%, Sonnet 5.5 30%, Haiku 5.5 9% and others 3%.](images/readme/feature-usage.webp)
+![The Usage dashboard and the Usage view in the side panel. The side panel shows this week as one bar per day, split into its 5-hour sessions, with 49% of the weekly limit used, a prediction and a button to the dashboard. The dashboard shows 5-hour sessions and Weekly limit side by side with rings, charts and a forecast, then token counts for 30 days, a chart split by model and each model's share. Handwritten notes: a quick look in the side panel, every block is one 5-hour session, see where your week is heading, every token by model, project, app and skill.](images/readme/feature-usage.webp)
 
-The **Usage** view charts how an account uses its limits. With two or more accounts, pick which one to show. Use ‹ › to go back through earlier weeks and days.
+The **Usage** view charts how an account uses its limits. With two or more accounts, pick which one to show. Use ‹ › to go back through earlier weeks and days. **Open the Usage dashboard** opens the full page.
 
 - **Limits:** Each card's "More details" shows how much of the 5-hour session and the weekly limit is used, and when each resets.
 - **Weekly pace:** The weekly limit says whether you're using it faster or slower than the week is passing: **Under pace**, **On pace** or **Ahead of pace** (you'd run out before it resets). A tick on the bar marks how much of the week has gone.
-- **Day:** Hour by hour, with the 5-hour session windows of that day.
-- **Week:** One bar per day, from one weekly reset to the next. Today is bright, and dashed bars show the forecast. The card below says where the week is heading, your average day, your busiest day and how this week compares with last week.
+- **Day:** Hour by hour, with the 5-hour session windows of that day shaded.
+- **Week:** One bar per day, from one weekly reset to the next, split into its 5-hour sessions. Today is bright, and dashed bars show the forecast. The card below says how much of the week is used and where it is heading.
 - **Models:** Which models used the most tokens this week, read from Claude Code's session files on this computer.
+- **Usage dashboard:** The weekly limit with its forecast and the week before, each day split into its 5-hour sessions, and the tokens of today, 7, 30 or 90 days by model, project, app, skill or effort. It also shows when you use Claude and what the tokens were. Tokens are those of Claude Code on this computer; use on claude.ai and other computers counts towards the limits only.
 
 History starts when you install the extension and is kept for 10 weeks. While you use Claude, the numbers are updated about once a minute; otherwise when they are more than 10 minutes old. The extension asks Claude Code for them in the background (`claude -p /usage`, which starts no conversation and uses nothing from your limits).
 
 ### Status bar
 
-![The status bar reads Work · 62%. Hovering it shows the account, its Max plan, the 5-hour session at 62% and the weekly limit at 35% (Under pace) with bars and reset times, and links to switch, refresh and settings. Clicking it opens the account switcher, listing each account with its plan, email and status, plus Add account and Manage accounts.](images/readme/feature-status-bar.webp)
+![The status bar reads Work · 5h 62%. Hovering it shows the account, its Max plan, and two rings: the 5-hour session at 62% and the weekly limit at 35% (Under pace), each with its reset time, above buttons for the Usage dashboard, switch, refresh and settings. Clicking it opens the account switcher, listing each account with its plan, email and status, plus Add account and Manage accounts.](images/readme/feature-status-bar.webp)
 
 - **Live usage:** The status bar shows the active account and whichever limit is closest to full, named: `Personal · 5h 30%` for the 5-hour limit, `Personal · week 87%` for the weekly one. From 75% the text turns warm, from 90% peach, and when a limit is reached it says which one and when it resets (`week limit · resets Sun 5:30 pm`).
-- **Account details:** Hover it to see the plan and each limit's % with its bar, reset time and, for the weekly limit, your pace, plus links to switch, refresh and open settings.
+- **Account details:** Hover it to see the plan and both limits as rings, with when each resets and, for the weekly limit, your pace. Buttons open the **Usage dashboard**, switch, refresh and open settings.
 - **Quick switch:** Click it to pick any account and switch to it.
 
 ### Dashboard and skills
 
 ![The dashboard's Skills section. The list shows each skill with its runs, when it last ran and a state menu, grouped into Project, Design plugin and Personal, beside the details of deploy-check, with Create skill and Discover skills buttons at the top. Next to it, Discover skills with search results for changelog, their installs and stars and an Install button, and the Share skills table with Work and Personal: Has it, Copy here and Different copy. Handwritten notes: every skill your account can use, see how often each one runs, switch any skill on or off, find new skills and install them, copy a skill to your other account.](images/readme/feature-dashboard.webp)
 
-Click **Open Dashboard** under your accounts to open Account Hub in an editor tab. It has **Skills**, **Connectors**, **Plugins** and **Claude settings**. With two or more accounts, pick one at the top to see what it can use.
+Click **Open Dashboard** under your accounts to open Account Hub in an editor tab. It has **Usage** (above), **Skills**, **Connectors**, **Plugins** and **Claude settings**. With two or more accounts, pick one at the top to see its page.
 
 **Skills**
 
@@ -148,7 +149,7 @@ Click **Open Dashboard** under your accounts to open Account Hub in an editor ta
 - **Output style:** Choose how Claude answers, such as **Concise** or **Learning**. Your own styles are in the list too.
 - **All settings:** Everything else in six groups, such as memory, notifications and permission rules in plain words: **Always allowed**, **Always ask** and **Never**.
 - **Changed by you:** Only what you changed. Every change has **Undo**, and **Reset to default** puts Claude Code's defaults back after a question.
-- **Claude tip:** A short tip from the Claude docs when something about Claude's models changes, here and at the bottom of **Accounts**.
+- **Claude tip:** A short, dated tip when Anthropic changes something, such as Claude's models or a usage offer. It also shows at the bottom of **Accounts**, where a click opens the whole tip here.
 
 ### Terminals
 
@@ -192,7 +193,7 @@ All of these are in the **Settings** view; you can also set them in VS Code's se
 | `Account Hub: Add Account` | Add a new account |
 | `Account Hub: Open Dashboard` | Open the dashboard in an editor tab |
 | `Account Hub: Manage Accounts` | Open the accounts sidebar |
-| `Account Hub: Refresh` | Reload the account list and fetch fresh usage for the active account |
+| `Account Hub: Refresh` | Reload the account list and fetch fresh usage for every signed-in account |
 | `Account Hub: Refresh Usage` | Fetch fresh usage for the account shown in the Usage view |
 | `Account Hub: Pin Current Account to This Project` | Pin the active account to this project |
 | `Account Hub: Unpin This Project` | Remove the project's pin |
@@ -205,7 +206,7 @@ All of these are in the **Settings** view; you can also set them in VS Code's se
 Claude Code keeps its login, settings and history in a config folder. By default that folder is `~/.claude`, but it can be changed with the `CLAUDE_CONFIG_DIR` environment variable. Each account in this extension gets its own folder. Switching sets `CLAUDE_CONFIG_DIR` through the Claude Code extension's `claudeCode.environmentVariables` user setting, and through the integrated terminal environment. Your credentials never pass through this extension.
 
 - The account list is stored in `~/.claude-multi-account.json` and shared by all VS Code profiles.
-- Usage history is stored in `~/.claude-multi-account-history.json`, readable only by you.
+- Usage history is stored in `~/.claude-multi-account-history.json`, readable only by you. Token totals by hour, model and app are in `~/.claude-multi-account-tokens.json`, also readable only by you, with no text, folder or project names.
 - Switching reloads the window so the Claude Code extension starts with the new account. Running Claude sessions restart.
 
 ## Security and privacy
@@ -213,7 +214,7 @@ Claude Code keeps its login, settings and history in a config folder. By default
 - **No credentials pass through this extension.** Signing in and out is done by Claude Code's own `claude auth` command. Logins stay where Claude Code keeps them (the system keychain or the account folder).
 - **The internet only for searches and tips.** Account Hub makes no network calls of its own, except for the ones listed here. One is when you click **Search** in **Discover skills** with **skills.sh** ticked (it is ticked by default; untick it to search only Claude Code's own list). Then it sends your search words to skills.sh, and asks GitHub for stars, dates, descriptions, the makers' profile pictures and the files of a skill you open. No account details are sent, and anyone can publish on skills.sh, so read a skill before you install it. **Search** and the quick searches (except **From claude.ai**) in **Discover connectors** send your search words to the public MCP Registry (`registry.modelcontextprotocol.io`) in the same way. Anyone can publish there too, so check who made a connector before you add it. In **Discover plugins** the search uses Claude Code's own list; opening a plugin's details asks GitHub for its file list, to show what's inside, unless **skills.sh** is unticked. At most once a day, while **Accounts** or **Claude settings** is open, it also reads one small public file from its own GitHub repository, for new models, setups and tips; nothing about you is sent.
 - **Connectors are checked by Claude Code.** The Connectors list comes from Claude Code's own `claude mcp list`, which contacts each web connector to see if it works. It runs in an empty private folder, so it starts no program on your computer. Adding, removing and signing in are done by Claude Code too, and the addresses, commands and keys in its list are never shown.
-- **Usage comes from Claude Code.** Usage numbers are read from the copy Claude Code saves in each account folder. To refresh that copy the extension runs `claude -p /usage`, so the request is Claude Code's, with hooks, plugins, MCP servers and project settings off, in an empty private folder. The Models view reads token counts from Claude Code's session files; the text of your conversations is never read into the extension's history. The dashboard finds skill runs in the same files and keeps only the skill's name, the time, who started it, the app and the project folder. To learn a model's context size it runs `claude -p /context` in the same way, which starts no conversation. Only Anthropic sign-in links (`claude.ai`, `claude.com`, `anthropic.com`) are shown or opened.
+- **Usage comes from Claude Code.** Usage numbers are read from the copy Claude Code saves in each account folder. To refresh that copy the extension runs `claude -p /usage`, so the request is Claude Code's, with hooks, plugins, MCP servers and project settings off, in an empty private folder. The Models view and the Usage dashboard read token counts from Claude Code's session files, and the desktop app's list of chats (only account and chat ids) to tell whose they are; the text of your conversations is never read into the extension's history. The dashboard finds skill runs in the same files and keeps only the skill's name, the time, who started it, the app and the project folder. To learn a model's context size it runs `claude -p /context` in the same way, which starts no conversation. Only Anthropic sign-in links (`claude.ai`, `claude.com`, `anthropic.com`) are shown or opened.
 - **Projects can't take control.** A project's settings cannot choose which account is used or which `claude` program runs, and terminals only ever get a folder that belongs to one of your accounts.
 - **Your terminal's setup file.** It changes only if you tick **Show the account on every terminal line** and agree to the line shown. Unticking removes that line and nothing else.
 - **Your accounts' Claude settings.** A status line is added only if you tick **Show the account in every Claude terminal** and agree. Unticking removes it and nothing else. The **Claude settings** page changes only the settings you pick there and keeps everything else in the file.

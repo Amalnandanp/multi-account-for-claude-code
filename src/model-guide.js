@@ -8,7 +8,7 @@
 const { get } = require('./skill-store');
 
 const URL_NOW = 'https://raw.githubusercontent.com/Amalnandanp/multi-account-for-claude-code/master/src/model-guide.json';
-const DOCS = 'https://code.claude.com/docs/';
+const DOCS = ['https://code.claude.com/docs/', 'https://support.claude.com/en/articles/'];
 const KEY = 'settings.modelGuide';
 /** The tips the person closed, in the side panel or in Claude settings: one list, so a tip closes in both. */
 const CLOSED = 'settings.adviceClosed';
@@ -42,7 +42,7 @@ function check(raw) {
   );
   const advice = unique(
     list(raw.advice, 10)
-      .map((a) => ({ id: isId(a.id) ? a.id : '', from: a.from, until: a.until, title: line(a.title, 40), text: line(a.text, 300), url: typeof a.url === 'string' && a.url.startsWith(DOCS) && a.url.length < 200 ? a.url : '' }))
+      .map((a) => ({ id: isId(a.id) ? a.id : '', from: a.from, until: a.until, title: line(a.title, 40), text: line(a.text, 300), url: typeof a.url === 'string' && DOCS.some((d) => a.url.startsWith(d)) && a.url.length < 200 ? a.url : '' }))
       .filter((a) => a.id && a.title && a.text && isDay(a.from) && isDay(a.until))
   );
   const strength = (Array.isArray(raw.strength) ? raw.strength : []).filter(isId).slice(0, 12);

@@ -13,6 +13,7 @@ const PICK_KEY = 'dashboard.accountId';
 
 /** The left menu, top to bottom. A section is added here once it is built. */
 const SECTIONS = [
+  { id: 'usage', label: 'Usage', icon: 'usage' },
   { id: 'skills', label: 'Skills', icon: 'sparkle' },
   { id: 'connectors', label: 'Connectors', icon: 'plug' },
   { id: 'plugins', label: 'Plugins', icon: 'package' },
@@ -73,12 +74,16 @@ class Dashboard {
     return list.find((a) => a.id === id) || list.find((a) => a.active) || list[0] || null;
   }
 
-  /** Opens the dashboard, or brings the open one to the front (there is only ever one). */
-  open(section) {
+  /** Opens the dashboard, or brings the open one to the front (there is only ever one), for `accountId` when given. */
+  open(section, accountId) {
     if (isLive(section)) this.section = section;
+    if (this.memento && accountId && this.accounts().some((a) => a.id === accountId)) this.memento.update(PICK_KEY, accountId);
     if (this.panel) {
       this.panel.reveal(this.panel.viewColumn);
-      if (section) this.post();
+      if (section) {
+        this.post();
+        this.load();
+      }
       return this.panel;
     }
     const panel = vscode.window.createWebviewPanel(VIEW_TYPE, 'Account Hub', vscode.ViewColumn.Active, this.options());
@@ -216,6 +221,7 @@ class Dashboard {
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <link rel="stylesheet" href="${uri('sidebar.css')}">
 <link rel="stylesheet" href="${uri('dashboard.css')}">
+<link rel="stylesheet" href="${uri('usage-board.css')}">
 <title>Account Hub</title>
 </head>
 <body class="dashboard">

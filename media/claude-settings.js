@@ -183,7 +183,7 @@
     if (!list.length) return '';
     const { esc, icon } = v;
     const many = list.length > 1;
-    const one = (t) => `<li data-key="tip-${esc(t.id)}"><p><b>${esc(t.title)}</b> <span class="cs-hint">(${esc(t.date)})</span> ${esc(t.text)}</p>${t.link ? `<button type="button" class="link ext" data-act="cs-advice-open" data-id="${esc(t.id)}" data-tip="Opens the Claude docs in your browser"><span>Read more</span>${icon('open-external', 'xs')}</button>` : ''}</li>`;
+    const one = (t) => `<li data-key="tip-${esc(t.id)}"><p><b>${esc(t.title)}</b> <span class="cs-hint">(${esc(t.date)})</span> ${esc(t.text)}</p>${t.link ? `<button type="button" class="link ext" data-act="cs-advice-open" data-id="${esc(t.id)}" data-tip="Opens the page in your browser"><span>Read more</span>${icon('open-external', 'xs')}</button>` : ''}</li>`;
     return `<section class="cs-tips" data-key="tips"><div class="cs-tips-head"><h2><button type="button" class="cs-tips-btn" data-act="cs-tips" aria-expanded="${tipsOpen}">${icon('bulb', '')}<span>Claude ${many ? 'tips' : 'tip'}</span>${many ? `<span class="cs-hint">${list.length} tips</span>` : ''}<span class="cs-tips-arrow">${icon('chevron-right', 'xs')}</span></button></h2><button type="button" class="icon-btn" data-act="cs-tips-close" aria-label="${many ? 'Close these tips' : 'Close this tip'}">${icon('close', 'xs')}</button></div>${tipsOpen ? `<ul>${list.map(one).join('')}</ul>` : ''}</section>`;
   }
   /** Is the name being typed one a setup has already? */
