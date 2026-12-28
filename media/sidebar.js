@@ -518,14 +518,14 @@
 
   /**
    * A dated tip from the Claude docs, cut to two lines. It stays at the bottom of the view while the accounts scroll above
-   * it. A click anywhere on it opens the tips in Claude settings, with the whole text; closing it closes it there too.
+   * it. A click anywhere on it opens the tips in Claude settings, with the whole text; once read there, it no longer shows here.
    */
   function tipCard() {
     const t = state.tip;
     if (!t || state.rating || ui.rated || ui.addOpen) return '';
     return `
       <div class="tip-dock"><section class="tip-card" aria-labelledby="tip-title">
-        <div class="tip-head">${icon('bulb')}<h2 id="tip-title"><button type="button" class="tip-open" data-action="tipShow" aria-describedby="tip-text">Claude tip</button></h2>${t.more ? `<span class="tip-count">${Number(t.more)} more</span>` : ''}${iconBtn('tipClose', t.id, 'close', 'Close this tip')}</div>
+        <div class="tip-head">${icon('bulb')}<h2 id="tip-title"><button type="button" class="tip-open" data-action="tipShow" aria-describedby="tip-text">Claude tip</button></h2>${t.more ? `<span class="tip-count">${Number(t.more)} more</span>` : ''}</div>
         <p id="tip-text"><b>${esc(t.title)}.</b> ${esc(t.text)}</p>
       </section></div>`;
   }

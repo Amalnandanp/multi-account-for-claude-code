@@ -6,7 +6,7 @@
 //   settings:reset-all { scope }                Reset to default: the Everyday choices, or every setting ('all')
 //   settings:setup { id }                       a setup: model, planner, helpers, effort and starting mode at once
 //   settings:setup-save, settings:setup-remove  the person's own setups, kept by this extension for every account
-//   settings:advice-close, settings:advice-open the advice from the Claude docs (src/model-guide.js)
+//   settings:advice-open, settings:tips-read the advice from the Claude docs (src/model-guide.js)
 //   settings:rule-add, settings:rule-remove     permission rules
 //   settings:open                               opens the account's settings file
 //
@@ -43,7 +43,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 /**
  * host: { projectFolder(): string, run(account, args, { input }?), envModel?(account), signedIn(account), openFile(file),
- *   openUrl(url), changed(), tipClosed?(), state: { get, update }, managedDir? }; guide: createModelGuide()
+ *   openUrl(url), changed(), tipsRead?(), state: { get, update }, managedDir? }; guide: createModelGuide()
  * (run asks `claude` which model the account starts with, as the Skills section does; changed() draws the section again.)
  */
 /** Under Default in Start new chats in, once the page shows which mode that is. */
@@ -441,10 +441,11 @@ function createClaudeSettingsSection({ host, guide, watchMs = 2000, now = Date.n
       const effortRow = by('effort');
       if (turn && effortRow && !effortRow.locked) Object.assign(effortRow, { off: false, loading: false, value: turn.set.effort || cs.DEFAULT, changed: !!turn.set.effort, ...(!m.model && { about: cs.SETTINGS.find((x) => x.id === 'effort').about }) });
       const advised = guided && !guided.own && guided.id !== PLAIN.id;
+      const unread = new Set(guide.unreadTips(now()).map((t) => t.id));
       if (advised) recommend(guided.set, by);
       return {
         ...data,
-        tips: guide.tips(now()).map((t) => ({ id: t.id, title: t.title, text: t.text, link: !!t.url, date: longDay(t.from) })),
+        tips: guide.tips(now()).map((t) => ({ id: t.id, unread: unread.has(t.id), title: t.title, text: t.text, link: !!t.url, date: longDay(t.from) })),
         tipsFolded: host.state.get('settings.tipsFolded') === true,
         // Only right after the click, so a page that is drawn again later stays as the person left it.
         showTips: now() - tipsAsked < 10 * 1000 ? tipsAsked : 0,
@@ -503,11 +504,10 @@ function createClaudeSettingsSection({ host, guide, watchMs = 2000, now = Date.n
           say(acc, 'ok', `Removed the setup ${gone.title}. Your settings stay as they are.`);
           break;
         }
-        case 'settings:advice-close': {
-          await guide.closeTips(Array.isArray(m.ids) ? m.ids : []);
-          if (host.tipClosed) host.tipClosed();
-          break;
-        }
+        case 'settings:tips-read':
+          await guide.readTips(Array.isArray(m.ids) ? m.ids : []);
+          if (host.tipsRead) host.tipsRead();
+          return;
         case 'settings:tips-fold':
           await host.state.update('settings.tipsFolded', m.folded === true);
           return;

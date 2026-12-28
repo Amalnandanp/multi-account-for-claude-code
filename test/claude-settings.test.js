@@ -97,7 +97,7 @@ const listAnswer = (ids = Object.keys(VERSIONS), main = 'opus') => ({ code: 0, s
   await g0.refresh();
   assert.deepStrictEqual([fetched.length, g0.current().updated], [2, '2027-02-01'], 'a bad answer changes nothing');
   assert(cs.withChoices([], g0.current().models).find((s) => s.id === 'model').options().some((o) => o.id === 'nova'), 'a new model needs no new version');
-  assert.strictEqual(createModelGuide({ state: { get: () => ({ at: 1, guide: { ...packaged, updated: '2020-01-01' } }) } }).current().updated, packaged.updated);
+  assert.strictEqual(createModelGuide({ state: { get: (k) => k !== KEY ? undefined : ({ at: 1, guide: { ...packaged, updated: '2020-01-01' } }) } }).current().updated, packaged.updated);
   console.log('PASS the model guide: checked, dated, read once a day');
 
   // ---------- permission rules ----------
@@ -386,8 +386,9 @@ const listAnswer = (ids = Object.keys(VERSIONS), main = 'opus') => ({ code: 0, s
 
   // ---------- the view ----------
   const esc = (x) => String(x == null ? '' : x).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  let listShown = false, timer = null;
   const handlers = {}, win = { DashboardSections: {} }, posted = [];
-  vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'media', 'claude-settings.js'), 'utf8'), { window: win, document: { addEventListener: (t, f) => (handlers[t] = f), querySelector: () => null } });
+  vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'media', 'claude-settings.js'), 'utf8'), { window: win, document: { addEventListener: (t, f) => (handlers[t] = f), querySelector: (q) => (q === '.cs-tips ul' && listShown ? {} : null) }, setTimeout: (f) => (timer = f), clearTimeout: () => (timer = null) });
   const drawn = (data) => win.DashboardSections.claude.render({ data, loading: false, error: '', account: { id: 'w', label: 'Work' }, esc, icon: () => '', post: (m) => posted.push(JSON.parse(JSON.stringify(m))) });
   const draw = (data) => drawn({ ...data }); // new data, as each message from the host is
   const click = (act, id) => handlers.click({ target: { closest: () => ({ dataset: { act: `cs-${act}`, id } }) } });
@@ -397,9 +398,24 @@ const listAnswer = (ids = Object.keys(VERSIONS), main = 'opus') => ({ code: 0, s
   const two = draw(pair);
   assert(/aria-expanded="true"[^]*Claude tips<[^]*2 tips</.test(two) && />Claude tip<\/span><span class="cs-tips-arrow">/.test(draw({ ...good, tips: pair.tips.slice(0, 1) })) && !/cs-tips/.test(draw({ ...good, tips: [] })), 'open at first, with the count only for several; no tips, no row');
   assert(/<p><b>Name &lt;i&gt;<\/b> <span class="cs-hint">\(December 20, 2026\)<\/span> New &lt;b&gt;<\/p><button[^>]*><span>Read more</.test(two) && two.indexOf('December 20') < two.indexOf('December 1,') && two.match(/Read more/g).length === 1, 'each tip on one line: its name, its day, its text, and its link last');
+  assert(!/tips-close/.test(two), 'the list folds; tips can\'t be removed here');
+  const mounted = () => win.DashboardSections.claude.mounted(null);
+  draw({ ...pair, tips: pair.tips.map((t) => ({ ...t, unread: true })) });
+  mounted();
+  assert.strictEqual(timer, null, 'a folded list is not read');
+  listShown = true;
+  mounted();
+  listShown = false;
+  timer();
+  assert(!posted.some((m) => m.type === 'settings:tips-read'), 'nor one that was left at once');
+  listShown = true;
+  mounted();
+  timer();
+  assert.deepStrictEqual(posted.pop(), { type: 'settings:tips-read', ids: ['b', 'a'] }, 'open on screen for a moment: all of them are read');
+  timer = null;
+  mounted();
+  assert.strictEqual(timer, null, 'said once');
   draw(pair);
-  click('tips-close');
-  assert.deepStrictEqual(JSON.parse(JSON.stringify(posted.pop())), { type: 'settings:advice-close', ids: ['b', 'a'] }, 'one close for all that show');
   click('tips');
   assert.deepStrictEqual(posted.pop(), { type: 'settings:tips-fold', folded: true }, 'closing the list is remembered');
   assert(!/December 20/.test(draw(pair)));
