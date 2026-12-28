@@ -208,8 +208,12 @@ const PLAN_NAMES = {
   claude_pro: 'Pro',
 };
 
-const planName = (t) =>
-  PLAN_NAMES[t] || PLAN_NAMES[`claude_${t}`] || (t ? t.replace(/^claude_/, '').replace(/^\w/, (c) => c.toUpperCase()) : undefined);
+/**
+ * The plan's name from the organization's type and its usage tier. Ultra is the plan that was called Max 20x: Claude Code
+ * still gives it the type of Max, and only the tier tells them apart.
+ */
+const planName = (t, tier = '') =>
+  /^(claude_)?max$/.test(t) && /max_20x|ultra/i.test(tier) ? 'Ultra' : PLAN_NAMES[t] || PLAN_NAMES[`claude_${t}`] || (t ? t.replace(/^claude_/, '').replace(/^\w/, (c) => c.toUpperCase()) : undefined);
 
 /** .claude.json can be large, and refreshes read it often: parse it again only when it changes. */
 const configCache = new Map(); // file -> { key, data }
@@ -242,7 +246,7 @@ function fileProfile(acc) {
     org: o.organizationName,
     role: o.organizationRole,
     accountUuid: o.accountUuid,
-    plan: planName(o.organizationType || ''),
+    plan: planName(o.organizationType || '', `${o.organizationRateLimitTier || ''} ${o.userRateLimitTier || ''}`),
   };
   for (const k of PROFILE_KEYS) if (typeof p[k] !== 'string' || !p[k]) delete p[k];
   return p;
@@ -709,7 +713,7 @@ async function probeStatus(acc) {
   }
   const str = (v) => (typeof v === 'string' ? v : '');
   const info = s && s.loggedIn && str(s.email)
-    ? { signedIn: true, email: s.email, org: str(s.orgName), plan: planName(str(s.subscriptionType) || str(s.planTier)), checkedAt: Date.now() }
+    ? { signedIn: true, email: s.email, org: str(s.orgName), plan: planName(str(s.subscriptionType) || str(s.planTier), str(s.planTier)), checkedAt: Date.now() }
     : { signedIn: false, checkedAt: Date.now() };
   statusCache.set(acc.id, info);
   return info;
@@ -738,12 +742,18 @@ const LIMIT_LABELS = {
   seven_day_opus: 'Current week (Opus)',
   weekly_sonnet: 'Current week (Sonnet)',
   seven_day_sonnet: 'Current week (Sonnet)',
+  // Limits some Team plans share across the whole team.
+  team_weekly: 'Current week (team)',
+  team_daily: 'Team daily limit',
 };
 const limitLabel = (kind, scope) =>
   LIMIT_LABELS[kind] ||
   (/^(weekly|seven_day)_/.test(kind)
     ? `Current week (${scope || kind.replace(/^(weekly|seven_day)_/, '').replace(/_/g, ' ')})`
     : (scope || kind).replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase()));
+
+/** What a limit is for: a name, or the model's name in `{ model: { display_name } }` (Fable's weekly limit). */
+const scopeName = (s) => (typeof s === 'string' ? s : s && s.model && typeof s.model.display_name === 'string' ? s.model.display_name : '');
 
 /**
  * Claude Code saves the same numbers its /usage screen shows in .claude.json
@@ -778,7 +788,8 @@ function usageOf(acc, info) {
       .filter((l) => l && typeof l.kind === 'string')
       .map((l) => ({
         kind: l.kind,
-        label: limitLabel(l.kind, typeof l.scope === 'string' ? l.scope : ''),
+        key: scopeName(l.scope) ? `${l.kind}:${scopeName(l.scope)}` : l.kind, // two models can share a kind
+        label: limitLabel(l.kind, scopeName(l.scope)),
         percent: Number(l.percent_precise ?? l.percent) || 0,
         shown: l.percent,
         resetsAt: typeof l.resets_at === 'string' ? l.resets_at : '',
@@ -799,6 +810,8 @@ function usageOf(acc, info) {
       }
     }
   }
+  // Ultra has no 5-hour limit once Anthropic has verified the account. One that never started is not a limit there.
+  if (info.plan === 'Ultra') limits = limits.filter((l) => !/^(session|five_hour)$/.test(l.kind) || l.percent > 0 || l.resetsAt);
   let spend;
   const s = u.spend;
   if (s && s.enabled && s.used) {
@@ -1598,7 +1611,7 @@ function canUse(acc) {
   const info = accountInfo(acc);
   if (!info.signedIn || isExpired(acc, info) || snapshot().duplicateOf.has(acc.id)) return false;
   const u = cardUsage(acc, info);
-  return !u || [u.five, u.weekly].every((l) => !l || l.percent < 100);
+  return !u || [u.five, u.weekly, ...u.others.filter((l) => l.team)].every((l) => !l || l.percent < 100);
 }
 
 async function pinProject(acc = activeAccount()) {
@@ -1798,10 +1811,9 @@ function cardUsage(acc, info) {
   if (!info.signedIn) return null;
   const u = usageOf(acc, info);
   if (!u) return null;
-  const pick = (group) => {
-    const all = u.limits.filter((l) => limitGroup(l.kind) === group);
-    const l = all.find((x) => x.kind === 'seven_day' || x.kind === 'weekly_all') || all[0];
+  const show = (l) => {
     if (!l) return null;
+    const group = limitGroup(l.kind);
     const t = Date.parse(l.resetsAt);
     const over = !isNaN(t) && t <= Date.now();
     const percent = over ? 0 : Math.max(0, Math.min(100, shownPct(l)));
@@ -1809,20 +1821,35 @@ function cardUsage(acc, info) {
     const pace = group === 'weekly' && !over ? weeklyPace(l.percent, l.resetsAt) : null;
     return pace ? { ...out, pace: pace.pace, time: pace.time } : out;
   };
-  const five = pick('fiveHour');
-  const weekly = pick('weekly');
+  const fiveOf = u.limits.find((l) => limitGroup(l.kind) === 'fiveHour');
+  const weekOf = u.limits.find((l) => l.kind === 'seven_day' || l.kind === 'weekly_all');
+  const five = show(fiveOf);
+  const weekly = show(weekOf);
+  // One model's weekly limit (Fable's), or a limit the whole team shares.
+  const others = u.limits.filter((l) => l !== fiveOf && l !== weekOf && limitGroup(l.kind)).map((l) => ({ ...show(l), name: cardLimitName(l), team: /^team_/.test(l.kind) }));
   const double = doubleUntil(info.plan);
   for (const l of [five, weekly]) if (l && double) l.double = double;
-  return five || weekly ? { five, weekly } : null;
+  return five || weekly || others.length ? { five, weekly, others } : null;
 }
 
-/** Which setting a limit belongs to: the 5-hour session limit or one of the weekly limits. */
+/** Why a card has no limits to show, when that is known: a plan billed by use, an API key or a cloud provider. */
+function noLimitsNote(acc, info) {
+  const how = (loginState.get(acc.id) || {}).signedInWith;
+  if (how && how.value !== 'Claude subscription') return 'Usage limits belong to Claude subscriptions. This account signs in another way.';
+  const u = usageOf(acc, info);
+  return u && !u.limits.length ? 'Claude Code gives no usage limits for this plan.' : '';
+}
+
+/** What a limit runs on: the 5-hour session, a week or (a shared team limit) a day. */
 const limitGroup = (kind) =>
-  /^(session|five_hour)$/.test(kind || '') ? 'fiveHour' : /^(weekly|seven_day)/.test(kind || '') ? 'weekly' : '';
+  /^(session|five_hour)$/.test(kind || '') ? 'fiveHour' : /^(weekly|seven_day|team_weekly)/.test(kind || '') ? 'weekly' : kind === 'team_daily' ? 'daily' : '';
+/** The alert setting of a limit: a team's daily limit goes with the weekly ones. */
+const alertGroup = (kind) => limitGroup(kind).replace('daily', 'weekly');
 
 /** "5-hour limit", "weekly limit", "weekly Opus limit". */
 function limitName(l) {
   if (limitGroup(l.kind) === 'fiveHour') return '5-hour limit';
+  if (limitGroup(l.kind) === 'daily') return 'team daily limit';
   const scope = (/^Current week \((.+)\)$/.exec(l.label) || [])[1];
   return !scope || scope === 'all models' ? 'weekly limit' : `weekly ${scope} limit`;
 }
@@ -1870,11 +1897,12 @@ function checkLimitAlerts() {
   const mine = { ...(fired[acc.id] || {}) };
   let changed = false;
   for (const l of usage.limits) {
-    const group = limitGroup(l.kind);
+    const group = alertGroup(l.kind);
+    const key = l.key || l.kind;
     if (!group || !s[group] || !s.levels.length) continue;
-    const { level, record } = nextLimitAlert(l, s.levels, mine[l.kind]);
-    if (record !== mine[l.kind]) {
-      mine[l.kind] = record;
+    const { level, record } = nextLimitAlert(l, s.levels, mine[key]);
+    if (record !== mine[key]) {
+      mine[key] = record;
       changed = true;
     }
     if (!level) continue;
@@ -1898,7 +1926,7 @@ function resetAlerts(prev, limits, now = Date.now()) {
   const record = { ...(prev || {}) };
   for (const l of limits || []) {
     const at = Date.parse(l.resetsAt);
-    if (limitGroup(l.kind) && l.percent >= 100 && at > now) record[l.kind] = at;
+    if (limitGroup(l.kind) && l.percent >= 100 && at > now) record[l.key || l.kind] = at;
   }
   const due = [];
   for (const [kind, at] of Object.entries(record)) {
@@ -1910,7 +1938,10 @@ function resetAlerts(prev, limits, now = Date.now()) {
 }
 
 /** Name of a limit kind for the reset notification ("5-hour limit", "weekly Opus limit"). */
-const resetName = (kind) => limitName({ kind, label: limitLabel(kind) });
+const resetName = (key) => {
+  const [kind, scope] = key.split(/:(.*)/s);
+  return limitName({ kind, label: limitLabel(kind, scope) });
+};
 
 let showUsageFor = () => undefined;
 
@@ -2192,6 +2223,7 @@ class AccountsViewProvider {
           expired: !p && isExpired(a, info),
           signedInWith: info.signedIn && !dup && !p && !isExpired(a, info) ? (loginState.get(a.id) || {}).signedInWith || null : null,
           usage: dup ? null : cardUsage(a, info),
+          noLimits: dup || !info.signedIn ? '' : noLimitsNote(a, info),
         };
       }),
     };
@@ -2429,6 +2461,7 @@ class UsageViewProvider extends AccountsViewProvider {
       usage: usage && {
         fetchedAt: usage.fetchedAt,
         updating: usageFetch.accountId === acc.id,
+        noWeek: !usage.limits.some((l) => l.kind === 'seven_day' || l.kind === 'weekly_all'),
       },
     };
     const week = history.weekView(readings, this.sel.view === 'day' ? 0 : this.sel.offset, now);
@@ -2580,6 +2613,7 @@ const pickAccount = async (placeHolder) => {
       // Once the weekly limit is used up, the 5-hour % says nothing useful.
       if (w && w.percent >= 100) right = ['Weekly limit reached', resetText(w.resetsAt).replace(/^Resets/, 'resets')].filter(Boolean).join(' · ');
       else if (s) right = `Session ${shownPct(s)}%`;
+      else if (w) right = `Week ${shownPct(w)}%`;
     }
     const org = info.org && !isPersonalOrg(info) ? info.org : '';
     return {
@@ -2659,6 +2693,7 @@ function resetShort(iso, now = Date.now()) {
 /** The status bar's name for a limit: "5h", "week", "Opus week". */
 function limitShortName(l) {
   if (limitGroup(l.kind) === 'fiveHour') return '5h';
+  if (limitGroup(l.kind) === 'daily') return 'team day';
   const scope = (/^Current week \((.+)\)$/.exec(l.label) || [])[1];
   return !scope || scope === 'all models' ? 'week' : `${scope} week`;
 }
@@ -2719,6 +2754,7 @@ function cardResetText(iso, now = Date.now()) {
 function cardLimitName(l) {
   const g = limitGroup(l.kind);
   if (g === 'fiveHour') return '5-hour session';
+  if (g === 'daily') return 'Team daily limit';
   const scope = (/^Current week \((.+)\)$/.exec(l.label) || [])[1];
   if (g === 'weekly') return !scope || scope === 'all models' ? 'Weekly limit' : `Weekly ${scope} limit`;
   return shortLimit(l.label || '');
@@ -3028,7 +3064,7 @@ function activate(context) {
         const a = getAccounts().find((x) => x.id === id);
         if (a && a !== activeAccount()) await useAccount(a);
       },
-      // Sync now: `claude` for one account, in a new empty folder (src/skill-sync.js).
+      // Refresh in Skills: `claude` for one account, in a new empty folder (src/skill-sync.js).
       syncRun: async (acc, args, opts) => {
         const full = getAccounts().find((a) => a.id === acc.id);
         return full ? runInEmptyFolder(full, args, opts) : undefined;

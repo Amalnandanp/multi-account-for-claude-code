@@ -190,6 +190,15 @@ const last = (p, type) => [...p.sent].reverse().find((m) => m.type === type);
 
   await p1.receive({ type: 'refresh' });
   assert.deepStrictEqual(asked.shift(), ['a', path.join(HOME, '.claude'), true], 'Refresh forces a fresh read');
+  // A section may have its own Refresh; only a click runs it.
+  const provider = d.sections.get('skills');
+  const own = [];
+  provider.refresh = (acc, dash) => own.push([acc.id, dash === d]);
+  await p1.receive({ type: 'refresh' });
+  d.refresh();
+  await wait();
+  assert(own.length === 1 && own[0][0] === 'a' && own[0][1] && !asked.length, "a section's own Refresh");
+  delete provider.refresh;
 
   d.refresh();
   await wait();
@@ -317,6 +326,11 @@ const last = (p, type) => [...p.sent].reverse().find((m) => m.type === type);
     assert.strictEqual(posted.length, 0, 'one refresh at a time');
     send({ type: 'section', id: 'skills', accountId: 'a', loading: true });
     assert.strictEqual(timers[0].ms, 30000, 'still waiting for the answer');
+    // The list is in, but the section is still syncing: it says so and keeps spinning.
+    send({ type: 'section', id: 'skills', accountId: 'c', data: { n: 1, refreshing: 'Syncing <x>…' }, loading: false });
+    assert(app.innerHTML.includes('Syncing &lt;x&gt;…') && app.innerHTML.includes('sm spin') && timers.length === 1 && timers[0].ms === 100000);
+    click(target({ act: 'refresh' }));
+    assert.strictEqual(posted.length, 0, 'still one refresh at a time');
     send({ type: 'section', id: 'skills', accountId: 'a', data: { n: 1 }, loading: false });
     assert(app.innerHTML.includes('sm spin') && timers.length === 1 && timers[0].ms <= 600, 'a quick answer still spins long enough to be seen');
     tick();

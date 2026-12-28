@@ -83,20 +83,20 @@
     return `Resets ${new Date(t).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })} · ${time}`;
   }
 
-  /** The avatar inside a ring that fills clockwise with the 5-hour use; pointing at it shows the %. */
+  /** The avatar inside a ring that fills clockwise with the 5-hour use (the weekly use on a plan without a 5-hour limit); pointing at it shows the %. */
   function ringAvatar(a) {
-    const f = a.usage && a.usage.five;
+    const f = a.usage && (a.usage.five || a.usage.weekly);
     if (!f) return `<span class="avatar-ring">${avatar(a)}</span>`;
     const p = f.percent;
-    return `<span class="avatar-ring${f.level ? ` ${f.level}` : ''}" tabindex="0" role="img" aria-label="5-hour session: ${p}% used">
+    return `<span class="avatar-ring${f.level ? ` ${f.level}` : ''}" tabindex="0" role="img" aria-label="${f === a.usage.five ? '5-hour session' : 'Weekly limit'}: ${p}% used">
       <svg class="ring" viewBox="0 0 40 40" aria-hidden="true"><circle class="ring-track" cx="20" cy="20" r="18.5" pathLength="100"/>
         <circle class="ring-fill" cx="20" cy="20" r="18.5" pathLength="100" stroke-dasharray="${p} 100" transform="rotate(-90 20 20)"/></svg>
       ${avatar(a)}<span class="ring-pct" aria-hidden="true">${p}%</span></span>`;
   }
 
   /** What "(2x)" on a card means, with the end in this computer's time. */
-  const doubleTip = (until) =>
-    `Anthropic's holiday offer: until ${new Date(until).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, ${clock(until)}, what you use counts half towards the 5-hour and weekly limits. The % already includes it.`;
+  const doubleTip = (until, five) =>
+    `Anthropic's holiday offer: until ${new Date(until).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, ${clock(until)}, what you use counts half towards ${five ? 'the 5-hour and weekly limits' : 'the weekly limit'}. The % already includes it.`;
 
   let pointedId = '';
 
@@ -116,7 +116,7 @@
       // Without a reset time no 5-hour session is running: say so, or the empty bar looks like missing data.
       const idle = l === a.usage.five && !l.resetsAt ? '<div class="caption">Not started · starts with your next message</div>' : '';
       const caption = l.resetsAt || pace ? `<div class="caption limit-caption"><span>${esc(l.resetsAt ? resetText(l.resetsAt) : '')}</span>${pace}</div>` : idle;
-      return `<div class="more-limit"><div class="more-row">${l.double > Date.now() ? `<span class="more-with"><b>${name} (2x)</b>${info(doubleTip(l.double))}</span>` : `<b>${name}</b>`}<b class="more-val">${l.percent}%</b></div>
+      return `<div class="more-limit"><div class="more-row">${l.double > Date.now() ? `<span class="more-with"><b>${name} (2x)</b>${info(doubleTip(l.double, a.usage.five))}</span>` : `<b>${name}</b>`}<b class="more-val">${l.percent}%</b></div>
             <div class="track" aria-hidden="true"><div class="fill${l.level ? ` ${l.level}` : ''}" data-pct="${l.percent}"></div>${
               pace ? `<i class="tick" data-tick="${Number(l.time) || 0}"></i>` : ''}</div>
             ${caption}</div>`;
@@ -133,7 +133,7 @@
     const body = open
       ? `<div class="more-body" id="more-body-${esc(a.id)}">
           ${a.plan ? row('Plan', planBadge(a.plan)) : ''}${a.org ? row('Organization', `<b class="more-val">${esc(a.org)}</b>`) : ''}${signIn}
-          ${u ? limit('5-hour session', u.five) + limit('Weekly limit', u.weekly) : '<div class="caption">Usage shows here after Claude Code runs as this account.</div>'}
+          ${u ? limit('5-hour session', u.five) + limit('Weekly limit', u.weekly) + (u.others || []).map((l) => limit(esc(l.name), l)).join('') : `<div class="caption">${esc(a.noLimits || 'Usage shows here after Claude Code runs as this account.')}</div>`}
         </div>`
       : '';
     return `<div class="more-details">

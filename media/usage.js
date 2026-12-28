@@ -164,9 +164,9 @@
   /** How hard a session pushed its 5-hour limit, as a shade: 1 under 25%, 2 under 50%, 3 under 80%, 4 from 80%. */
   const level = (peak) => (peak >= 80 ? 4 : peak >= 50 ? 3 : peak >= 25 ? 2 : 1);
   /** A day's bar split into its sessions, oldest at the bottom; darker blocks used more of their 5-hour limit. */
-  function dayParts(s, today) {
+  function dayParts(s, today, split) {
     const list = s.sessions || [];
-    if (!list.length || !(s.value > 0)) return null;
+    if (!split || !list.length || !(s.value > 0)) return null;
     const day = weekday(s.start);
     return list.map((x) => ({
       h: x.value / s.value,
@@ -178,6 +178,8 @@
   function weekView(w) {
     const vals = w.slots.map((s) => (s.value != null ? s.value : s.predicted || 0));
     const top = scale(Math.max(...vals, w.current ? 0 : 1, 1));
+    // Without any session (a plan with no 5-hour limit) the bars stay whole.
+    const split = w.slots.some((s) => (s.sessions || []).some((x) => !x.unknown));
     const cols = w.slots.map((s) => {
       // The first and last days are part days: the week starts and ends at its reset time.
       const d = `${date(s.start)}${s.part === 'from' ? ` from ${clock(s.start)}` : s.part === 'until' ? ` until ${clock(s.end)}` : ''}`;
@@ -190,12 +192,11 @@
       const last = s.lastWeek != null ? ` · last week ${pct(s.lastWeek)}` : '';
       const n = (s.sessions || []).filter((x) => !x.unknown).length;
       const tip = `${d}\n${pct(s.value)}${s.kind === 'today' ? ' so far' : ''}${n ? ` · ${n} session${n === 1 ? '' : 's'}` : ''}${last}`;
-      const parts = dayParts(s, s.kind === 'today');
+      const parts = dayParts(s, s.kind === 'today', split);
       if (parts) return { h: s.value / top, parts, cls: s.kind === 'today' ? 'today' : 'past', tip };
       return { h: s.value / top, cls: `${s.kind === 'today' ? 'today' : 'past'} ${s.value > 0 ? '' : 'zero'}`, tip };
     });
     const x = w.slots.map((s) => ({ text: weekday(s.start), short: weekday(s.start).slice(0, 1), now: s.kind === 'today' }));
-    const split = w.slots.some((s) => (s.sessions || []).some((x) => !x.unknown));
     return {
       heading: weekHeading(w),
       dates: weekDates(w),
@@ -331,7 +332,7 @@
     else if (state.view === 'models' && state.week) v = { ...modelsView(state.week, state.models), nav: state.week, unit: 'week' };
     else if (state.week) v = { ...weekView(state.week), nav: state.week, unit: 'week' };
     if (!v) {
-      const msg = state.usage && state.usage.updating ? 'Getting usage from Claude Code…' : 'No usage saved yet. Press refresh, or use Claude Code with this account.';
+      const msg = state.usage && state.usage.updating ? 'Getting usage from Claude Code…' : state.usage && state.usage.noWeek ? 'Claude Code gives no weekly limit for this account, so there is no week to show.' : 'No usage saved yet. Press refresh, or use Claude Code with this account.';
       app.innerHTML = `<div class="hist">${top}<p class="muted">${msg}</p></div>`;
       return;
     }

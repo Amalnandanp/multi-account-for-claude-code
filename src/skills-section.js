@@ -304,7 +304,7 @@ function toRow(s, byKey, home, found = { problems: [], safety: [] }) {
   };
 }
 
-/** Why Sync now didn't work. */
+/** Why Refresh couldn't download claude.ai skills. */
 const SYNC_FAIL = {
   'no-claude': "Couldn't sync: Claude Code wasn't found on this computer.",
   failed: "Couldn't sync with claude.ai. Check that you're online, then try again.",
@@ -529,6 +529,8 @@ function createSkillsSection({ host, cache = skills.createCache(), usageCache = 
   };
   /** Accounts whose claude.ai skills are being synced now. */
   const syncing = new Set();
+  /** Accounts whose last sync failed with a note: the next one that works says so. */
+  const syncFailed = new Set();
   /** The note after a skill was removed, or a plugin was turned off, on or uninstalled. */
   let pluginNote = null;
   // Installing changes the list, so it is read again (`fresh`).
@@ -561,37 +563,52 @@ function createSkillsSection({ host, cache = skills.createCache(), usageCache = 
   };
 
   const syncWhere = (acc) => ({ configDir: acc.configDir || '', accountUuid: acc.accountUuid || '', ...(host.home ? { home: host.home } : {}) });
+  /** The person turned claude.ai skills off in Claude Code's settings. */
+  const syncOff = (result) => !!result.settings && result.settings.syncClaudeAiSkills === false;
   const canSync = (acc) => typeof host.syncRun === 'function' && !(host.context && !host.context.signedIn(acc));
 
-  /** Sync now: Claude Code downloads the shown account's claude.ai skills; the note says what is new or gone. */
-  async function syncNow(acc, dash) {
-    if (syncing.has(acc.id) || !canSync(acc)) return;
-    const redraw = (force) => (dash && typeof dash.load === 'function' ? dash.load('skills', force) : undefined);
-    const names = async () => {
-      const r = await cache.get(optsFor(acc));
-      return new Set(r.skills.filter((s) => s.source === 'claudeai' || s.source === 'plugin').map((s) => (s.plugin && s.plugin.uploaded ? s.folderName : s.name)));
-    };
+  /**
+   * The dashboard's Refresh, only on a click: the skills on this computer are read again and shown at once, then Claude
+   * Code downloads the shown account's claude.ai skills. A note says what is new or gone, or why the download failed;
+   * nothing new needs no note, except to replace the last failure. An account that never synced gets no note when Claude
+   * Code doesn't sync: the line above the list says so.
+   */
+  async function refresh(acc, dash) {
+    const draw = (force) => (dash && typeof dash.load === 'function' ? dash.load('skills', force) : undefined);
+    if (syncing.has(acc.id) || !canSync(acc)) return draw(true);
     syncing.add(acc.id);
     let why = 'failed';
     let text = '';
+    let ran = false;
+    let before = 0;
     try {
-      const before = await names();
-      await redraw();
-      why = await skillSync.sync((args, opts) => host.syncRun(acc, args, opts), syncWhere(acc));
-      cache.invalidate(optsFor(acc));
-      const after = await names();
-      const list = (a) => `${a.slice(0, 3).map((n) => `/${n}`).join(', ')}${a.length > 3 ? ` and ${a.length - 3} more` : ''}`;
-      const added = [...after].filter((n) => !before.has(n));
-      const gone = [...before].filter((n) => !after.has(n));
-      text = `Synced with claude.ai. ${added.length || gone.length ? [added.length ? `New: ${list(added)}.` : '', gone.length ? `Removed: ${list(gone)}.` : ''].filter(Boolean).join(' ') : 'Nothing changed.'}`;
+      await draw(true);
+      const read = () => cache.get(optsFor(acc));
+      const names = (r) => new Set(r.skills.filter((s) => s.source === 'claudeai' || s.source === 'plugin').map((s) => (s.plugin && s.plugin.uploaded ? s.folderName : s.name)));
+      const old = await read();
+      if (syncOff(old)) why = '';
+      else {
+        ran = true;
+        before = await skillSync.lastSync(syncWhere(acc));
+        why = await skillSync.sync((args, opts) => host.syncRun(acc, args, opts), syncWhere(acc));
+        cache.invalidate(optsFor(acc));
+        const [was, now] = [names(old), names(await read())];
+        const list = (a) => `${a.slice(0, 3).map((n) => `/${n}`).join(', ')}${a.length > 3 ? ` and ${a.length - 3} more` : ''}`;
+        const added = [...now].filter((n) => !was.has(n));
+        const gone = [...was].filter((n) => !now.has(n));
+        text = [added.length ? `New: ${list(added)}.` : '', gone.length ? `Removed: ${list(gone)}.` : ''].filter(Boolean).join(' ');
+      }
     } catch {
       why = why || 'failed';
     } finally {
       syncing.delete(acc.id);
     }
     acrossView.invalidate();
-    pluginNote = { accountId: acc.id, note: { id: `sync-${++noteSeq}`, tone: why ? 'error' : 'ok', text: why ? SYNC_FAIL[why] : text } };
-    return redraw(true);
+    const note = why ? (why === 'not-synced' && !before ? '' : `Skills on this computer are up to date. ${SYNC_FAIL[why]}`) : ran && (text || syncFailed.has(acc.id)) ? `Synced with claude.ai.${text ? ` ${text}` : ''}` : '';
+    if (note) pluginNote = { accountId: acc.id, note: { id: `sync-${++noteSeq}`, tone: why ? 'error' : 'ok', text: note } };
+    if (why && note) syncFailed.add(acc.id);
+    else if (ran && !why) syncFailed.delete(acc.id);
+    return draw(false);
   }
 
   /** Why Use in chat can't start a skill, or ''. */
@@ -896,7 +913,9 @@ function createSkillsSection({ host, cache = skills.createCache(), usageCache = 
       if (using && using.accountId === acc.id) data.using = { key: using.key, label: using.label, state: using.state, canSwitch: typeof host.switchTo === 'function' };
       // Claude Code loads no claude.ai skills for a signed-out account; the files from the last sync are still listed.
       data.signedOut = host.context && !host.context.signedIn(acc) ? { syncedAt: await syncedAt(result) } : null;
-      data.sync = canSync(acc) ? { at: await skillSync.lastSync(syncWhere(acc)), busy: syncing.has(acc.id) } : null;
+      data.sync = canSync(acc) && !syncOff(result) ? { at: await skillSync.lastSync(syncWhere(acc)) } : null;
+      // The title line keeps saying what Refresh is doing.
+      if (data.sync && syncing.has(acc.id)) data.refreshing = 'Syncing claude.ai…';
       data.newPlaces = newPlaces(acc);
       data.canRemove = typeof host.trash === 'function';
       if (removing && removing.accountId === acc.id) data.removing = { key: removing.key, labels: removing.plan.labels, here: removing.plan.here, stays: !removing.plan.original };
@@ -934,7 +953,6 @@ function createSkillsSection({ host, cache = skills.createCache(), usageCache = 
     },
     async onMessage(m, acc, dash) {
       if (m.type === 'skills:docs') return host.openUrl(DOCS_URL);
-      if (m.type === 'skills:sync') return syncNow(acc, dash);
       if (m.type === 'skills:uploads') return host.openUrl(UPLOADS_URL);
       if (m.type === 'skills:set' || m.type === 'skills:copy-to') {
         const run = queue.then(() => (m.type === 'skills:set' ? setState(m, acc, dash) : copyTo(m, acc, dash)));
@@ -991,6 +1009,7 @@ function createSkillsSection({ host, cache = skills.createCache(), usageCache = 
       cache.invalidate();
     },
     /** The dashboard tab closed: stop watching until it opens again. */
+    refresh,
     onClose: stopWatching,
     dispose: stopWatching,
   };
