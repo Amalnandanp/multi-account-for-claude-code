@@ -18,7 +18,7 @@
   const nothing = (text) => `<p class="ub-none">${text}</p>`;
   const NO_TOKENS = 'No tokens on this computer in this time.';
   /** Under Tokens: whose numbers these are. The limits come from Claude and count everything; tokens come from files here. */
-  const onlyHere = (limits) => `<p class="ub-here"><b>This computer only.</b> Claude has no official way to get these numbers from your other computers or claude.ai.${limits ? ' Your limits above count your use everywhere.' : ''}</p>`;
+  const onlyHere = (limits) => `<p class="ub-here"><svg class="i xs" viewBox="0 0 16 16" fill="none" aria-hidden="true">${window.ICONS.info || ''}</svg><span><b>This computer only.</b> Claude has no official way to get these numbers from your other computers or claude.ai.${limits ? ' Your limits above count your use everywhere.' : ''}</span></p>`;
 
   /** Both limits as they are now: { p, reset, live } or null when this account has none saved. */
   function limitsNow(d) {
