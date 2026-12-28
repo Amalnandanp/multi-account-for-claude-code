@@ -208,8 +208,12 @@ const PLAN_NAMES = {
   claude_pro: 'Pro',
 };
 
-const planName = (t) =>
-  PLAN_NAMES[t] || PLAN_NAMES[`claude_${t}`] || (t ? t.replace(/^claude_/, '').replace(/^\w/, (c) => c.toUpperCase()) : undefined);
+/**
+ * The plan's name from the organization's type and its usage tier. Ultra is the plan that was called Max 20x: Claude Code
+ * still gives it the type of Max, and only the tier tells them apart.
+ */
+const planName = (t, tier = '') =>
+  /^(claude_)?max$/.test(t) && /max_20x|ultra/i.test(tier) ? 'Ultra' : PLAN_NAMES[t] || PLAN_NAMES[`claude_${t}`] || (t ? t.replace(/^claude_/, '').replace(/^\w/, (c) => c.toUpperCase()) : undefined);
 
 /** .claude.json can be large, and refreshes read it often: parse it again only when it changes. */
 const configCache = new Map(); // file -> { key, data }
@@ -242,7 +246,7 @@ function fileProfile(acc) {
     org: o.organizationName,
     role: o.organizationRole,
     accountUuid: o.accountUuid,
-    plan: planName(o.organizationType || ''),
+    plan: planName(o.organizationType || '', `${o.organizationRateLimitTier || ''} ${o.userRateLimitTier || ''}`),
   };
   for (const k of PROFILE_KEYS) if (typeof p[k] !== 'string' || !p[k]) delete p[k];
   return p;
@@ -709,7 +713,7 @@ async function probeStatus(acc) {
   }
   const str = (v) => (typeof v === 'string' ? v : '');
   const info = s && s.loggedIn && str(s.email)
-    ? { signedIn: true, email: s.email, org: str(s.orgName), plan: planName(str(s.subscriptionType) || str(s.planTier)), checkedAt: Date.now() }
+    ? { signedIn: true, email: s.email, org: str(s.orgName), plan: planName(str(s.subscriptionType) || str(s.planTier), str(s.planTier)), checkedAt: Date.now() }
     : { signedIn: false, checkedAt: Date.now() };
   statusCache.set(acc.id, info);
   return info;
@@ -745,6 +749,9 @@ const limitLabel = (kind, scope) =>
     ? `Current week (${scope || kind.replace(/^(weekly|seven_day)_/, '').replace(/_/g, ' ')})`
     : (scope || kind).replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase()));
 
+/** What a limit is for: a name, or the model's name in `{ model: { display_name } }` (Fable's weekly limit). */
+const scopeName = (s) => (typeof s === 'string' ? s : s && s.model && typeof s.model.display_name === 'string' ? s.model.display_name : '');
+
 /**
  * Claude Code saves the same numbers its /usage screen shows in .claude.json
  * (`cachedUsageUtilization`) each time it runs. This reads that copy; it never calls the network.
@@ -778,7 +785,7 @@ function usageOf(acc, info) {
       .filter((l) => l && typeof l.kind === 'string')
       .map((l) => ({
         kind: l.kind,
-        label: limitLabel(l.kind, typeof l.scope === 'string' ? l.scope : ''),
+        label: limitLabel(l.kind, scopeName(l.scope)),
         percent: Number(l.percent_precise ?? l.percent) || 0,
         shown: l.percent,
         resetsAt: typeof l.resets_at === 'string' ? l.resets_at : '',
@@ -799,6 +806,8 @@ function usageOf(acc, info) {
       }
     }
   }
+  // Ultra has no 5-hour limit once Anthropic has verified the account. One that never started is not a limit there.
+  if (info.plan === 'Ultra') limits = limits.filter((l) => !/^(session|five_hour)$/.test(l.kind) || l.percent > 0 || l.resetsAt);
   let spend;
   const s = u.spend;
   if (s && s.enabled && s.used) {
@@ -2580,6 +2589,7 @@ const pickAccount = async (placeHolder) => {
       // Once the weekly limit is used up, the 5-hour % says nothing useful.
       if (w && w.percent >= 100) right = ['Weekly limit reached', resetText(w.resetsAt).replace(/^Resets/, 'resets')].filter(Boolean).join(' · ');
       else if (s) right = `Session ${shownPct(s)}%`;
+      else if (w) right = `Week ${shownPct(w)}%`;
     }
     const org = info.org && !isPersonalOrg(info) ? info.org : '';
     return {

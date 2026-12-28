@@ -74,7 +74,7 @@ The window reloads so Claude Code starts with the new account. Untick **Reload w
 
 ![Account cards. Work with More details open: plan Max, organization Example Studio, the 5-hour session at 62% and the weekly limit at 35%, Under pace, with reset times. Work being renamed on its card. Personal with its More actions menu open: Activate this account, Open terminal, Rename, Open config folder, Sign out and Remove. Personal pinned to the project.](images/readme/feature-manage.webp)
 
-Each card shows the name and email. The ring around the avatar fills as the 5-hour session is used; point at the card to see the exact %. Click the card (or **More details**) for the plan, the organization, how Claude signs in (subscription, API key, Bedrock…), and both limits with when they reset. Bars and the ring turn warm from 75%, peach from 90% and pale red at 100%.
+Each card shows the name and email. The ring around the avatar fills as the 5-hour session is used, or the weekly limit on Ultra, which has no 5-hour limit; point at the card to see the exact %. Click the card (or **More details**) for the plan, the organization, how Claude signs in (subscription, API key, Bedrock…), and both limits with when they reset. Bars and the ring turn warm from 75%, peach from 90% and pale red at 100%.
 
 - **Rename:** Point at the card and click the pencil. The name turns into a field with save and cancel.
 - **Sign in and out:** A card that is not signed in, or whose sign-in has expired, shows "Sign in". Choose "Sign out" in the card's "⋯" menu: it asks inside the card, and the account stays in the list.
@@ -87,7 +87,7 @@ Each card shows the name and email. The ring around the avatar fills as the 5-ho
 
 The **Usage** view charts how an account uses its limits. With two or more accounts, pick which one to show. Use ‹ › to go back through earlier weeks and days. **Open the Usage dashboard** opens the full page.
 
-- **Limits:** Each card's "More details" shows how much of the 5-hour session and the weekly limit is used, and when each resets.
+- **Limits:** Each card's "More details" shows how much of the 5-hour session and the weekly limit is used, and when each resets. Ultra has no 5-hour limit, so it shows the weekly one only.
 - **Weekly pace:** The weekly limit says whether you're using it faster or slower than the week is passing: **Under pace**, **On pace** or **Ahead of pace** (you'd run out before it resets). A tick on the bar marks how much of the week has gone.
 - **Day:** Hour by hour, with the 5-hour session windows of that day shaded.
 - **Week:** One bar per day, from one weekly reset to the next, split into its 5-hour sessions. Today is bright, and dashed bars show the forecast. The card below says how much of the week is used and where it is heading.

@@ -98,6 +98,8 @@
 
     // One session can be in two days: count it once.
     const sess = w ? [...new Map(w.days.flatMap((x) => x.parts.filter((p) => p.end)).map((p) => [p.end, p])).values()] : [];
+    // A plan without a 5-hour limit (Ultra): no sessions card, except for weeks that still had sessions.
+    const noFive = !lim.five && !!lim.week && !sess.length;
     const top = sess.reduce((a, s) => (!a || s.peak > a.peak ? s : a), null);
     // Barely used sessions would pull the average down: they count only when there is nothing else.
     const used = sess.filter((s) => s.peak >= BARELY);
@@ -158,7 +160,7 @@
       <p class="ub-say end" data-tip-trunc>${esc(fiveSay)}</p>`;
     const fiveCard = U.card('', `5-hour sessions ${info('How much of the weekly limit each day used. Each block is one 5-hour session: the stronger the colour, the more of its 5-hour limit it used.')}`, five);
 
-    if (!w) return `<div class="ub-row half">${fiveCard}</div>`;
+    if (!w) return noFive ? '' : `<div class="ub-row half">${fiveCard}</div>`;
     const wk = w.current && lim.week ? now(lim.week) : { p: w.peak, head: w.current ? 'Used this week' : 'Used that week', text: !w.current ? `Reset ${U.md(w.reset)}` : `Resets ${U.ahead(w.reset, d.now)}` };
     const c = w.compare;
     const before = d.weeks[i + 1] && Math.abs(d.weeks[i + 1].reset - (w.reset - WEEK)) < 2 * HOUR ? d.weeks[i + 1] : null;
@@ -186,8 +188,8 @@
     const head = `<div class="ub-weekhead" role="group" aria-label="Week shown">
       <h2 aria-live="polite">${named ? `${named[0].toUpperCase()}${named.slice(1)} <small>${dates}</small>` : dates}</h2>
       <div class="ub-weeknav">${arrow('back', 'Previous week', 'back', i >= d.weeks.length - 1)}${arrow('next', 'Next week', '', !i)}</div></div>`;
-    return `${head}<div class="ub-row half">
-      ${fiveCard}
+    return `${head}<div class="ub-row${noFive ? '' : ' half'}">
+      ${noFive ? '' : fiveCard}
       ${U.card('', 'Weekly limit', `
         <div class="ub-weekrow">${ringed('wk', wk)}<div class="ub-weekchart">${legend}${chart('week', 'h150 grow', spec)}</div></div>
         ${figures(facts)}
