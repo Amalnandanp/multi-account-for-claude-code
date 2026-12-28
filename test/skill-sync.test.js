@@ -1,4 +1,4 @@
-// Sync now (src/skill-sync.js, the Skills section and its view): one short `claude` run that downloads an account's
+// Refresh in Skills (src/skill-sync.js, the Skills section and its view): one short `claude` run that downloads an account's
 // claude.ai skills. Run: npm test
 'use strict';
 const fs = require('fs'), path = require('path'), os = require('os'), vm = require('vm'), assert = require('assert');
@@ -44,11 +44,11 @@ const OLD = 1766000000000;
   const host = { home, managedDir: null, workspaceFolders: () => [], accounts: () => [work], openFile() {}, reveal() {}, openUrl() {}, openChat() {}, context: { run: async () => null, signedIn: () => signedIn }, syncRun: async (acc, args, opts) => (runs.push([acc.id, args, opts]), act()) };
   const section = createSkillsSection({ host, onChange() {} });
   let d;
-  const dash = { load: async (id, force) => ((d = await section.load(work, { force: !!force })), loads.push(d.sync && d.sync.busy), d) };
-  const sync = () => section.onMessage({ type: 'skills:sync' }, work, dash);
+  const dash = { load: async (id, force) => ((d = await section.load(work, { force: !!force })), loads.push(d.refreshing || ''), d) };
+  const sync = () => section.refresh(work, dash);
   await dash.load();
   const before = d;
-  assert.deepStrictEqual(d.sync, { at: OLD, busy: false });
+  assert.deepStrictEqual(d.sync, { at: OLD });
 
   loads.length = 0;
   act = () => {
@@ -58,25 +58,30 @@ const OLD = 1766000000000;
     for (const k of ['skills', 'plugins']) stamp(k, OLD + 1e9);
     return { code: 0 };
   };
+  write(path.join(work.configDir, 'skills', 'local', 'SKILL.md'), '---\ndescription: here\n---\nbody\n');
+  let early = null;
+  const sync1 = act;
+  act = () => ((early = d.skills.some((s) => s.name === 'local')), sync1());
   await Promise.all([sync(), sync()]);
+  assert.strictEqual(early, true, 'skills on this computer show before the download');
   assert.strictEqual(runs.length, 1, 'one at a time');
   assert(runs[0][0] === 'work' && runs[0][1] === ARGS && runs[0][2].env === ENV && runs[0][2].settings === SETTINGS);
-  assert.deepStrictEqual(loads, [true, false], 'shows that it is syncing');
+  assert(loads[0] === 'Syncing claude.ai…' && loads[loads.length - 1] === '', 'shows that it is syncing');
   assert.strictEqual(d.note.text, 'Synced with claude.ai. New: /fresh. Removed: /old.');
   assert(d.sync.at === OLD + 1e9 && d.skills.some((s) => s.name === 'fresh:fresh'));
   act = () => (stamp('skills', OLD + 2e9), stamp('plugins', OLD + 2e9), { code: 0 });
   await sync();
-  assert.strictEqual(d.note.text, 'Synced with claude.ai. Nothing changed.');
+  assert.strictEqual(d.note, undefined, 'nothing new: no note');
   for (const [r, text] of [[undefined, "wasn't found"], [{ code: 1 }, "you're online"], [{ code: 0 }, 'syncClaudeAiSkills']]) {
     act = () => r;
     await sync();
-    assert(d.note.tone === 'error' && d.note.text.includes(text) && !d.sync.busy, text);
+    assert(d.note.tone === 'error' && d.note.text.startsWith('Skills on this computer are up to date. ') && d.note.text.includes(text) && !d.refreshing, text);
   }
   act = () => {
     throw new Error('x');
   };
   await sync();
-  assert(d.note.tone === 'error' && !d.sync.busy);
+  assert(d.note.tone === 'error' && !d.refreshing);
   // Ended before the sync was complete (no marker): once more.
   let n = 0;
   act = () => {
@@ -85,29 +90,40 @@ const OLD = 1766000000000;
     return { code: 0 };
   };
   await sync();
-  assert(n === 2 && d.note.tone === 'ok' && d.sync.at === OLD + 3e9);
+  assert(n === 2 && d.note.tone === 'ok' && d.note.text === 'Synced with claude.ai.' && d.sync.at === OLD + 3e9, 'replaces the last failure');
   // Claude Code skipped Anthropic's own skills: still synced.
   act = () => (stamp('plugins', OLD + 4e9), { code: 0 });
   await sync();
-  assert(d.note.tone === 'ok' && d.sync.at === OLD + 4e9);
+  assert(d.note === undefined && d.sync.at === OLD + 4e9);
+  // Turned off in settings: only this computer is read. Never synced: no note, the line above the list says so.
+  const settings = path.join(work.configDir, 'settings.json');
+  runs.length = 0;
+  write(settings, '{"syncClaudeAiSkills":false}');
+  await sync();
+  assert(!runs.length && d.sync === null && d.note === undefined && !d.refreshing, 'turned off: no download, no note');
+  fs.rmSync(settings);
+  fs.renameSync(path.join(work.configDir, 'plugins'), path.join(tmp, 'plugins'));
+  fs.renameSync(path.join(work.configDir, 'skills', 'synced'), path.join(tmp, 'synced'));
+  act = () => ({ code: 0 });
+  await sync();
+  assert(runs.length === 2 && d.sync.at === 0 && d.note === undefined, 'never synced: no note');
   signedIn = false;
   runs.length = 0;
   await sync();
   await dash.load();
   assert(!runs.length && d.sync === null, 'not for a signed-out account');
-  console.log('PASS Sync now runs once, says what changed, and says why when it fails');
+  console.log('PASS Refresh syncs once, says what changed, and says why when it fails');
 
   const handlers = {}, posted = [];
   const sandbox = { window: { ICONS: {} }, document: { addEventListener: (n, f) => (handlers[n] = handlers[n] || []).push(f), querySelector: () => null, querySelectorAll: () => [] }, CSS: { escape: (x) => x }, setTimeout: () => 0, clearTimeout() {} };
   vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'media', 'skills.js'), 'utf8'), sandbox);
   const draw = (data) => sandbox.window.DashboardSections.skills.render({ data, account: { id: 'work', label: 'Work' }, error: '', post: (m) => posted.push(m.type), esc: (v) => String(v == null ? '' : v), icon: () => '' });
-  assert(/claude\.ai synced Dec \d+, 2025, \d+:\d\d [ap]m /.test(draw(before)) && draw(before).includes('Sync now</button>'));
-  assert(draw({ ...before, sync: { at: Date.now(), busy: false } }).includes('claude.ai synced today, '));
-  assert(/data-act="skills-sync" disabled[^>]*>Syncing…/.test(draw({ ...before, sync: { at: 0, busy: true } })) && draw({ ...before, sync: { at: 0, busy: true } }).includes('claude.ai not synced yet'));
-  assert(!draw(d).includes('skills-sync'));
-  handlers.click.forEach((f) => f({ target: { dataset: { act: 'skills-sync' }, closest: (sel) => (sel.startsWith('[data-act') ? { dataset: { act: 'skills-sync' } } : null) } }));
-  assert.deepStrictEqual(posted, ['skills:sync']);
-  console.log('PASS the list shows the last sync and Sync now');
+  assert(/claude\.ai synced Dec \d+, 2025, \d+:\d\d [ap]m /.test(`${draw(before)} `.replace(/<\/span>/g, ' ')) && !/Sync now|skills-sync/.test(draw(before)));
+  assert(draw({ ...before, sync: { at: Date.now() } }).includes('claude.ai synced today, '));
+  assert(draw({ ...before, sync: { at: 0 } }).includes('claude.ai not synced yet'));
+  const { refreshTip } = sandbox.window.DashboardSections.skills;
+  assert(refreshTip(before).includes("downloads this account's claude.ai skills") && refreshTip(d) === '', 'the button says what it does');
+  console.log('PASS the list shows the last sync, with one Refresh button');
   section.dispose();
   fs.rmSync(tmp, { recursive: true, force: true });
 })().catch((e) => {

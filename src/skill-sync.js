@@ -1,5 +1,5 @@
-// Sync now: brings an account's claude.ai skills and plugins up to date on this computer. Claude Code downloads them
-// when a session starts, so this starts one that ends at once: `claude -p /context` is answered by the CLI itself (no
+// Refresh in the dashboard's Skills brings an account's claude.ai skills and plugins up to date on this computer. Claude
+// Code downloads them when a session starts, so this starts one that ends at once: `claude -p /context` is answered by the CLI itself (no
 // model call, nothing used from your limits). Safe mode would skip the sync, so hooks and MCP servers are turned off
 // one by one instead; the caller runs it in a new empty folder, with the account's own settings only. Run: npm test
 'use strict';

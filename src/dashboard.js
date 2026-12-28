@@ -196,9 +196,13 @@ class Dashboard {
         this.post();
         return this.load();
       }
-      case 'refresh':
+      case 'refresh': {
         this.post();
-        return this.load(this.section, true);
+        // A section with its own refresh() does more than read again (Skills also syncs claude.ai skills).
+        const own = this.sections.get(this.section);
+        const acc = this.picked();
+        return own && typeof own.refresh === 'function' && acc ? own.refresh(acc, this) : this.load(this.section, true);
+      }
     }
     // Anything else belongs to the open section.
     const provider = this.sections.get(this.section);

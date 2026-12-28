@@ -3028,7 +3028,7 @@ function activate(context) {
         const a = getAccounts().find((x) => x.id === id);
         if (a && a !== activeAccount()) await useAccount(a);
       },
-      // Sync now: `claude` for one account, in a new empty folder (src/skill-sync.js).
+      // Refresh in Skills: `claude` for one account, in a new empty folder (src/skill-sync.js).
       syncRun: async (acc, args, opts) => {
         const full = getAccounts().find((a) => a.id === acc.id);
         return full ? runInEmptyFolder(full, args, opts) : undefined;

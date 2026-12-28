@@ -122,7 +122,7 @@ Click **Open Dashboard** under your accounts to open Account Hub in an editor ta
 - **Discover skills:** Search Claude Code's plugins, skills.sh or both, or start with a quick search such as **UI design** or **Code review**. See what a skill does, who made it, its installs, stars and last update, read its SKILL.md, then install it for the account, the project or all your accounts.
 - **Delete:** Move a personal skill to the Trash, after a question. If several accounts use one copy, choose this account only or all of them. For a skill you uploaded to claude.ai, **Delete** in its claude.ai row opens your skills there.
 - **Upload to claude.ai:** Pack a personal skill into a ZIP and open your skills on claude.ai, where you pick it. The extension never signs in to claude.ai or uploads anything itself.
-- **Sync now:** See when the account's claude.ai skills were last synced, and have Claude Code download them right away.
+- **Refresh:** Reads the skills on this computer again, then has Claude Code download the account's claude.ai skills. The line above the list says when they were last synced.
 - **Turn off or uninstall a plugin:** Pick one of its skills in All skills. Uninstalling first lists everything that goes with it.
 
 **Connectors**

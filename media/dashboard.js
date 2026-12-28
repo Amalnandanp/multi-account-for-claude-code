@@ -19,6 +19,8 @@
   let refreshTimer = null;
   const SPIN_MS = 600;
   const DONE_MS = 2500;
+  /** A sync may take two tries of 45 seconds. */
+  const LONG_MS = 100000;
 
   const esc = (v) =>
     String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -166,9 +168,9 @@
           <header class="dash-head">
             <h1 id="dash-title">${esc(title)}</h1>
             <span class="dash-spacer"></span>
-            <span class="dash-refreshed${refreshing === 'error' ? ' bad' : ''}" role="status">${REFRESH_TEXT[refreshing] || ''}</span>
+            <span class="dash-refreshed${refreshing === 'error' ? ' bad' : ''}" role="status">${(refreshing === 'busy' && v.data && esc(v.data.refreshing)) || REFRESH_TEXT[refreshing] || ''}</span>
             ${actions}
-            <button type="button" class="icon-btn${refreshing === 'done' ? ' done' : ''}" data-act="refresh" data-tip="Refresh" aria-label="Refresh"${refreshing === 'busy' ? ' aria-busy="true"' : ''}>${icon(refreshing === 'done' ? 'check' : 'refresh', refreshing === 'busy' ? 'sm spin' : 'sm')}</button>
+            <button type="button" class="icon-btn${refreshing === 'done' ? ' done' : ''}" data-act="refresh" data-tip="${esc((v.data && view && view.refreshTip && view.refreshTip(v.data)) || 'Refresh')}" data-tip-wide aria-label="Refresh"${refreshing === 'busy' ? ' aria-busy="true"' : ''}>${icon(refreshing === 'done' ? 'check' : 'refresh', refreshing === 'busy' ? 'sm spin' : 'sm')}</button>
             ${picker()}
           </header>
           <div class="dash-body" aria-live="polite">${body(s, v)}</div>
@@ -227,6 +229,12 @@
     if (refreshing === 'busy') setRefresh('busy', error ? 'error' : 'done', Math.max(0, SPIN_MS - (Date.now() - refreshAt)));
   }
 
+  /** The list is in, but the section is still busy (`data.refreshing` says with what): keep spinning until its next answer. */
+  function stillBusy() {
+    if (refreshing !== 'busy') refreshAt = Date.now();
+    setRefresh('busy', 'error', LONG_MS);
+  }
+
   function closeMenu(focusPicker) {
     menuOpen = false;
     render();
@@ -264,6 +272,7 @@
     }
     if (act === 'nav') {
       if (el.getAttribute('aria-disabled') === 'true') return;
+      setRefresh('');
       return post({ type: 'nav', id: el.dataset.id });
     }
     if (act === 'refresh') {
@@ -303,7 +312,7 @@
       // Drawing the same page again would throw away the button under a click.
       const v = window.DashboardSections[m.id];
       if (kept && v && !v.showsLoading) return;
-      if (!m.loading) refreshed(m.error);
+      if (!m.loading) m.data && m.data.refreshing ? stillBusy() : refreshed(m.error);
       if (state && m.id === state.section) redraw();
     }
   });

@@ -2,6 +2,11 @@
 
 All notable changes to Account Hub for Claude Code (formerly Account Hub for Claude, and Account Switcher for Claude). Each release groups its changes under **New features**, **Design and usability**, **Fixes**, **Security and privacy** and **Under the hood**.
 
+## 2.22.1 — 2026-12-28
+
+### Design and usability
+- **Refresh** in the dashboard's **Skills** now does both jobs: it reads the skills on this computer again, then downloads the account's claude.ai skills. **Sync now** is gone. A message shows only when a skill is new or gone, or when the download didn't work.
+
 ## 2.22.0 — 2026-12-28
 
 ### New features
