@@ -886,8 +886,7 @@ button.pg-part:focus-visible { outline: 1px solid var(--lilac); outline-offset: 
 .cs-page { display: grid; gap: 12px; padding: 0 24px; }
 .cs h2, .cs h3 { margin: 0; }
 .cs-tips { overflow: hidden; border: 1px solid var(--lilac); border-radius: 8px; }
-.cs-tips-head { display: flex; align-items: center; padding-right: 8px; background: color-mix(in srgb, var(--lilac) 26%, transparent); }
-.cs-tips-head h2 { flex: 1; min-width: 0; }
+.cs-tips h2 { background: color-mix(in srgb, var(--lilac) 26%, transparent); }
 .cs-tips-btn { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 14px; border: 0; border-radius: 7px; background: none; color: var(--ink); font: inherit; font-size: 13px; font-weight: 600; line-height: 18px; text-align: left; cursor: pointer; }
 .cs-tips-btn:focus-visible { outline: 1px solid var(--vscode-focusBorder, var(--lilac)); outline-offset: -1px; }
 .cs-tips-btn > .i { flex: none; color: var(--lilac-text); }

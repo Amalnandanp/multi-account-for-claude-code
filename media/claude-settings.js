@@ -2,7 +2,7 @@
 // when there is any, the setups beside the models and effort they set, and the choices people make most), All settings and Changed by you
 // (cards). Every control saves at once. Data comes from src/claude-settings-section.js; controls send
 // { type: 'settings:set', id, value }, { type: 'settings:reset', id }, { type: 'settings:undo', id },
-// { type: 'settings:setup' | 'settings:setup-remove' | 'settings:advice-open', id }, { type: 'settings:advice-close', ids }, { type: 'settings:tips-fold', folded },
+// { type: 'settings:setup' | 'settings:setup-remove' | 'settings:advice-open', id }, { type: 'settings:tips-fold', folded }, { type: 'settings:tips-read', ids },
 // { type: 'settings:reset-all', scope }, { type: 'settings:setup-save', title }, { type: 'settings:rule-add', list, kind, text } or
 // { type: 'settings:rule-remove', list, rule }, never a path.
 // Keeping old chats for a shorter time deletes chats, so that one asks first.
@@ -31,6 +31,10 @@
   let tipsOpen = null;
   /** The last time the side panel's tip row was clicked that this page has answered. */
   let tipsAsked = 0;
+  /** Tips are read once their list has been open on screen this long; then the side panel stops showing them. */
+  const READ_MS = 2000;
+  let reading = null;
+  const readDone = new Set();
 
   const rowsOf = (d) => d.groups.flatMap((g) => g.rows);
   const rowOf = (id) => rowsOf(view.data).find((r) => r.id === id);
@@ -158,6 +162,7 @@
     update(at('reset-all'));
   }
   function mounted(root) {
+    readTips();
     fit(root);
     if (!sizes || root === watched) return;
     sizes.disconnect();
@@ -178,13 +183,30 @@
     return `<dialog class="sk-dialog sk-confirm" role="alertdialog" data-own="ask" data-key="reset-all" aria-labelledby="cs-reset-t" aria-describedby="cs-reset-d"><h2 id="cs-reset-t">Reset ${list.length === 1 ? 'this setting' : `these ${list.length} settings`} to Claude Code's default?</h2><p id="cs-reset-d">${list.map((r) => v.esc(r.label)).join(', ')}. ${ui.tab === 'everyday' ? 'Your other settings stay as they are.' : 'Your permission rules stay, and so does a longer time for keeping old chats.'} Effort goes back for every model. You can undo it.</p>
       <div class="btns sk-dialog-btns"><button type="button" class="btn ghost" data-act="cs-reset-all-no" data-cancel>Cancel</button><button type="button" class="btn" data-act="cs-reset-all-yes">Reset to default</button></div></dialog>`;
   }
+  function readTips() {
+    const showing = () => !!document.querySelector('.cs-tips ul') && document.visibilityState !== 'hidden';
+    const ids = () => ((view.data && view.data.tips) || []).filter((t) => t.unread && !readDone.has(t.id)).map((t) => t.id);
+    if (!showing() || !ids().length) {
+      clearTimeout(reading);
+      reading = null;
+      return;
+    }
+    if (reading) return;
+    reading = setTimeout(() => {
+      reading = null;
+      const now = ids();
+      if (!showing() || !now.length) return;
+      for (const id of now) readDone.add(id);
+      view.post({ type: 'settings:tips-read', ids: now });
+    }, READ_MS);
+  }
   /** The tips that count today as a list that opens and closes, newest first, each with its day. */
   function tips(list, v) {
     if (!list.length) return '';
     const { esc, icon } = v;
     const many = list.length > 1;
     const one = (t) => `<li data-key="tip-${esc(t.id)}"><p><b>${esc(t.title)}</b> <span class="cs-hint">(${esc(t.date)})</span> ${esc(t.text)}</p>${t.link ? `<button type="button" class="link ext" data-act="cs-advice-open" data-id="${esc(t.id)}" data-tip="Opens the page in your browser"><span>Read more</span>${icon('open-external', 'xs')}</button>` : ''}</li>`;
-    return `<section class="cs-tips" data-key="tips"><div class="cs-tips-head"><h2><button type="button" class="cs-tips-btn" data-act="cs-tips" aria-expanded="${tipsOpen}">${icon('bulb', '')}<span>Claude ${many ? 'tips' : 'tip'}</span>${many ? `<span class="cs-hint">${list.length} tips</span>` : ''}<span class="cs-tips-arrow">${icon('chevron-right', 'xs')}</span></button></h2><button type="button" class="icon-btn" data-act="cs-tips-close" aria-label="${many ? 'Close these tips' : 'Close this tip'}">${icon('close', 'xs')}</button></div>${tipsOpen ? `<ul>${list.map(one).join('')}</ul>` : ''}</section>`;
+    return `<section class="cs-tips" data-key="tips"><h2><button type="button" class="cs-tips-btn" data-act="cs-tips" aria-expanded="${tipsOpen}">${icon('bulb', '')}<span>Claude ${many ? 'tips' : 'tip'}</span>${many ? `<span class="cs-hint">${list.length} tips</span>` : ''}<span class="cs-tips-arrow">${icon('chevron-right', 'xs')}</span></button></h2>${tipsOpen ? `<ul>${list.map(one).join('')}</ul>` : ''}</section>`;
   }
   /** Is the name being typed one a setup has already? */
   const taken = (d) => d.setups.some((s) => s.title.toLowerCase() === (ui.naming || '').trim().replace(/\s+/g, ' ').toLowerCase());
@@ -402,8 +424,6 @@
         tipsOpen = !tipsOpen;
         view.post({ type: 'settings:tips-fold', folded: !tipsOpen });
         return update(at('tips'));
-      case 'tips-close':
-        return view.post({ type: 'settings:advice-close', ids: view.data.tips.map((t) => t.id) });
       case 'reset':
         return view.post({ type: 'settings:reset', id });
       case 'ask-yes': {

@@ -2,6 +2,12 @@
 
 All notable changes to Account Hub for Claude Code (formerly Account Hub for Claude, and Account Switcher for Claude). Each release groups its changes under **New features**, **Design and usability**, **Fixes**, **Security and privacy** and **Under the hood**.
 
+## 2.21.1 — 2026-12-28
+
+### Design and usability
+- **Claude tip** in the side panel no longer has a close button. It goes away once you have read the tips in **Claude settings**, and a new tip always shows. When there are more, a badge such as **1 more** says so.
+- **Claude settings** keeps every tip until its last day, in a list that opens and closes. Tips you closed before show again.
+
 ## 2.21.0 — 2026-12-28
 
 ### New features

@@ -847,20 +847,19 @@ body:has(.tip-dock) { padding-bottom: 0; }
   html:has(.tip-dock) { scroll-padding-bottom: 110px; }
 }
 .tip-card { position: relative; display: grid; gap: 4px; padding: 8px 12px 10px; border: 1px solid var(--lilac); border-radius: 8px; }
-.tip-head { display: flex; align-items: center; gap: 8px; margin-right: -6px; }
+.tip-head { display: flex; align-items: center; gap: 8px; }
 .tip-head > .i { flex: none; color: var(--lilac-text); }
 .tip-card h2 { flex: 1; margin: 0; font-size: 12px; line-height: 18px; font-weight: 600; }
 .tip-card p { margin: 0; font-size: 11px; line-height: 16px; color: var(--muted); overflow-wrap: anywhere; }
 .tip-card p b { color: var(--ink); font-weight: 600; }
 .tip-card p { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.tip-count { flex: none; color: var(--muted); font-size: 11px; }
-/* The title is the button; it covers the whole card, under the close button. */
+.tip-count { flex: none; padding: 0 7px; border-radius: 999px; background: color-mix(in srgb, var(--lilac) 32%, transparent); color: var(--lilac-text); font-size: 10px; font-weight: 600; line-height: 16px; }
+/* The title is the button; it covers the whole card, the count too. */
 .tip-open { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
 .tip-open::after { content: ''; position: absolute; inset: 0; border-radius: 8px; }
 .tip-open:focus-visible { outline: none; }
 .tip-open:focus-visible::after { outline: 1px solid var(--vscode-focusBorder, var(--lilac)); outline-offset: 1px; }
 .tip-card:hover { background: var(--lilac-fill); }
-.tip-card .icon-btn { position: relative; z-index: 1; }
 
 /* ---------- settings view ---------- */
 body.settings-view { padding-bottom: 0; }

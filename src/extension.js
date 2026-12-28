@@ -2269,10 +2269,6 @@ class AccountsViewProvider {
         return vscode.commands.executeCommand('claudeMultiAccount.openDashboard');
       case 'tipShow':
         return showTips();
-      case 'tipClose':
-        if (modelGuide) await modelGuide.closeTips([m.id]);
-        tipChanged();
-        return this.post();
       case 'add': {
         if (m.signIn && cliMissing()) return;
         const { error, acc: created } = createAccount(m);
@@ -2970,9 +2966,9 @@ function tipChanged() {
 /** Opens Claude settings with its tips open, set in activate(). */
 let showTips = () => {};
 
-/** The newest tip for the Accounts view, and how many more there are: none while an account signs in or the rating card shows (one thing at a time). */
+/** The newest unread tip for the Accounts view, and how many more there are: none while an account signs in or the rating card shows (one thing at a time). */
 function claudeTip(signingIn, rating) {
-  const tips = modelGuide && !signingIn && !rating ? modelGuide.tips() : [];
+  const tips = modelGuide && !signingIn && !rating ? modelGuide.unreadTips() : [];
   return tips.length ? { id: tips[0].id, title: tips[0].title, text: tips[0].text, more: tips.length - 1 } : null;
 }
 
@@ -3152,11 +3148,11 @@ function activate(context) {
         return !!full && accountInfo(full).signedIn && !isExpired(full);
       },
       openFile: (file) => vscode.commands.executeCommand('vscode.open', vscode.Uri.file(file)),
+      tipsRead: () => provider.post(),
       changed: () => {
         if (dashboard.section === 'claude') dashboard.load('claude');
         provider.post();
       },
-      tipClosed: () => provider.post(),
     },
   });
   showTips = async () => {

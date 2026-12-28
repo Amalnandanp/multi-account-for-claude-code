@@ -149,7 +149,7 @@ Click **Open Dashboard** under your accounts to open Account Hub in an editor ta
 - **Output style:** Choose how Claude answers, such as **Concise** or **Learning**. Your own styles are in the list too.
 - **All settings:** Everything else in six groups, such as memory, notifications and permission rules in plain words: **Always allowed**, **Always ask** and **Never**.
 - **Changed by you:** Only what you changed. Every change has **Undo**, and **Reset to default** puts Claude Code's defaults back after a question.
-- **Claude tip:** A short, dated tip when Anthropic changes something, such as Claude's models or a usage offer. It also shows at the bottom of **Accounts**, where a click opens the whole tip here.
+- **Claude tip:** A short, dated tip when Anthropic changes something, such as Claude's models or a usage offer. It also shows at the bottom of **Accounts**, where a click opens the whole tip here. Once you have read it here, it no longer shows there.
 
 ### Terminals
 

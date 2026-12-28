@@ -110,6 +110,7 @@ require('../src/skill-store').get = async (url) => (fetched.push(url), { status:
   fs.mkdirSync(path.join(HOME, '.claude'));
   fs.writeFileSync(path.join(HOME, '.claude.json'), JSON.stringify({ oauthAccount: { emailAddress: 'alex@example.com', accountUuid: 'u1' } }));
   const global = memento();
+  await global.update('settings.adviceClosed', ['new-tip']); // closed before 2.21.1: shows again
   const context = { globalState: global, workspaceState: memento(), extensionUri: Uri.file(ROOT), subscriptions: [], environmentVariableCollection: { replace() {}, delete() {}, description: '' } };
   require('../src/extension').activate(context);
   await wait();
@@ -139,18 +140,26 @@ require('../src/skill-store').get = async (url) => (fetched.push(url), { status:
   assert.deepStrictEqual([now().rating, now().tip], [true, null], 'never together with the rating card');
   await view.receive({ type: 'rateNever' });
   assert(now().tip);
-  await view.receive({ type: 'tipClose', id: 'other' });
-  assert(now().tip, 'an unknown tip closes nothing');
-  await view.receive({ type: 'tipClose', id: 'new-tip' });
-  for (let i = 0; i < 50 && settings().data.tips.length; i++) await wait();
-  assert.deepStrictEqual([now().tip, settings().data.tips, global.get('settings.adviceClosed')], [null, [], ['new-tip']], 'closed in both');
-  await global.update('settings.adviceClosed', []);
-  await view.receive({ type: 'ready' });
-  assert(now().tip);
-  await lastPanel.receive({ type: 'settings:advice-close', ids: ['new-tip', 'other'] });
+  assert.strictEqual(settings().data.tips[0].unread, true);
+  await lastPanel.receive({ type: 'settings:tips-read', ids: ['other'] });
+  assert(now().tip, 'an unknown tip changes nothing');
+  await lastPanel.receive({ type: 'settings:tips-read', ids: ['new-tip'] });
   await wait();
-  assert.strictEqual(now().tip, null, 'closing it in Claude settings closes it in the side panel');
-  console.log('PASS the Claude tip: read once a day, opened, closed in both places, never with the rating card');
+  assert.deepStrictEqual([now().tip, global.get('settings.tipsRead')], [null, ['new-tip']], 'read in Claude settings: gone from the side panel');
+  const drawn = lastPanel.sent.length;
+  await lastPanel.receive({ type: 'refresh' });
+  for (let i = 0; i < 50 && !lastPanel.sent.slice(drawn).some((m) => m.type === 'section' && m.data); i++) await wait();
+  assert(lastPanel.sent.length > drawn && settings().data.tips[0].id === 'new-tip' && !settings().data.tips[0].unread, 'and still in Claude settings');
+  assert.strictEqual(global.get('settings.adviceClosed'), undefined, 'tips closed before 2.21.1 are forgotten');
+  // Each tip is read on its own: with every tip read, one that comes later still shows.
+  const { createModelGuide } = require('../src/model-guide');
+  const later = { ...tip, id: 'later-tip', from: '2020-02-01' };
+  const kept = { 'settings.tipsRead': ['new-tip'] };
+  const { KEY } = require('../src/model-guide');
+  kept[KEY] = { at: Date.now(), guide: { ...packaged, updated: '2098-01-02', advice: [tip, later] } };
+  const g = createModelGuide({ state: { get: (k) => kept[k], update: async (k, v) => void (kept[k] = v) } });
+  assert.deepStrictEqual([g.unreadTips().map((t) => t.id), g.tips().map((t) => t.id)], [['later-tip'], ['later-tip', 'new-tip']], 'a new tip shows although the older one is read');
+  console.log('PASS the Claude tip: read once a day, opened, gone from the side panel once read, never with the rating card');
 
   // ---------- the card ----------
   const app = { innerHTML: '', addEventListener: (t, f) => (app[t] = f), querySelector: () => null, querySelectorAll: () => [] };
@@ -162,12 +171,12 @@ require('../src/skill-store').get = async (url) => (fetched.push(url), { status:
   const draw = (extra) => (win.message({ data: { ...now(), rating: false, tip: one, ...extra } }), app.innerHTML);
   const html = draw({});
   assert(html.includes('<b>One model.</b> Pick &lt;b&gt;one&lt;/b&gt; model.</p>') && !/Read more|Open Claude settings/.test(html) && html.indexOf('tip-card') > html.indexOf('Add account') && !/tip-count/.test(html), 'below Add account, its text escaped');
-  assert(/tip-count">2 more</.test(draw({ tip: { ...one, more: 2 } })), 'how many more, when there are');
+  assert(/tip-count">2 more</.test(draw({ tip: { ...one, more: 2 } })) && !/tipClose/.test(html), 'how many more, when there are');
   assert(/class="tip-open" data-action="tipShow"/.test(html), 'the card itself opens the tips');
   assert(!/tip-card/.test(draw({ tip: null })) && !/tip-card/.test(draw({ rating: true })));
   assert(!/tip-card/.test(draw({ accounts: now().accounts.map((a) => ({ ...a, signedIn: false })) })), 'not in the empty state');
-  for (const action of ['tipShow', 'tipClose']) app.click({ target: { closest: () => ({ dataset: { action, id: 'new-tip' } }) } });
-  assert.deepStrictEqual(posted.slice(-2).map((m) => m.type), ['tipShow', 'tipClose']);
+  app.click({ target: { closest: () => ({ dataset: { action: 'tipShow' } }) } });
+  assert.strictEqual(posted.pop().type, 'tipShow');
   console.log('PASS the card: at the very bottom, escaped, hidden without a tip');
   for (const s of context.subscriptions) try { s && s.dispose && s.dispose(); } catch {}
   process.exit(0);
