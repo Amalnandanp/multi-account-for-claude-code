@@ -329,20 +329,21 @@ async function board({ id, sources, usage, now = Date.now() }) {
   return {
     now,
     fetchedAt: (usage && usage.fetchedAt) || 0,
-    limits: ((usage && usage.limits) || []).map((l) => ({ kind: l.kind, label: l.label, percent: l.percent, reset: Date.parse(l.resetsAt || '') || 0 })),
+    limits: ((usage && usage.limits) || []).map((l) => ({ kind: l.kind, label: l.label, percent: l.percent, shown: l.shown, reset: Date.parse(l.resetsAt || '') || 0 })),
     spend: (usage && usage.spend) || null,
     weeks: weeksOf(readings, now),
     ...factsOf(replies, saved, from),
   };
 }
 
-/** The dashboard's provider. host: { sources(acc), usage(acc) }. A read is kept for 5 minutes per account. */
+/** The dashboard's provider. host: { sources(acc), usage(acc), fresh?(acc) }; fresh gets new limits before a Refresh reads them. A read is kept for 5 minutes per account. */
 function createUsageSection({ host, now = () => Date.now() }) {
   const kept = new Map();
   return {
     async load(acc, { force } = {}) {
       const hit = kept.get(acc.id);
       if (hit && !force && now() - hit.at < TTL) return hit.data;
+      if (force && host.fresh) await host.fresh(acc).catch(() => {});
       const data = await board({ id: acc.id, sources: host.sources(acc), usage: host.usage(acc), now: now() });
       kept.set(acc.id, { at: now(), data });
       return data;

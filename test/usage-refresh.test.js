@@ -62,7 +62,7 @@ Module._load = function (req, ...rest) {
 
 // Load extension.js with test hooks appended (refreshAll is a module-level let, so it can be replaced).
 const code = fs.readFileSync(SRC, 'utf8') +
-  '\nmodule.exports.__t = { refreshUsage, usageTick, usageOf, accountInfo, activeAccount, findAccount, usageFetch, setRefreshAll: (f) => { refreshAll = f; } };\n';
+  '\nmodule.exports.__t = { refreshUsage, refreshEveryAccount, usageTick, usageOf, accountInfo, activeAccount, findAccount, usageFetch, setRefreshAll: (f) => { refreshAll = f; } };\n';
 const m = new Module(SRC, null);
 m.filename = SRC;
 m.paths = Module._nodeModulePaths(path.dirname(SRC));
@@ -168,6 +168,25 @@ const usage = () => { const a = t.activeAccount(); return t.usageOf(a, t.account
   await until(() => t.usageFetch.accountId === '' && calls().length === 6);
   assert.strictEqual(calls()[5].dir, null, 'runs with the picked (default) account, not the active one');
   ok('Refresh in the Usage view updates the account picked there');
+
+  // 6c2. Refresh in the Accounts view: every signed-in account, one after another.
+  {
+    fs.writeFileSync(path.join(signedOut, '.claude.json'), JSON.stringify({ oauthAccount: { emailAddress: 'b@example.com', accountUuid: 'u2' } }));
+    const from = calls().length;
+    t.usageFetch.tried.clear();
+    t.refreshEveryAccount();
+    await until(() => t.usageFetch.accountId === '' && calls().length >= from + 1);
+    await wait(600);
+    const dirs = calls().slice(from).map((c) => c.dir);
+    assert.deepStrictEqual(dirs, [signedOut, null], 'the active account first, then the other one');
+    // The timer also keeps an account that isn't active current, once its copy is 10 minutes old.
+    t.usageFetch.tried.clear();
+    fs.writeFileSync(path.join(HOME, '.claude.json'), JSON.stringify(cfg(Date.now() - 11 * 60000)));
+    t.usageTick();
+    await until(() => t.usageFetch.accountId === '' && calls().length === from + 3);
+    assert.strictEqual(calls()[from + 2].dir, null, 'the default account, not active');
+    ok('Refresh updates every signed-in account; the timer keeps the others current');
+  }
 
   // 6d. While Claude is used, fresh numbers come about a minute after the last ones, without an "updating" sign.
   {

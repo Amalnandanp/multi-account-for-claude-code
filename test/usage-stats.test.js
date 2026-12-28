@@ -128,6 +128,18 @@ const sum = (b, i) => b.rows.reduce((a, r) => a + r[i], 0);
     assert.deepStrictEqual([...new Set(parts.filter((p) => p.end).map((p) => p.peak))], [30, 40], 'each day is split into its 5-hour sessions');
     assert.strictEqual(Math.round(parts.reduce((a, p) => a + p.value, 0)), 18, 'and the parts add up, an unmatched one included');
   });
+  {
+    // Refresh on the dashboard asks for new limits before it reads them; opening the page doesn't.
+    let percent = 5, asked = 0;
+    const section = stats.createUsageSection({ host: { sources: () => [], usage: () => ({ fetchedAt: 1, limits: [{ kind: 'session', label: 'Session', percent, shown: Math.ceil(percent), resetsAt: '' }] }), fresh: async () => (asked++, (percent = 9.4)) } });
+    const acc = { id: 'refresh-test' };
+    const first = await section.load(acc);
+    assert.deepStrictEqual([first.limits[0].percent, asked], [5, 0]);
+    const again = await section.load(acc, { force: true });
+    assert.deepStrictEqual([again.limits[0].percent, again.limits[0].shown, asked], [9.4, 10, 1]);
+    pass++;
+    console.log('PASS Refresh on the dashboard fetches new limits first');
+  }
   fs.rmSync(TMP, { recursive: true, force: true });
   console.log(`${pass} passed`);
 })().catch((e) => (console.error(e), process.exit(1)));

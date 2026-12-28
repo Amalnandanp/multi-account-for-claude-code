@@ -38,7 +38,8 @@
   }
   /** A share of the week with its sign: "+6.4%", or "under 1%" for tiny amounts. */
   const plus = (v) => (v > 0 && v < 1 ? 'under 1%' : `+${pct(v)}`);
-  const whole = (v) => (v > 0 && v < 1 ? '<1%' : `${Math.floor(v)}%`);
+  /** How much of a limit is used, as Claude shows it: rounded up. */
+  const whole = (v) => `${Math.ceil((Number(v) || 0) - 1e-6)}%`;
   const weekday = (t) => new Date(t).toLocaleDateString([], { weekday: 'short' });
   const date = (t) => new Date(t).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
   const shortDate = (t) => new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short' });

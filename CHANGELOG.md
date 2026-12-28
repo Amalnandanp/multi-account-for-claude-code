@@ -2,11 +2,11 @@
 
 All notable changes to Account Hub for Claude Code (formerly Account Hub for Claude, and Account Switcher for Claude). Each release groups its changes under **New features**, **Design and usability**, **Fixes**, **Security and privacy** and **Under the hood**.
 
-## 2.21.0 — 2026-12-27
+## 2.21.0 — 2026-12-28
 
 ### New features
 - **Usage** in the dashboard: one page with charts of an account's limits and tokens.
-- **Weekly limit** shows how the week is filling up, with the week before and the forecast, your average day and your most used day. **5-hour sessions** splits each day into its sessions; the stronger the colour, the more of its 5-hour limit a session used, and days without use yet show the week before as outlines. The week's dates are above both, with ‹ › for earlier weeks, and the charts stay in place when you switch.
+- **Weekly limit** shows how the week is filling up, with the week before and the forecast, your average day and your most used day. **5-hour sessions** splits each day into its sessions; the stronger the colour, the more of its 5-hour limit a session used, and days without use yet show the week before as outlines. The ring is your session now; for earlier weeks it is the average session (sessions under 5% are not counted), with how many hit the limit below. The week's dates are above both, with ‹ › for earlier weeks, and the charts stay in place when you switch.
 - Cards change size smoothly and charts draw themselves in when you pick something else (not with the system's reduced motion setting on).
 - **Tokens** for today, 7, 30 or 90 days. Click **Tokens**, **Output**, **Thinking**, **Cache reads** or **Replies** to see that number in every chart (ⓘ says what each one is), and split it by model, project, app, skill or effort. Select a name in the table to see only that one.
 - Also on the page: when you use Claude by weekday and hour, a running total, your projects, and what the tokens were (new text, thinking, answers).
@@ -15,9 +15,15 @@ All notable changes to Account Hub for Claude Code (formerly Account Hub for Cla
 ### Design and usability
 - The **Usage** view in the side panel is shorter: the chart, the total and the forecast. **Week** still splits each day into its 5-hour sessions. The other figures and the list of sessions are in the dashboard, one click away with **Open the Usage dashboard**.
 - **New status bar card.** Pointing at the account in the status bar shows both limits as rings, with when they reset and your weekly pace, and buttons for **Usage dashboard**, switch, refresh and settings.
+- **The same numbers as Claude.** Percentages are rounded up, as in `/usage` and on claude.ai, so both show the same number.
+- **(2x)** after **5-hour session** and **Weekly limit** on the account cards during Anthropic's holiday offer, with what it means under ⓘ. It goes away when the offer ends.
+- **Refresh** updates every signed-in account, and accounts you aren't using now stay current by themselves.
+- A 5-hour session that hasn't started says so under **More details**, instead of only an empty bar.
+- **Claude tip** at the bottom of **Accounts** is shorter: two lines, and a click anywhere on it opens the whole tip in **Claude settings**. Each tip has the date Anthropic announced it, newest first.
 - Chart tooltips in the side panel have two lines, and **Models** names the model you point at.
 
 ### Fixes
+- Use in the Claude desktop app now updates the limits of the account you used there. Before, another account was updated and the card could show hours-old numbers.
 - Chats from the Claude desktop app now count for the account that made them, in **Models** and in the use counts of **Skills**. Before, they could all show under one account.
 
 ### Security and privacy

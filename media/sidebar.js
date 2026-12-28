@@ -94,6 +94,10 @@
       ${avatar(a)}<span class="ring-pct" aria-hidden="true">${p}%</span></span>`;
   }
 
+  /** What "(2x)" on a card means, with the end in this computer's time. */
+  const doubleTip = (until) =>
+    `Anthropic's holiday offer: until ${new Date(until).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, ${clock(until)}, what you use counts half towards the 5-hour and weekly limits. The % already includes it.`;
+
   let pointedId = '';
 
   /** Cards with More details open and close it from a click anywhere on the card. */
@@ -109,8 +113,10 @@
     const limit = (name, l) => {
       if (!l) return '';
       const pace = l.pace && PACE[l.pace] ? `<span class="pace ${l.pace}"><i aria-hidden="true"></i>${PACE[l.pace]}</span>` : '';
-      const caption = l.resetsAt || pace ? `<div class="caption limit-caption"><span>${esc(l.resetsAt ? resetText(l.resetsAt) : '')}</span>${pace}</div>` : '';
-      return `<div class="more-limit"><div class="more-row"><b>${name}</b><b class="more-val">${l.percent}%</b></div>
+      // Without a reset time no 5-hour session is running: say so, or the empty bar looks like missing data.
+      const idle = l === a.usage.five && !l.resetsAt ? '<div class="caption">Not started · starts with your next message</div>' : '';
+      const caption = l.resetsAt || pace ? `<div class="caption limit-caption"><span>${esc(l.resetsAt ? resetText(l.resetsAt) : '')}</span>${pace}</div>` : idle;
+      return `<div class="more-limit"><div class="more-row">${l.double > Date.now() ? `<span class="more-with"><b>${name} (2x)</b>${info(doubleTip(l.double))}</span>` : `<b>${name}</b>`}<b class="more-val">${l.percent}%</b></div>
             <div class="track" aria-hidden="true"><div class="fill${l.level ? ` ${l.level}` : ''}" data-pct="${l.percent}"></div>${
               pace ? `<i class="tick" data-tick="${Number(l.time) || 0}"></i>` : ''}</div>
             ${caption}</div>`;
@@ -510,15 +516,17 @@
       </section>`;
   }
 
-  /** A dated tip from the Claude docs. It stays at the bottom of the view while the accounts scroll above it. Closing it closes it in Claude settings too. */
+  /**
+   * A dated tip from the Claude docs, cut to two lines. It stays at the bottom of the view while the accounts scroll above
+   * it. A click anywhere on it opens the tips in Claude settings, with the whole text; closing it closes it there too.
+   */
   function tipCard() {
     const t = state.tip;
     if (!t || state.rating || ui.rated || ui.addOpen) return '';
     return `
       <div class="tip-dock"><section class="tip-card" aria-labelledby="tip-title">
-        <div class="tip-head">${icon('bulb')}<h2 id="tip-title">Claude tip</h2>${iconBtn('tipClose', t.id, 'close', 'Close this tip')}</div>
-        <p><b>${esc(t.title)}.</b> ${esc(t.text)}${t.link ? ` <button type="button" class="link ext" data-action="tipOpen" data-id="${esc(t.id)}" data-tip="Opens the Claude docs in your browser"><span>Read more</span>${icon('open-external', 'xs')}</button>` : ''}</p>
-        <button type="button" class="link tip-more" data-action="tipShow">${t.more ? `${Number(t.more)} more` : 'Open Claude settings'}</button>
+        <div class="tip-head">${icon('bulb')}<h2 id="tip-title"><button type="button" class="tip-open" data-action="tipShow" aria-describedby="tip-text">Claude tip</button></h2>${t.more ? `<span class="tip-count">${Number(t.more)} more</span>` : ''}${iconBtn('tipClose', t.id, 'close', 'Close this tip')}</div>
+        <p id="tip-text"><b>${esc(t.title)}.</b> ${esc(t.text)}</p>
       </section></div>`;
   }
 

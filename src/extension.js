@@ -11,7 +11,7 @@ const crypto = require('crypto');
 const { execFile, spawn } = require('child_process');
 const history = require('./history');
 const usageStats = require('./usage-stats');
-const { readOwners, DESKTOP_ENTRY } = require('./desktop-chats');
+const { readOwners, belongs, entryOf, DESKTOP_ENTRY } = require('./desktop-chats');
 const { Dashboard, serializer: dashboardSerializer, VIEW_TYPE: DASHBOARD_VIEW } = require('./dashboard');
 const { createSkillsSection } = require('./skills-section');
 const { createConnectorsSection } = require('./connectors-section');
@@ -749,6 +749,12 @@ const limitLabel = (kind, scope) =>
  * Claude Code saves the same numbers its /usage screen shows in .claude.json
  * (`cachedUsageUtilization`) each time it runs. This reads that copy; it never calls the network.
  */
+/**
+ * The whole % Claude itself shows (/usage, claude.ai): it rounds up, so 6.1 is 7%. `percent` in the saved copy is that
+ * number; the exact one is kept for the sums and the history.
+ */
+const shownPct = (l) => (Number.isInteger(l.shown) ? l.shown : Math.ceil((Number(l.percent) || 0) - 1e-6));
+
 function usageOf(acc, info) {
   const cache = readConfig(acc).cachedUsageUtilization;
   if (!cache || !cache.utilization) return undefined;
@@ -774,6 +780,7 @@ function usageOf(acc, info) {
         kind: l.kind,
         label: limitLabel(l.kind, typeof l.scope === 'string' ? l.scope : ''),
         percent: Number(l.percent_precise ?? l.percent) || 0,
+        shown: l.percent,
         resetsAt: typeof l.resets_at === 'string' ? l.resets_at : '',
         severity: typeof l.severity === 'string' ? l.severity : '',
         dollars: dollars(l.kind),
@@ -785,6 +792,7 @@ function usageOf(acc, info) {
           kind: key,
           label: limitLabel(key),
           percent: Number(u[key].utilization_precise ?? u[key].utilization) || 0,
+          shown: u[key].utilization,
           resetsAt: typeof u[key].resets_at === 'string' ? u[key].resets_at : '',
           dollars: dollars(key),
         });
@@ -822,8 +830,38 @@ const fetchedAtOf = (acc) => {
   return cache && typeof cache.fetchedAtMs === 'number' ? cache.fetchedAtMs : 0;
 };
 
-/** Has Claude been used on this account since `since`? Looks only at when its session files last changed. */
-const workedSince = (acc, since) => modelSources(acc).filter((src) => !src.known).some((src) => history.sessionFiles(src.folder, since + 1).length > 0);
+/**
+ * Has Claude been used on this account since `since`? Looks at when session files last changed and, as desktop app chats
+ * of every account are in the default folder, at whose chat each one is.
+ */
+const workedSince = (acc, since) =>
+  modelSources(acc).some((src) => history.sessionFiles(src.folder, since + 1).some((f) => belongs(src, entryOf(f), f, '').mine));
+
+/** Account ids waiting for their turn after Refresh: one `claude` runs at a time. */
+const usageQueue = [];
+function nextInQueue() {
+  while (!usageFetch.accountId && usageQueue.length) {
+    const acc = findAccount(usageQueue.shift());
+    if (acc) refreshUsage(true, acc);
+  }
+}
+
+/** The dashboard's Refresh: waits for fresh numbers of one account (not when the last try was seconds ago). */
+async function freshUsage(acc) {
+  const before = fetchedAtOf(acc);
+  const until = Date.now() + 25000;
+  while (usageFetch.accountId && usageFetch.accountId !== acc.id && Date.now() < until) await new Promise((r) => setTimeout(r, 100));
+  refreshUsage(true, acc);
+  while (usageFetch.accountId === acc.id && fetchedAtOf(acc) === before && Date.now() < until) await new Promise((r) => setTimeout(r, 100));
+}
+
+/** Refresh: fresh numbers for every signed-in account, the active one first. */
+function refreshEveryAccount() {
+  const { accounts, active, infos, duplicateOf } = snapshot();
+  const list = accounts.filter((a) => infos.get(a.id).signedIn && !duplicateOf.has(a.id) && !isExpired(a, infos.get(a.id)));
+  usageQueue.splice(0, usageQueue.length, ...[...list.filter((a) => a === active), ...list.filter((a) => a !== active)].map((a) => a.id));
+  nextInQueue();
+}
 
 /** What the last usageTick() saw, to notice a copy Claude Code saved by itself. */
 let usageSeen = '';
@@ -831,7 +869,8 @@ let usageSeen = '';
 /**
  * Runs every 20 s in the focused window. Draws the numbers Claude Code saved since the last look, and asks for fresh
  * ones about a minute after the last fetch for an account that was used since then (the active one first; others can
- * be at work in a terminal). An active account that isn't used is asked about once its copy is 10 minutes old.
+ * be at work in a terminal or the desktop app). Any other account is asked about once its copy is 10 minutes
+ * old: it may be in use on claude.ai or another computer.
  */
 function usageTick() {
   const { accounts, active, infos, duplicateOf } = snapshot();
@@ -847,7 +886,7 @@ function usageTick() {
     const wait = usageFetch.failed.has(a.id) ? USAGE_STALE_MS : USAGE_WORK_MS;
     const due = Date.now() - at >= USAGE_WORK_MS && Date.now() - (usageFetch.tried.get(a.id) || 0) >= wait;
     if (due && workedSince(a, at)) refreshUsage(true, a, { quiet: true });
-    else if (a === active) refreshUsage();
+    else refreshUsage(false, a, { quiet: a !== active });
   }
 }
 
@@ -896,6 +935,7 @@ function refreshUsage(force = false, acc = activeAccount(), { quiet = false } = 
       if (fetchedAtOf(acc) > before) usageFetch.failed.delete(acc.id);
       else usageFetch.failed.add(acc.id);
       refreshAll();
+      nextInQueue();
     });
 }
 
@@ -1744,6 +1784,13 @@ const ALERT_LEVELS = [50, 80, 100];
 const DEFAULT_ALERT_LEVELS = [80, 100];
 
 /**
+ * Anthropic's holiday offer: use counts half towards the 5-hour and weekly limits. The numbers Claude Code gives already
+ * include it, so this only marks the cards, and stops by itself. Enterprise is left out: only some of those plans have it.
+ */
+const DOUBLE_USE = { from: Date.UTC(2026, 11, 21, 19), to: Date.UTC(2027, 0, 4, 0), plans: ['Pro', 'Max', 'Ultra', 'Team'] };
+const doubleUntil = (plan, now = Date.now()) => (now >= DOUBLE_USE.from && now < DOUBLE_USE.to && DOUBLE_USE.plans.includes(plan) ? DOUBLE_USE.to : 0);
+
+/**
  * What an account card shows: the 5-hour and weekly limits from the saved /usage copy (no network). A limit whose
  * reset time has passed reads 0%, because Claude Code has not saved the new window yet.
  */
@@ -1757,13 +1804,15 @@ function cardUsage(acc, info) {
     if (!l) return null;
     const t = Date.parse(l.resetsAt);
     const over = !isNaN(t) && t <= Date.now();
-    const percent = over ? 0 : Math.max(0, Math.min(100, Math.floor(l.percent)));
+    const percent = over ? 0 : Math.max(0, Math.min(100, shownPct(l)));
     const out = { percent, resetsAt: over ? '' : l.resetsAt, level: fullLevel(percent) };
     const pace = group === 'weekly' && !over ? weeklyPace(l.percent, l.resetsAt) : null;
     return pace ? { ...out, pace: pace.pace, time: pace.time } : out;
   };
   const five = pick('fiveHour');
   const weekly = pick('weekly');
+  const double = doubleUntil(info.plan);
+  for (const l of [five, weekly]) if (l && double) l.double = double;
   return five || weekly ? { five, weekly } : null;
 }
 
@@ -2220,10 +2269,6 @@ class AccountsViewProvider {
         return vscode.commands.executeCommand('claudeMultiAccount.openDashboard');
       case 'tipShow':
         return showTips();
-      case 'tipOpen': {
-        const url = modelGuide ? modelGuide.tipUrl(m.id) : '';
-        return url && safeUrl(url) && vscode.env.openExternal(vscode.Uri.parse(url, true));
-      }
       case 'tipClose':
         if (modelGuide) await modelGuide.closeTips([m.id]);
         tipChanged();
@@ -2538,7 +2583,7 @@ const pickAccount = async (placeHolder) => {
       const s = sessionLimit(u);
       // Once the weekly limit is used up, the 5-hour % says nothing useful.
       if (w && w.percent >= 100) right = ['Weekly limit reached', resetText(w.resetsAt).replace(/^Resets/, 'resets')].filter(Boolean).join(' · ');
-      else if (s) right = `Session ${Math.floor(s.percent)}%`;
+      else if (s) right = `Session ${shownPct(s)}%`;
     }
     const org = info.org && !isPersonalOrg(info) ? info.org : '';
     return {
@@ -2624,8 +2669,7 @@ function limitShortName(l) {
 
 /** What the status bar shows after the account name for its highest limit: "5h 42%", or "week limit · resets Sun 5:30 pm" once reached. */
 function statusUsage(top, now = Date.now()) {
-  const pct = Math.floor(top.percent);
-  if (pct < 100) return `${limitShortName(top)} ${pct}%`;
+  if (!(top.percent >= 100)) return `${limitShortName(top)} ${shownPct(top)}%`;
   const reset = resetShort(top.resetsAt, now);
   return `${limitShortName(top)} limit${reset ? ` · resets ${reset}` : ''}`;
 }
@@ -2788,7 +2832,7 @@ function hoverCard(acc, info, limits, footer) {
   parts.push(svgText(34, 12, 13, clip(acc.label, Math.floor(room / 7.8)), t.ink, 600), svgText(34, 26, 10.5, clip(sub, Math.floor(room / 6.2)), t.muted));
 
   // What is left of a limit whose reset has passed since it was saved: nothing used yet.
-  const used = (l) => (l.resetsAt && Date.parse(l.resetsAt) <= Date.now() ? 0 : Math.max(0, Number(l.percent) || 0));
+  const used = (l) => (l.resetsAt && Date.parse(l.resetsAt) <= Date.now() ? 0 : Math.max(0, shownPct(l)));
   let y = 28;
   const rings = limits.slice(0, 2);
   if (rings.length) {
@@ -2801,7 +2845,7 @@ function hoverCard(acc, info, limits, footer) {
       const r = 32;
       const round = 2 * Math.PI * r;
       const raw = used(l);
-      const pct = Math.min(100, Math.floor(raw));
+      const pct = Math.min(100, raw);
       const [first, second] = ringNotes(l, t);
       parts.push(
         `<rect x="${x + 0.5}" y="${y + 0.5}" width="${bw - 1}" height="${BOX - 1}" rx="9" fill="${t.box}" stroke="${t.edge}"/>`,
@@ -2823,7 +2867,7 @@ function hoverCard(acc, info, limits, footer) {
   }
   limits.slice(2).forEach((l) => {
     const raw = used(l);
-    const pct = Math.min(100, Math.floor(raw));
+    const pct = Math.min(100, raw);
     y += 8;
     parts.push(
       `<rect x="0.5" y="${y + 0.5}" width="${W - 1}" height="37" rx="9" fill="${t.box}" stroke="${t.edge}"/>`,
@@ -2902,7 +2946,7 @@ function tooltipFor(acc, info, usage, pinned, { canSwitch = true, anySignedIn = 
     info.signedIn ? info.email : 'not signed in',
     ...limits.map((l) => {
       const pace = limitGroup(l.kind) === 'weekly' ? weeklyPace(l.percent, l.resetsAt) : null;
-      return `${cardLimitName(l)} ${Math.floor(l.percent)}% used${pace ? `, ${PACE_TEXT[pace.pace].toLowerCase()}` : ''}`;
+      return `${cardLimitName(l)} ${shownPct(l)}% used${pace ? `, ${PACE_TEXT[pace.pace].toLowerCase()}` : ''}`;
     }),
   ].join(', ');
   md.appendMarkdown(`<img src="${card.uri}" width="${card.width}" height="${card.height}" alt="${escHtml(alt)}">\n\n`);
@@ -2929,7 +2973,7 @@ let showTips = () => {};
 /** The newest tip for the Accounts view, and how many more there are: none while an account signs in or the rating card shows (one thing at a time). */
 function claudeTip(signingIn, rating) {
   const tips = modelGuide && !signingIn && !rating ? modelGuide.tips() : [];
-  return tips.length ? { id: tips[0].id, title: tips[0].title, text: tips[0].text, link: !!tips[0].url, more: tips.length - 1 } : null;
+  return tips.length ? { id: tips[0].id, title: tips[0].title, text: tips[0].text, more: tips.length - 1 } : null;
 }
 
 function activate(context) {
@@ -3125,6 +3169,10 @@ function activate(context) {
   const usageSection = usageStats.createUsageSection({
     host: {
       sources: (acc) => (fullAccount(acc) ? modelSources(fullAccount(acc)) : []),
+      fresh: async (acc) => {
+        const full = fullAccount(acc);
+        if (full && accountInfo(full).signedIn) await freshUsage(full);
+      },
       usage: (acc) => {
         const full = fullAccount(acc);
         const info = full && accountInfo(full);
@@ -3152,7 +3200,7 @@ function activate(context) {
     const flags = `${pinned ? ' $(pin)' : ''}${acc && duplicateOf.has(acc.id) ? ' $(error)' : ''}`;
     const usage = acc && info.signedIn ? usageOf(acc, info) : undefined;
     const top = topLimit(usage);
-    const pct = top ? Math.floor(top.percent) : undefined;
+    const pct = top ? top.percent : undefined;
     bar.color = undefined;
     bar.backgroundColor = undefined;
     clearTimeout(barTick);
@@ -3179,7 +3227,7 @@ function activate(context) {
         // The highest limit, named, so a 0% 5-hour window never hides a full week.
         bar.text = `${STATUS_ICON} ${acc.label}${top ? ` · ${statusUsage(top)}` : ''}${flags}`;
         // The same steps as the bars: warm text from 75%, peach from 90%, so you notice before you hit the limit.
-        const level = top ? fullLevel(top.percent) : '';
+        const level = top ? fullLevel(shownPct(top)) : '';
         if (level === 'warm') bar.color = new vscode.ThemeColor('accountSwitcher.statusWarning');
         if (level === 'hot') bar.color = new vscode.ThemeColor('accountSwitcher.statusCritical');
       }
@@ -3249,7 +3297,7 @@ function activate(context) {
     vscode.commands.registerCommand('claudeMultiAccount.unpin', unpinProject),
     vscode.commands.registerCommand('claudeMultiAccount.refresh', () => {
       refreshAll();
-      refreshUsage(true);
+      refreshEveryAccount();
     }),
     // The Usage view's Refresh: the account shown there, which may not be the active one.
     vscode.commands.registerCommand('claudeMultiAccount.refreshUsage', () => usageProvider.refresh()),

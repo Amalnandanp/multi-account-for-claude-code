@@ -84,4 +84,24 @@ function belongs(src, entry, file, cwd) {
   return { mine, guess: desktop };
 }
 
-module.exports = { readOwners, belongs, appFolder, DESKTOP_ENTRY };
+/** The app that last wrote to a session file ('claude-desktop', 'cli', …), or '' when its lines don't say. Reads only the file's ends. */
+function entryOf(file, size = 256 * 1024) {
+  let fd;
+  try {
+    fd = fs.openSync(file, 'r');
+    const end = fs.fstatSync(fd).size;
+    const buf = Buffer.alloc(Math.min(size, end));
+    for (const from of [end - buf.length, 0]) {
+      const text = buf.toString('utf8', 0, fs.readSync(fd, buf, 0, buf.length, from));
+      const all = [...text.matchAll(/"entrypoint":"([\w-]+)"/g)];
+      if (all.length) return all[all.length - 1][1];
+    }
+  } catch {
+    /* gone meanwhile */
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
+  }
+  return '';
+}
+
+module.exports = { readOwners, belongs, entryOf, appFolder, DESKTOP_ENTRY };

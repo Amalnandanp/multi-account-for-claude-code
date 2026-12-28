@@ -6,7 +6,7 @@
   'use strict';
   const C = window.UsageCharts;
   const U = window.UsageCore;
-  const { num, pct, esc } = C;
+  const { num, pct, used: usedPct, esc } = C;
   const { HOUR, WEEK, MEASURES } = U;
 
   /** A part of a whole, rounded so a list adds up to about 100%. */
@@ -56,20 +56,22 @@
     };
     const tip = (t) => {
       const rows = [U.when(t)];
-      if (!w.current || t <= d.now) rows.push(`lim|${w.current ? 'This week' : 'Used'}|${pct(at(w.line, t) || 0)}`);
+      if (!w.current || t <= d.now) rows.push(`lim|${w.current ? 'This week' : 'Used'}|${usedPct(at(w.line, t))}`);
       else if (ahead(t) !== null) rows.push(`lim|Forecast|about ${pct(ahead(t))}`);
-      if (prev.length) rows.push(`prev|Week before|${pct(at(prev, t) || 0)}`);
+      if (prev.length) rows.push(`prev|Week before|${usedPct(at(prev, t))}`);
       return rows.join('\n');
     };
-    return { kind: 'week', name: `Weekly limit, ${pct(w.peak)} used`, start: w.start, reset: w.reset, now: w.current ? d.now : 0, line: w.line, prev, forecast: w.forecast, ticks: dayTicks(w.start, w.reset), tip, ...more };
+    return { kind: 'week', name: `Weekly limit, ${usedPct(w.peak)} used`, start: w.start, reset: w.reset, now: w.current ? d.now : 0, line: w.line, prev, forecast: w.forecast, ticks: dayTicks(w.start, w.reset), tip, ...more };
   }
   /** How full a session got its 5-hour limit, as a shade. */
   const FULLNESS = [[25, 'q1', 'Under 25%'], [50, 'q2', '25–50%'], [80, 'q3', '50–80%'], [Infinity, 'q4', '80%+']];
+  /** Sessions under this % of the 5-hour limit are left out of the average. */
+  const BARELY = 5;
   const shade = (p) => FULLNESS.find(([to]) => p < to)[1];
   function partTip(p, day) {
     if (!p.end) return `${U.wd(day)}\nqx|Not matched to a session|${pct(p.value)}`;
     const other = Math.abs(p.week - p.value) >= 0.05 ? `\nnone|On ${U.wd(day)}|${pct(p.value)}` : '';
-    return `${U.when(p.start)} to ${U.clock(p.end)}\n${shade(p.peak)}|5-hour limit|${pct(p.peak)}\nlim|Of the week|${pct(p.week)}${other}`;
+    return `${U.when(p.start)} to ${U.clock(p.end)}\n${shade(p.peak)}|5-hour limit|${usedPct(p.peak)}\nlim|Of the week|${pct(p.week)}${other}`;
   }
 
   const money = (v, cur) => {
@@ -88,7 +90,7 @@
     const w = d.weeks[i];
     const lim = limitsNow(d);
     if (!w && !lim.five && !lim.week) return '';
-    const ringed = (id, l) => `<div class="ub-now">${chart(id, 'ring', { kind: 'ring', p: l.p, name: `${pct(l.p)} used` })}<div><b>${l.head}</b><p>${l.text}</p></div></div>`;
+    const ringed = (id, l) => `<div class="ub-now">${chart(id, 'ring', { kind: 'ring', p: l.p, name: `${usedPct(l.p)} used` })}<div><b>${l.head}</b><p>${l.text}</p></div></div>`;
     const now = (l) => ({ p: l.p, head: l.live ? `Resets in ${U.left(l.reset - d.now)}` : 'Not started', text: l.live ? U.ahead(l.reset, d.now) : 'Starts with your next message' });
     const range = (x) => `${U.md(x.start)} – ${U.md(x.reset)}`;
     const named = !w || w.current ? 'this week' : d.now - w.reset < WEEK ? 'last week' : '';
@@ -97,6 +99,12 @@
     // One session can be in two days: count it once.
     const sess = w ? [...new Map(w.days.flatMap((x) => x.parts.filter((p) => p.end)).map((p) => [p.end, p])).values()] : [];
     const top = sess.reduce((a, s) => (!a || s.peak > a.peak ? s : a), null);
+    // Barely used sessions would pull the average down: they count only when there is nothing else.
+    const used = sess.filter((s) => s.peak >= BARELY);
+    const counted = used.length ? used : sess;
+    const average = counted.length ? counted.reduce((a, s) => a + s.peak, 0) / counted.length : 0;
+    // The ring is the session of now, or the average one when that isn't known (earlier weeks).
+    const live = !i && !!lim.five;
     // This week's days without use yet show the week before as outlines, so the chart is never just empty.
     const last = w && w.current ? d.weeks[i + 1] : null;
     const lastName = last && Math.abs(last.reset - (w.reset - WEEK)) < 2 * HOUR ? 'Last week' : last ? range(last) : '';
@@ -126,11 +134,13 @@
     const lastOne = lastSess[lastSess.length - 1];
     const lastTop = lastSess.reduce((a, s) => (!a || s.peak > a.peak ? s : a), null);
     // Always four figures here and in the other card, so nothing moves when another week is shown.
-    const of = (s) => (s ? `${pct(s.peak)} <small>${U.md(s.start)}</small>` : '–');
+    const of = (s) => (s ? `${usedPct(s.peak)} <small>${U.md(s.start)}</small>` : '–');
     const full = (sess.length ? w : last || {}).fullSession;
     const fiveFacts = [
       fact('Sessions', sess.length),
-      sess.length ? fact('Average session', pct(sess.reduce((a, s) => a + s.peak, 0) / sess.length)) : fact('Last session', of(lastOne)),
+      !live ? fact('Hit the limit', sess.filter((s) => s.peak >= 100).length, 'Sessions that used up their 5-hour limit.')
+        : sess.length ? fact('Average session', `${Math.round(average)}%`, `Sessions under ${BARELY}% are not counted.`)
+        : fact('Last session', of(lastOne)),
       sess.length ? fact('Fullest session', of(top)) : fact('Fullest before', of(lastTop)),
       fact('A full session', full ? `≈ ${pct(full)}` : '–', 'How much of the weekly limit one 5-hour session takes when it is used up, going by the sessions of that week.'),
     ];
@@ -142,7 +152,7 @@
       : sess.length ? `${heavy || 'No'} session${heavy === 1 ? '' : 's'} went past 80% of the 5-hour limit`
       : `No sessions ${named || 'that week'}`;
     const five = `
-      <div class="ub-weekrow">${lim.five && !i ? ringed('five', now(lim.five)) : ringed('five', { p: top ? top.peak : 0, head: `${sess.length} session${sess.length === 1 ? '' : 's'}`, text: 'Fullest one shown' })}
+      <div class="ub-weekrow">${live ? ringed('five', now(lim.five)) : ringed('five', { p: Math.round(average), head: sess.length ? 'Average session' : 'No sessions', text: sess.length ? `${counted.length} session${counted.length === 1 ? '' : 's'} ${used.length ? `of ${BARELY}%+` : `under ${BARELY}%`}` : '' })}
         <div class="ub-weekchart">${split ? `${keys.length ? U.legend(keys) : ''}${chart('sess', 'h150 grow', split)}` : nothing(`No sessions ${named || `in ${title}`}.`)}</div></div>
       ${figures(fiveFacts)}
       <p class="ub-say end" data-tip-trunc>${esc(fiveSay)}</p>`;
@@ -156,7 +166,7 @@
     const usedDays = new Set(w.days.filter((x) => x.value > 0).map((x) => U.dayStart(x.start))).size;
     // Known for now only: other weeks keep their place, empty.
     const nowOnly = [
-      ...lim.others.map((l) => fact(esc(l.label), pct(l.percent))),
+      ...lim.others.map((l) => fact(esc(l.label), usedPct(U.livePct(l, d.now)))),
       d.spend ? fact('Extra usage', d.spend.limit != null ? `${money(d.spend.used, d.spend.currency)} <small>of ${money(d.spend.limit, d.spend.currency)}</small>` : money(d.spend.used, d.spend.currency)) : '',
     ].filter(Boolean);
     const facts = [
@@ -166,7 +176,7 @@
       fact('Week before', diff == null ? '–' : Math.abs(diff) < 0.5 ? 'About the same' : `${pct(Math.abs(diff))} <small>${diff > 0 ? 'more' : 'less'}</small>`, w.current ? 'This week against the week before at the same point.' : 'That week against the one before it.'),
       ...(i ? nowOnly.map((x) => x.replace('<div>', '<div class="hold" aria-hidden="true">')) : nowOnly),
     ];
-    const say = w.current ? outlook(w) : w.peak >= 100 ? 'The limit was reached that week' : `${100 - Math.floor(w.peak + 1e-6)}% was left when it reset`;
+    const say = w.current ? outlook(w) : w.peak >= 100 ? 'The limit was reached that week' : `${100 - Math.ceil(w.peak - 1e-6)}% was left when it reset`;
     const spec = weekChart(d, i);
     const legend = U.legend([{ name: i ? 'That week' : 'This week', cls: 'lim' }, ...(spec.prev.length ? [{ name: 'The week before', cls: 'prev' }] : []), ...(w.forecast.length > 1 ? [{ name: 'Forecast', cls: 'fcast' }] : [])]);
     const arrow = (to, label, cls, off) => `<button type="button" class="icon-btn ${cls}" data-act="ub-week" data-id="${to}" aria-label="${label}" ${off ? 'disabled' : ''}><svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true"><path d="M6.5 4L10.5 8L6.5 12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;

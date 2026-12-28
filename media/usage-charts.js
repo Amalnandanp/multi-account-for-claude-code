@@ -16,6 +16,8 @@
     return String(Math.round(v));
   }
   const pct = (v) => (v > 0 && v < 1 ? '<1%' : `${Math.floor(v + 1e-6)}%`);
+  /** How much of a limit is used, as Claude shows it: rounded up. */
+  const used = (v) => `${Math.ceil((Number(v) || 0) - 1e-6)}%`;
   /** A round top for the scale and its step. */
   function scale(max, lines = 3) {
     if (!(max > 0)) return { top: 1, step: 1 };
@@ -144,7 +146,7 @@
     ring(s, w, h) {
       const R = Math.min(w, h) / 2 - 5, c = 2 * Math.PI * R, cx = w / 2, cy = h / 2;
       const p = Math.max(0, Math.min(100, s.p));
-      return `<circle class="ring" cx="${cx}" cy="${cy}" r="${R}" stroke-width="7"/>${p ? `<circle class="arc ${full(p)}" cx="${cx}" cy="${cy}" r="${R}" stroke-width="7" stroke-dasharray="${r1((c * p) / 100)} ${r1(c)}" transform="rotate(-90 ${cx} ${cy})"/>` : ''}<text class="mid" x="${cx}" y="${cy + 6}" text-anchor="middle">${esc(pct(s.p))}</text>`;
+      return `<circle class="ring" cx="${cx}" cy="${cy}" r="${R}" stroke-width="7"/>${p ? `<circle class="arc ${full(p)}" cx="${cx}" cy="${cy}" r="${R}" stroke-width="7" stroke-dasharray="${r1((c * p) / 100)} ${r1(c)}" transform="rotate(-90 ${cx} ${cy})"/>` : ''}<text class="mid" x="${cx}" y="${cy + 6}" text-anchor="middle">${esc(used(s.p))}</text>`;
     },
 
     /** Weekday by hour. { rows: [{ label, v: [24], tip: [24] }] } */
@@ -232,5 +234,5 @@
   document.documentElement.addEventListener('pointerleave', () => (tip.hidden = true));
   window.addEventListener('scroll', () => (tip.hidden = true), { passive: true, capture: true });
 
-  window.UsageCharts = { draw, num, pct, full, esc };
+  window.UsageCharts = { draw, num, pct, used, full, esc };
 })();

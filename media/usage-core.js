@@ -139,7 +139,7 @@
   const isWeekly = (l) => l.kind === 'seven_day' || l.kind === 'weekly_all';
   const isFive = (l) => l.kind === 'five_hour' || l.kind === 'session';
   /** A limit whose reset time has passed holds nothing yet. */
-  const livePct = (l, now) => (l && l.reset && l.reset <= now ? 0 : l ? l.percent : 0);
+  const livePct = (l, now) => (l && l.reset && l.reset <= now ? 0 : l ? (Number.isInteger(l.shown) ? l.shown : l.percent) : 0);
   const legend = (series) => `<ul class="ub-legend">${series.map((s) => `<li><i class="key ${s.cls}"></i>${esc(s.name)}</li>`).join('')}</ul>`;
   const chips = (act, list, cur, label) => `<div class="ub-seg" role="group" aria-label="${esc(label)}">${list.map(([k, l]) => `<button type="button" data-act="${act}" data-id="${esc(k)}" aria-pressed="${k === cur}">${esc(l)}</button>`).join('')}</div>`;
   const bar = (share, cls) => `<svg class="ub-bar" aria-hidden="true"><rect class="track" width="100%" height="6" rx="3"/><rect class="${cls}" width="${(share > 0 ? Math.max(0.8, Math.min(100, share)) : 0).toFixed(2)}%" height="6" rx="3"/></svg>`;

@@ -79,7 +79,7 @@ const listAnswer = (ids = Object.keys(VERSIONS), main = 'opus') => ({ code: 0, s
   const packaged = require('../src/model-guide.json');
   const good0 = check(packaged);
   assert.deepStrictEqual([good0.setups.length, good0.models.length, good0.advice.length], [packaged.setups.length, packaged.models.length, packaged.advice.length], 'the packaged guide passes its own check');
-  assert.deepStrictEqual(['2026-12-24', '2026-12-26', '2027-01-06'].map((d) => adviceOn(good0, d).length > 0), [false, true, false], 'advice goes away by itself');
+  assert.deepStrictEqual(['2026-12-20', '2026-12-26', '2027-01-06'].map((d) => adviceOn(good0, d).length > 0), [false, true, false], 'advice goes away by itself');
   assert.deepStrictEqual(adviceOn(good0, '2026-12-26', good0.advice.map((a) => a.id)), []);
   const feed = { advice: ['2026-12-01', '2026-12-20', '2026-12-10', '2026-12-30'].map((from, i) => ({ id: `t${i}`, from, until: '2027-02-01' })) };
   assert.deepStrictEqual(adviceOn(feed, '2026-12-26', []).map((a) => a.id), ['t1', 't2', 't0'], 'newest first, none before its day');
@@ -259,7 +259,7 @@ const listAnswer = (ids = Object.keys(VERSIONS), main = 'opus') => ({ code: 0, s
   fs.writeFileSync(file, JSON.stringify(was, null, 2));
   assert(last.tips[0].link && last.tips[0].title && /^[A-Z][a-z]+ \d+, 20\d\d$/.test(last.tips[0].date) && !/http/.test(JSON.stringify(last.tips)));
   await say({ type: 'settings:advice-open', id: last.tips[0].id });
-  assert.deepStrictEqual(urls, ['https://code.claude.com/docs/en/advisor']);
+  assert.deepStrictEqual(urls, [require('../src/model-guide.json').advice.find((a) => a.id === last.tips[0].id).url]);
   await dash.load();
   await say({ type: 'settings:open' });
   assert.deepStrictEqual(opened, [file]);
@@ -395,7 +395,7 @@ const listAnswer = (ids = Object.keys(VERSIONS), main = 'opus') => ({ code: 0, s
   let html = draw(good);
   const pair = { ...good, tips: [{ id: 'b', title: 'Name <i>', text: 'New <b>', link: true, date: 'December 20, 2026' }, { id: 'a', title: 'Older', text: 'Old', link: false, date: 'December 1, 2026' }] };
   const two = draw(pair);
-  assert(/aria-expanded="true"[^]*Claude tips<[^]*2 tips</.test(two) && />Claude tip<\/span><span class="cs-tips-arrow">/.test(draw(good)) && !/cs-tips/.test(draw({ ...good, tips: [] })), 'open at first, with the count only for several; no tips, no row');
+  assert(/aria-expanded="true"[^]*Claude tips<[^]*2 tips</.test(two) && />Claude tip<\/span><span class="cs-tips-arrow">/.test(draw({ ...good, tips: pair.tips.slice(0, 1) })) && !/cs-tips/.test(draw({ ...good, tips: [] })), 'open at first, with the count only for several; no tips, no row');
   assert(/<p><b>Name &lt;i&gt;<\/b> <span class="cs-hint">\(December 20, 2026\)<\/span> New &lt;b&gt;<\/p><button[^>]*><span>Read more</.test(two) && two.indexOf('December 20') < two.indexOf('December 1,') && two.match(/Read more/g).length === 1, 'each tip on one line: its name, its day, its text, and its link last');
   draw(pair);
   click('tips-close');

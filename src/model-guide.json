@@ -1,11 +1,19 @@
 {
   "version": 1,
-  "updated": "2026-12-27",
+  "updated": "2026-12-28",
   "advice": [
+    {
+      "id": "holiday-2x-2026-12",
+      "title": "2x usage until January 3",
+      "from": "2026-12-21",
+      "until": "2027-01-04",
+      "text": "What you use counts half towards your 5-hour and weekly limits, on Pro, Max, Ultra, Team and seat-based Enterprise plans. It ends on January 3 at 4 pm Pacific time. The % you see already includes it.",
+      "url": "https://support.claude.com/en/articles/19096155-holiday-2026-usage-promotion"
+    },
     {
       "id": "advisor-ends-2027-01",
       "title": "The advisor is ending",
-      "from": "2026-12-25",
+      "from": "2026-12-21",
       "until": "2027-01-06",
       "text": "It turns off on January 5, 2027 for Claude subscriptions. The Claude docs suggest choosing one strong main model instead.",
       "url": "https://code.claude.com/docs/en/advisor"

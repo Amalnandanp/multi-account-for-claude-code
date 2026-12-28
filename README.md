@@ -193,7 +193,7 @@ All of these are in the **Settings** view; you can also set them in VS Code's se
 | `Account Hub: Add Account` | Add a new account |
 | `Account Hub: Open Dashboard` | Open the dashboard in an editor tab |
 | `Account Hub: Manage Accounts` | Open the accounts sidebar |
-| `Account Hub: Refresh` | Reload the account list and fetch fresh usage for the active account |
+| `Account Hub: Refresh` | Reload the account list and fetch fresh usage for every signed-in account |
 | `Account Hub: Refresh Usage` | Fetch fresh usage for the account shown in the Usage view |
 | `Account Hub: Pin Current Account to This Project` | Pin the active account to this project |
 | `Account Hub: Unpin This Project` | Remove the project's pin |
