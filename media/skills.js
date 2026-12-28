@@ -1,6 +1,6 @@
 // Skills section of the dashboard: summary numbers, search, filters, sort, the skills table and the details panel.
 // Data comes from src/skills-section.js (each row's `usage`, once the session files are read); buttons send
-// { type: 'skills:open' | 'skills:reveal' | 'skills:use', key }, { type: 'skills:docs' | 'skills:uploads' }, { type: 'skills:upload-ask' | 'skills:upload', key }, { type: 'skills:upload-show' }, { type: 'skills:new', place }, { type: 'skills:set', keys,
+// { type: 'skills:open' | 'skills:reveal' | 'skills:use', key }, { type: 'skills:docs' | 'skills:uploads' }, { type: 'skills:upload-ask' | 'skills:upload', key }, { type: 'skills:upload-show' }, { type: 'skills:new', place }, { type: 'skills:conflicts', keys }, { type: 'skills:set', keys,
 // state, scope }, { type: 'skills:context', value } or { type: 'skills:models', open } and never a path. The Checks tab lists same-name copies, SKILL.md
 // problems, skills that run commands or skip prompts, and how full the skill list is (src/skills-checks.js). Search,
 // filters, sort, the tab, the selected skill, the ticked skills and the scope picked live here, so typing redraws only
@@ -35,7 +35,7 @@
   const SOURCE_ORDER = ['project', 'enterprise', 'claudeai', 'plugin', 'personal'];
 
   /** What the person has picked; kept while the tab is open. */
-  const ui = { q: '', source: 'all', state: 'all', sort: 'source', open: {}, found: {}, foundFor: '', selected: '', scope: 'account', scopeFor: {}, checked: new Set(), note: null, noteId: 0, tab: '', context: '', models: {}, newPlace: '', uninstall: '', pluginBusy: '' };
+  const ui = { q: '', source: 'all', state: 'all', sort: 'source', open: {}, found: {}, foundFor: '', selected: '', scope: 'account', scopeFor: {}, checked: new Set(), note: null, noteId: 0, tab: '', context: '', models: {}, newPlace: '', conflicts: null, uninstall: '', pluginBusy: '' };
   const CONTEXT_LABEL = { '200k': '200k tokens', '400k': '400k tokens', '1m': '1M tokens' };
   /** "1M tokens", "200k tokens". */
   const tokens = (n) => `${n >= 1e6 ? `${Math.round(n / 1e4) / 100}M` : `${Math.round(n / 100) / 10}k`} tokens`;
@@ -210,6 +210,89 @@
         </div>
       </dialog>`;
   }
+
+  // ---------- check conflicts ----------
+
+  /** The skills that can be compared: every one that is used, the person's own first. */
+  const COMPARE_ORDER = ['project', 'personal', 'enterprise', 'claudeai', 'plugin'];
+  const comparable = (d) =>
+    d.skills.filter((s) => s.compare).sort((a, b) => COMPARE_ORDER.indexOf(groupOf(a)) - COMPARE_ORDER.indexOf(groupOf(b)) || a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+  /** Is there something to check: two skills to compare, at least one of them the person's own (personal or project)? */
+  const canCheckConflicts = (d) => {
+    const list = comparable(d);
+    return list.length >= 2 && list.some((s) => groupOf(s) === 'personal' || groupOf(s) === 'project');
+  };
+  /** The card above the search box. */
+  function conflictsCard(d, icon) {
+    if (!canCheckConflicts(d)) return '';
+    return `
+      <section class="sk-cf-card" aria-labelledby="sk-cf-h">
+        <span class="sk-cf-ico" aria-hidden="true">${icon('compare')}</span>
+        <div class="sk-cf-text"><h2 id="sk-cf-h">Do your skills contradict each other?</h2><p>Pick two or more. Claude shows the rules that say opposite things and suggests a fix.</p></div>
+        <button type="button" class="btn" data-act="skills-conflicts" aria-haspopup="dialog">Check conflicts</button>
+      </section>`;
+  }
+  /** What the pop-up shows for its search and ticks. A tick stays while the search hides its skill. */
+  function conflictsParts(d, esc) {
+    const c = ui.conflicts;
+    const all = comparable(d);
+    const q = c.q.trim().toLowerCase();
+    const shown = q ? all.filter((s) => `/${s.name}\n${s.description}\n${s.whenToUse}\n${sourceLabel(s)}`.toLowerCase().includes(q)) : all;
+    const n = c.keys.size;
+    const allOn = shown.length > 0 && shown.every((s) => c.keys.has(s.key));
+    return {
+      shown,
+      allOn,
+      ready: n >= 2,
+      count: `${q ? `${count(shown.length)} shown · ` : ''}${count(n)} of ${count(all.length)} ticked${n < 2 ? ' · pick at least 2' : ''}`,
+      all: `${allOn ? 'Untick' : 'Tick'} ${q ? 'shown' : 'all'}`,
+      go: n >= 2 ? `Check ${count(n)} skills` : 'Check skills',
+      list: shown.length
+        ? shown
+            .map((s) => `<label class="sk-cf-row"><input type="checkbox" data-act="skills-cf-tick" data-id="${esc(s.key)}"${c.keys.has(s.key) ? ' checked' : ''}><span class="sk-cf-name">/${esc(s.name)}</span><span class="muted">${esc(s.uploaded ? 'Uploaded' : sourceLabel(s))}</span></label>`)
+            .join('')
+        : '<p class="sk-cf-none">No skills match.</p>',
+    };
+  }
+  /** Check conflicts' pop-up: which skills to compare. The rest happens in the chat that opens. */
+  function conflictsDialog(d, esc, icon) {
+    if (!ui.conflicts) return '';
+    if (!canCheckConflicts(d)) return (ui.conflicts = null) || '';
+    const can = new Set(comparable(d).map((s) => s.key));
+    for (const k of [...ui.conflicts.keys]) if (!can.has(k)) ui.conflicts.keys.delete(k);
+    const p = conflictsParts(d, esc);
+    return `
+      <dialog class="sk-dialog sk-cf" aria-labelledby="sk-cf-t">
+        <h2 id="sk-cf-t">Check conflicts</h2>
+        <p class="muted">Tick the skills to compare. Claude looks for rules that contradict each other. Fixes go in your own skills only.</p>
+        <span class="sk-search-box">${icon('search', 'xs')}<input class="sk-search" type="search" data-act="skills-cf-search" placeholder="Search skills" aria-label="Search skills to compare" value="${esc(ui.conflicts.q)}"></span>
+        <div class="sk-cf-top"><span class="muted" role="status" data-cf="count">${esc(p.count)}</span><button type="button" class="link" data-act="skills-cf-all" data-cf="all"${p.shown.length ? '' : ' disabled'}>${esc(p.all)}</button></div>
+        <div class="sk-cf-list" role="group" aria-label="Skills to compare" data-scroll="skills-cf" data-cf="list">${p.list}</div>
+        <p class="sk-saved">Opens a Claude chat with the request typed in. It uses your limits only when you send it, and more with many skills.</p>
+        <div class="btns sk-dialog-btns">
+          <button type="button" class="btn ghost" data-act="skills-cf-cancel">Cancel</button>
+          <button type="button" class="btn" data-act="skills-cf-go" data-cf="go"${p.ready ? '' : ' disabled'}>${esc(p.go)}</button>
+        </div>
+      </dialog>`;
+  }
+  /** Redraws the pop-up's count and buttons, and its list after a search or Tick all, so the focus stays where it is. */
+  function updateConflicts(withList) {
+    const box = ui.conflicts && view && view.data && document.querySelector('.dash-body .sk-cf');
+    if (!box) return;
+    const p = conflictsParts(view.data, view.esc);
+    const at = (k) => box.querySelector(`[data-cf="${k}"]`);
+    if (withList) at('list').innerHTML = p.list;
+    at('count').textContent = p.count;
+    at('all').textContent = p.all;
+    at('all').disabled = !p.shown.length;
+    at('go').textContent = p.go;
+    at('go').disabled = !p.ready;
+  }
+  function closeConflicts() {
+    ui.conflicts = null;
+    redrawAll('[data-act="skills-conflicts"]');
+  }
+
   /**
    * The Skills buttons on the title line: Create skill and Discover skills, on every tab. The Discover button has an
    * action of its own, so a redraw never moves the keyboard from the Discover skills tab to it. It puts the cursor in the
@@ -897,6 +980,7 @@
       <div class="sk sk-on-all" data-scroll="all-page">
         ${tabs(d, esc)}
         ${summary(d, esc, icon)}
+        ${conflictsCard(d, icon)}
         ${toolbar(d, esc, icon)}
         ${noteBar(esc, icon)}
         ${pluginsOff(d, esc)}
@@ -905,7 +989,7 @@
           <div class="sk-list">${parts.list}</div>
           <div class="sk-side" data-scroll="skills-side">${parts.details}</div>
         </div>
-        ${newDialog(d, esc, icon)}
+        ${newDialog(d, esc, icon)}${conflictsDialog(d, esc, icon)}
       </div>`;
   }
 
@@ -1004,14 +1088,15 @@
     const dialog = root.querySelector && root.querySelector('.sk-dialog:not([data-own])');
     if (dialog && !dialog.open) {
       dialog.showModal();
+      const close = () => (ui.conflicts ? closeConflicts() : closeNew());
       dialog.addEventListener('cancel', (e) => {
         e.preventDefault(); // Escape
-        closeNew();
+        close();
       });
       // A click on the dimmed page around it lands on the dialog itself.
       dialog.addEventListener('mousedown', (e) => {
         const b = dialog.getBoundingClientRect();
-        if (e.target === dialog && (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom)) closeNew();
+        if (e.target === dialog && (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom)) close();
       });
     }
     root.querySelectorAll('.sk-meter [data-pct]').forEach((el) => (el.style.width = `${Math.max(0, Math.min(100, Number(el.dataset.pct) || 0))}%`));
@@ -1126,6 +1211,24 @@
       view.post({ type: 'skills:models', open: ui.models[id] });
       return redrawAll('[data-act="skills-models"]');
     }
+    if (act === 'skills-conflicts') {
+      ui.newPlace = '';
+      ui.conflicts = { q: '', keys: new Set() };
+      return redrawAll('[data-act="skills-cf-search"]');
+    }
+    if (act === 'skills-cf-cancel') return closeConflicts();
+    if (act.startsWith('skills-cf-') && !ui.conflicts) return;
+    if (act === 'skills-cf-all') {
+      const { shown, allOn } = conflictsParts(view.data, view.esc);
+      for (const s of shown) allOn ? ui.conflicts.keys.delete(s.key) : ui.conflicts.keys.add(s.key);
+      return updateConflicts(true);
+    }
+    if (act === 'skills-cf-go') {
+      const keys = comparable(view.data).map((s) => s.key).filter((k) => ui.conflicts.keys.has(k));
+      if (keys.length < 2) return;
+      view.post({ type: 'skills:conflicts', keys });
+      return closeConflicts();
+    }
     if (act === 'skills-new') {
       ui.newPlace = 'account';
       return redrawAll('.sk-dialog input:checked');
@@ -1201,6 +1304,10 @@
   document.addEventListener('input', (e) => {
     const el = e.target;
     if (!el || !el.dataset) return;
+    if (el.dataset.act === 'skills-cf-search' && ui.conflicts) {
+      ui.conflicts.q = el.value;
+      return updateConflicts(true);
+    }
     if (el.dataset.act !== 'skills-search') return;
     ui.q = el.value;
     update();
@@ -1240,6 +1347,12 @@
       document.querySelectorAll('.sk-place').forEach((l) => l.classList.toggle('on', l.contains(el)));
       return;
     }
+    if (act === 'skills-cf-tick') {
+      if (!ui.conflicts) return;
+      if (el.checked) ui.conflicts.keys.add(el.dataset.id);
+      else ui.conflicts.keys.delete(el.dataset.id);
+      return updateConflicts();
+    }
     if (act === 'skills-tick') {
       if (el.checked) ui.checked.add(el.dataset.id);
       else ui.checked.delete(el.dataset.id);
@@ -1273,6 +1386,14 @@
   document.addEventListener('keydown', (e) => {
     const el = e.target;
     if (!el || !el.dataset) return;
+    if (el.dataset.act === 'skills-cf-search' && e.key === 'Escape' && el.value && ui.conflicts) {
+      // The first Escape clears the search, the next one closes the pop-up.
+      el.value = '';
+      ui.conflicts.q = '';
+      updateConflicts(true);
+      e.preventDefault();
+      return;
+    }
     if (el.dataset.act === 'skills-search' && e.key === 'Escape' && el.value) {
       el.value = '';
       ui.q = '';

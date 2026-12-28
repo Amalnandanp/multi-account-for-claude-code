@@ -2,6 +2,12 @@
 
 All notable changes to Account Hub for Claude Code (formerly Account Hub for Claude, and Account Switcher for Claude). Each release groups its changes under **New features**, **Design and usability**, **Fixes**, **Security and privacy** and **Under the hood**.
 
+## 2.22.0 — 2026-12-28
+
+### New features
+- **Check conflicts** in the dashboard's **Skills**: find out whether your skills contradict each other. Click it on the card above the search box, tick two or more skills (your own, plugin, company and claude.ai skills, with search and **Tick all**), and a Claude chat opens with the request typed in. Nothing is sent until you send it.
+- Claude lists each conflict with both rules and their line numbers, what goes wrong and a suggested fix, then asks: **Apply all**, **Let me pick** or **Change nothing**. No file changes before you choose, and only your own skills are changed.
+
 ## 2.21.1 — 2026-12-28
 
 ### Design and usability
