@@ -143,6 +143,27 @@ body.vscode-high-contrast .nav-item.on, body.vscode-high-contrast-light .nav-ite
 .sk-mine:focus-visible { outline: 1px solid var(--vscode-focusBorder, var(--lilac)); outline-offset: 2px; }
 /* Create skill's pop-up. */
 .sk-dialog { box-sizing: border-box; width: min(540px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; padding: 18px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--card); color: var(--ink); font-size: 12px; box-shadow: 0 8px 28px rgba(0, 0, 0, .35); }
+/* Check conflicts: the card above the search box, and the pop-up where the skills are ticked. */
+.sk-cf-card { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 24px; padding: 9px 12px; border: 1px solid var(--lilac); border-radius: 8px; background: var(--active-card); }
+.sk-cf-ico { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 6px; background: var(--lilac-fill); color: var(--lilac-text); }
+.sk-cf-text { flex: 1 1 240px; min-width: 0; }
+.sk-cf-text h2 { margin: 0; font-size: 13px; font-weight: 600; line-height: 18px; }
+.sk-cf-text p { margin: 0; color: var(--muted); font-size: 11px; line-height: 15px; }
+.sk-cf-card .btn { flex: none; }
+.sk-dialog.sk-cf { width: min(400px, calc(100vw - 32px)); }
+.sk-cf .sk-search-box { width: 100%; }
+.sk-cf-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 11px; }
+.sk-cf-top .link { flex: none; font-size: 11px; }
+.sk-cf-list { max-height: max(76px, min(248px, calc(100vh - 312px))); overflow: auto; border: 1px solid var(--line-strong); border-radius: 6px; }
+.sk-cf-row { display: flex; align-items: center; gap: 10px; padding: 7px 10px; cursor: pointer; }
+.sk-cf-row + .sk-cf-row { border-top: 1px solid var(--line); }
+.sk-cf-row:hover { background: var(--soft); }
+.sk-cf-row:has(:checked) { background: var(--active-card); }
+.sk-cf-row input { flex: none; width: 14px; height: 14px; margin: 0; accent-color: var(--lilac); }
+.sk-cf-row input:focus-visible { outline: 1px solid var(--vscode-focusBorder, var(--lilac)); outline-offset: 1px; }
+.sk-cf-name { flex: 1; min-width: 0; font-family: var(--vscode-editor-font-family, monospace); font-weight: 600; overflow-wrap: anywhere; }
+.sk-cf-row .muted { flex: none; max-width: 45%; overflow: hidden; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.sk-dialog .sk-cf-none { padding: 14px 10px; color: var(--muted); text-align: center; }
 .sk-dialog::backdrop { background: rgba(0, 0, 0, .45); }
 .sk-dialog[open] { display: grid; gap: 12px; }
 .sk-dialog-btns { justify-content: flex-end; }
@@ -560,6 +581,7 @@ body.vscode-high-contrast .sk-seg-btn.on, body.vscode-high-contrast-light .sk-se
   .sk-summary { grid-template-columns: minmax(0, 1fr); }
   .sk-summary > :first-child { grid-column: auto; }
   .sk-summary, .sk-toolbar, .sk-tabs { padding: 0 16px; }
+  .sk-cf-card { margin: 0 16px; }
   .sk-checks { padding: 16px 16px 0; }
   .sk-table th:first-child, .sk-table td:first-child { padding-left: 16px; }
   .sk-table thead th:last-child, .sk-row td:last-child { padding-right: 16px; }
