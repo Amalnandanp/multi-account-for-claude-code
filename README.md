@@ -108,7 +108,7 @@ History starts when you install the extension and is kept for 10 weeks. While yo
 
 ![The dashboard's Skills section. The list shows each skill with its runs, when it last ran and a state menu, grouped into Project, Design plugin and Personal, beside the details of deploy-check, with Create skill and Discover skills buttons at the top. Next to it, Discover skills with search results for changelog, their installs and stars and an Install button, and the Share skills table with Work and Personal: Has it, Copy here and Different copy. Handwritten notes: every skill your account can use, see how often each one runs, switch any skill on or off, find new skills and install them, copy a skill to your other account.](images/readme/feature-dashboard.webp)
 
-Click **Open Dashboard** under your accounts to open Account Hub in an editor tab. It has **Skills**, **Connectors**, **Plugins** and **Claude settings**. With two or more accounts, pick one at the top to see what it can use.
+Click **Open Dashboard** under your accounts to open Account Hub in an editor tab. It has **Usage** (above), **Skills**, **Connectors**, **Plugins** and **Claude settings**. With two or more accounts, pick one at the top to see its page.
 
 **Skills**
 
@@ -149,7 +149,7 @@ Click **Open Dashboard** under your accounts to open Account Hub in an editor ta
 - **Output style:** Choose how Claude answers, such as **Concise** or **Learning**. Your own styles are in the list too.
 - **All settings:** Everything else in six groups, such as memory, notifications and permission rules in plain words: **Always allowed**, **Always ask** and **Never**.
 - **Changed by you:** Only what you changed. Every change has **Undo**, and **Reset to default** puts Claude Code's defaults back after a question.
-- **Claude tip:** A short tip from the Claude docs when something about Claude's models changes, here and at the bottom of **Accounts**.
+- **Claude tip:** A short, dated tip when Anthropic changes something, such as Claude's models or a usage offer. It also shows at the bottom of **Accounts**, where a click opens the whole tip here.
 
 ### Terminals
 
