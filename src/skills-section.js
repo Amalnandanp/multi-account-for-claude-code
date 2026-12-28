@@ -120,7 +120,8 @@ const canCompare = (s) => !!s.path && !s.hiddenBy && s.state !== 'off';
  * The request Check conflicts fills in, for two or more skills ({ name, file, fixed }, the file as shown; `fixed`: not
  * the person's own file, so it can't be changed and the fix goes in the other skill). The layout is fixed, so the answer
  * reads the same every time. As in Review, the skills' text is compared, not followed, and no file changes before the
- * person answers.
+ * person answers. Claude Code hides text written before a question box in the same turn, so the list ends one turn and a
+ * one-second background command starts the next, which asks.
  */
 const conflictsPrompt = (list) => {
   const line = (v) => String(v).replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, ' ');
@@ -152,15 +153,13 @@ const conflictsPrompt = (list) => {
     ...(list.every((s) => s.fixed)
       ? ["This is a report only: don't change any file or offer to."]
       : [
-          'After the list, end your message with exactly this, and wait for my answer:',
-          '',
-          '## What should I do?',
-          '1. **Apply all:** make every suggested fix',
-          '2. **Let me pick:** decide for each conflict',
-          '3. **Change nothing**',
-          '',
-          "Write the list and these choices as text in your message. Don't use a question box for them: it would hide the list. Don't change any file before I answer.",
-          'If I choose Let me pick, ask about each conflict in turn, now in a question box, with these options: change the first skill, change the other skill, Keep both. Leave out a change to a read only skill. Show the new text in each option. I can also type my own wording.',
+          "Don't change any file before I answer.",
+          'If there are conflicts, ask me what to do in a question box, but in a separate turn: text before a question box in the same turn is hidden from me, so I would never see the list. Do it like this:',
+          '1. Before you write the list, start the command `sleep 1` in the background.',
+          "2. Write the list as your last message and end your turn. Don't mention the command or the question.",
+          '3. When you are told the command has finished, open the question box and write nothing else. Ask only "What should I do with these conflicts?", with these options: Apply all, Let me pick, Change nothing. Give each option one short line.',
+          "If you can't run a command in the background, end the list with those three options as a numbered list instead.",
+          'If I choose Let me pick, ask about each conflict in turn in a question box, with these options: change the first skill, change the other skill, Keep both. Leave out a change to a read only skill. Show the new text in each option. I can also type my own wording.',
           'Then make only the changes I chose, and list them.',
         ]),
   ].join('\n');
