@@ -104,6 +104,8 @@ assert(draw(true, true).includes('5-hour sessions'), 'with a 5-hour limit: the s
 const ultra = draw(false, false);
 assert(!/5-hour|[Ss]ession/.test(ultra) && ultra.includes('Weekly limit') && !ultra.includes('ub-row half"><section'), 'without one: the weekly card alone');
 assert(draw(false, true).includes('5-hour sessions'), 'a week that still had sessions keeps its card');
+assert(ultra.includes('This computer only.') && ultra.includes('Your limits above count your use everywhere.'), 'tokens say they are from this computer only');
 const none = draw(false, false, true);
+assert(none.includes('This computer only.') && !none.includes('Your limits above'), 'no word about limits on a plan without them');
 assert(!/5-hour|Weekly limit/.test(none) && none.includes('Usage now') && none.includes('Extra usage'), 'billed by use: only what it spent');
 console.log('PASS the Usage dashboard leaves out the sessions card on a plan without a 5-hour limit');

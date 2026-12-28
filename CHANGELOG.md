@@ -2,6 +2,11 @@
 
 All notable changes to Account Hub for Claude Code (formerly Account Hub for Claude, and Account Switcher for Claude). Each release groups its changes under **New features**, **Design and usability**, **Fixes**, **Security and privacy** and **Under the hood**.
 
+## 2.22.2 — 2026-12-29
+
+### Design and usability
+- The **Usage** dashboard now says under **Tokens** that these numbers are from this computer only: Claude has no official way to get them from your other computers or claude.ai. Your limits still count your use everywhere.
+
 ## 2.22.1 — 2026-12-29
 
 ### Design and usability

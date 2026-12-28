@@ -42,8 +42,9 @@ body.dashboard.vscode-light .ub, body.dashboard.vscode-light .uc-tip { --lilac: 
 /* a limit now */
 .ub-now { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 8px; padding-top: 14px; text-align: center; }
 .ub-now b { font-size: 13px; font-weight: 600; }
-.ub-now p, .ub-sub { color: var(--muted); font-size: 11px; line-height: 16px; }
+.ub-now p, .ub-sub, .ub-here { color: var(--muted); font-size: 11px; line-height: 16px; }
 .ub-sub { padding-top: 10px; }
+.ub-here b { color: var(--ink); font-weight: 600; }
 .uc.ring { flex: none; width: 88px; height: 88px; }
 .ub-weekrow { display: grid; flex: 1; grid-template-columns: 112px minmax(0, 1fr); align-items: stretch; gap: 16px; }
 .ub-weekchart { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
