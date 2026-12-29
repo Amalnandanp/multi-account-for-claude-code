@@ -2504,7 +2504,7 @@ class UsageViewProvider extends AccountsViewProvider {
   }
 }
 
-/** "Settings" view: switching and usage alerts, in plain words. Each box writes a user setting. */
+/** "Settings" view: the theme and a link to the dashboard's Extension settings, which writes through onMessage() too. */
 class SettingsViewProvider extends AccountsViewProvider {
   constructor(extensionUri) {
     super(extensionUri, 'settings.js', 'Account Hub Settings');
@@ -2527,7 +2527,6 @@ class SettingsViewProvider extends AccountsViewProvider {
       pinReminder: c.get('pinReminder') !== false,
       claudeName: { on: claudeName.isOn(), supported: claudeName.supported },
       alerts: alertSettings(),
-      sidePanel: { usage: c.get('sidePanel.usage') !== false, settings: c.get('sidePanel.settings') !== false },
       version: this.version,
       updated: updatedLabel(this.released),
     };
@@ -2538,9 +2537,8 @@ class SettingsViewProvider extends AccountsViewProvider {
     if (m.type === 'open') return openHelp(m.what);
     if (m.type === 'try') return showExample(m.key);
     if (m.type !== 'set') return;
-    const choices = m.key === 'colours' ? look.COLOURS : m.key === 'mode' ? look.MODES : null;
-    if (choices) {
-      if (choices.includes(m.value)) await vscode.workspace.getConfiguration('claudeMultiAccount').update(`appearance.${m.key}`, m.value, vscode.ConfigurationTarget.Global);
+    if (m.key === 'colours') {
+      if (look.COLOURS.includes(m.value)) await vscode.workspace.getConfiguration('claudeMultiAccount').update('appearance.colours', m.value, vscode.ConfigurationTarget.Global);
       return this.post();
     }
     if (typeof m.value !== 'boolean') return;
@@ -2550,7 +2548,7 @@ class SettingsViewProvider extends AccountsViewProvider {
     }
     const c = vscode.workspace.getConfiguration('claudeMultiAccount');
     const G = vscode.ConfigurationTarget.Global;
-    const KEYS = { terminal: 'terminalFollowsAccount', pinReminder: 'pinReminder', fiveHour: 'alerts.fiveHourLimit', weekly: 'alerts.weeklyLimit', signIn: 'alerts.signInExpiry', sessionReset: 'alerts.sessionReset', fastUse: 'alerts.fastUse', showUsage: 'sidePanel.usage', showSettings: 'sidePanel.settings' };
+    const KEYS = { terminal: 'terminalFollowsAccount', pinReminder: 'pinReminder', fiveHour: 'alerts.fiveHourLimit', weekly: 'alerts.weeklyLimit', signIn: 'alerts.signInExpiry', sessionReset: 'alerts.sessionReset', fastUse: 'alerts.fastUse' };
     if (m.key === 'reload') await c.update('reloadAfterSwitch', m.value ? 'always' : 'ask', G);
     else if (Object.prototype.hasOwnProperty.call(KEYS, m.key)) await c.update(KEYS[m.key], m.value, G);
     else if (ALERT_LEVELS.includes(m.level)) {
@@ -2775,7 +2773,7 @@ function agoText(ms) {
 
 /**
  * Colours for the hover image, which cannot use theme variables: picked from the theme kind, with the theme's own accent
- * when Appearance says so (src/look.js). Light or dark always follows the editor, because the card lies on its hover box.
+ * when the Theme setting says so (src/look.js). Light or dark always follows the editor, because the card lies on its hover box.
  */
 function hoverInk() {
   const base = baseInk();
@@ -3008,7 +3006,7 @@ let refreshAll = () => {};
 /** The dashboard tab (src/dashboard.js), set in activate(). */
 let dashboard;
 /** The dashboard's pages about the extension itself. */
-const SETTINGS_PAGES = ['appearance', 'extension'];
+const SETTINGS_PAGES = ['extension'];
 /** Models, setups and the Claude tip (src/model-guide.js), set in activate(). */
 let modelGuide;
 
@@ -3036,7 +3034,7 @@ function activate(context) {
   const provider = new AccountsViewProvider(context.extensionUri);
   const usageProvider = new UsageViewProvider(context.extensionUri);
   showUsageFor = (id) => {
-    // The side panel's Usage can be turned off in Appearance: the dashboard's page then.
+    // The side panel's Usage can be turned off (setting sidePanel.usage): the dashboard's page then.
     if (vscode.workspace.getConfiguration('claudeMultiAccount').get('sidePanel.usage') === false) return dashboard.open('usage', id);
     usageProvider.sel = { ...usageProvider.sel, id, view: 'day', offset: 0 };
     usageProvider.post();
@@ -3237,7 +3235,7 @@ function activate(context) {
     },
   });
   context.subscriptions.push(dashboard.registerSection('usage', usageSection, ['usage-charts.js', 'usage-core.js', 'usage-board.js']));
-  // Appearance and Extension settings in the dashboard: read and written through the Settings view's provider.
+  // Extension settings in the dashboard: read and written through the Settings view's provider.
   const settingsPages = {
     load: async () => ({ ...settingsProvider.state(), look: look.current() }),
     onMessage: async (m, _acc, dash) => {

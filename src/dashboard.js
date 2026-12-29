@@ -19,7 +19,6 @@ const SECTIONS = [
   { id: 'plugins', label: 'Plugins', icon: 'package' },
   { id: 'claude', label: 'Claude settings', icon: 'toggles' },
   // At the bottom of the menu, for the extension itself: no account picker, and they show without an account too.
-  { id: 'appearance', label: 'Appearance', icon: 'palette', foot: true },
   { id: 'extension', label: 'Extension settings', icon: 'settings', foot: true },
 ];
 const isLive = (id) => SECTIONS.some((s) => s.id === id);
@@ -49,7 +48,7 @@ class Dashboard {
    * @param {vscode.Memento} o.memento  globalState: the picked account is remembered across windows and restarts.
    * @param {() => Array<{id: string, label: string, configDir: string, folder: string, active: boolean}>} o.accounts
    *        The account list in sidebar order, with the active one marked.
-   * @param {() => { colours: string, mode: string }} [o.look]  The Appearance settings.
+   * @param {() => { colours: string, mode: string }} [o.look]  The look settings (src/look.js).
    * @param {() => { version: string, updated: object | null }} [o.help]  What the menu's Help shows.
    * @param {(what: string) => any} [o.openHelp]
    * @param {(m: object) => any} [o.onAccent]  The theme's colours, read by the page (media/look.js).

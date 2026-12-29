@@ -764,7 +764,15 @@ body.vscode-light:not(.accent-editor) .seg button.on { color: #fff; }
 .part.lv2.on { background: color-mix(in srgb, var(--lilac) 58%, var(--bg)); }
 .part.lv3.on { background: color-mix(in srgb, var(--lilac) 78%, var(--bg)); }
 .part.lv4.on { background: var(--lilac); }
-.sess-key { margin: 6px 0 0 26px; font-size: 9px; color: var(--muted); }
+/* What the blocks mean, under the chart: the same looks as in the chart, small. */
+.chart-key { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 8px 0 0 26px; padding: 0; list-style: none; color: var(--muted); font-size: 10px; line-height: 14px; }
+.chart-key li { display: inline-flex; align-items: center; gap: 5px; }
+.chart-key .mark { flex: none; display: flex; width: 10px; height: 10px; overflow: hidden; border-radius: 2px; }
+.chart-key .mark.wide { width: 20px; }
+.chart-key .mark i { position: static; flex: 1; width: auto; height: 100%; border-radius: 0; }
+.chart-key .mark .bar.pred { border-bottom: 1px dashed var(--lilac); border-radius: 2px; }
+.chart-key .mark .sess-u { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ink) 45%, var(--bg)) 0 2px, transparent 2px 4px); }
+.chart-key .mark .band { background: color-mix(in srgb, var(--ink) 18%, transparent); }
 .sess-u { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ink) 18%, var(--bg)) 0 3px, transparent 3px 6px); }
 .part.sess:hover { filter: brightness(1.15); }
 .xaxis { grid-column: 2; display: flex; gap: 6px; font-size: 9px; color: var(--muted); }
@@ -774,28 +782,14 @@ body.vscode-light:not(.accent-editor) .seg button.on { color: #fff; }
 .xaxis.placed > span { position: absolute; flex: none; text-align: left; white-space: nowrap; }
 .xaxis.placed > span::before { content: ""; position: absolute; left: 0; top: -5px; width: 1px; height: 3px; background: var(--line-strong); }
 
-/* The card under the chart: the total and the prediction, or the models' shares. */
-.sum-card { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
-.sum-card hr { width: 100%; margin: 0; border: 0; border-top: 1px solid var(--line); }
-.total { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
-.total b { font-size: 20px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
-.total span { font-size: 11px; color: var(--muted); }
-.note { margin: 0; font-size: 11px; font-weight: 500; }
-.note.accent { color: var(--lilac-text); }
-.note.muted { font-weight: 400; color: var(--muted); }
-.stats { display: grid; gap: 8px; }
-.stat { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 11px; }
-.stat .label { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--muted); }
-.stat .value { flex: none; font-weight: 600; font-variant-numeric: tabular-nums; }
-.swatch { flex: none; width: 8px; height: 8px; border-radius: 2px; }
-
-/* Opens the dashboard's Usage page: a filled lilac card, so it stands out from the figures above it. */
+/* The card under the chart: the total and the prediction, or the models' shares. All of it opens the dashboard's Usage page. */
+.hist-foot { display: grid; gap: 8px; }
 .dash-card {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 20px;
   width: 100%;
-  padding: 10px 12px;
+  padding: 9px 12px;
   border: 1px solid color-mix(in srgb, var(--lilac) 55%, transparent);
   border-radius: 8px;
   background: color-mix(in srgb, var(--lilac) 14%, var(--bg));
@@ -806,17 +800,28 @@ body.vscode-light:not(.accent-editor) .seg button.on { color: #fff; }
 }
 .dash-card:hover { border-color: var(--lilac); background: color-mix(in srgb, var(--lilac) 22%, var(--bg)); }
 .dash-card:focus-visible { outline: 1px solid var(--vscode-focusBorder, var(--lilac)); outline-offset: 1px; }
-.dash-card-icon { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 6px; background: var(--lilac); color: var(--primary-fg); }
-.dash-card-text { flex: 1; min-width: 0; display: grid; gap: 2px; }
-.dash-card-text b { font-size: 12px; font-weight: 600; }
-.dash-card-text small { font-size: 10px; color: var(--muted); }
-.dash-card .chev { flex: none; width: 16px; height: 16px; color: var(--lilac-text); }
+.dash-card-text { flex: 1; min-width: 0; display: grid; justify-items: start; gap: 4px; }
+.dash-card-go { flex: none; display: flex; align-items: center; gap: 2px; color: var(--lilac-text); font-size: 11px; font-weight: 600; }
+.dash-card-go .chev { flex: none; width: 14px; height: 14px; }
+.total { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.total b { font-size: 18px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.total span { font-size: 11px; color: var(--muted); }
+.note { margin: 0; font-size: 11px; font-weight: 500; }
+.note.accent { color: var(--lilac-text); }
+.note.muted { font-weight: 400; color: var(--muted); }
+.stats { display: grid; gap: 6px; width: 100%; }
+.stat { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 11px; }
+.stat .label { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--muted); }
+.stat .value { flex: none; font-weight: 600; font-variant-numeric: tabular-nums; }
+.swatch { flex: none; width: 8px; height: 8px; border-radius: 2px; }
 
 /* Narrow sidebar: picker and pill stack, days become letters, shorter forecast. */
 @media (max-width: 269px) {
   .hist-top { flex-direction: column; align-items: flex-start; }
   .hist .long { display: none; }
   .hist .short { display: inline; }
+  /* The whole width, so the three stay on one line. */
+  .chart-key { gap: 4px 8px; margin-left: 0; font-size: 9px; }
 }
 .empty { margin: 0; padding: 12px 16px; color: var(--muted); }
 
@@ -983,21 +988,52 @@ body.vscode-light .help-link:hover, body.vscode-light .help-link:hover .i { colo
 .badge-updated.fresh { background: color-mix(in srgb, var(--lilac) 18%, transparent); color: var(--lilac); }
 body.vscode-light .badge-updated { background: color-mix(in srgb, var(--muted) 12%, transparent); }
 body.vscode-light .badge-updated.fresh { background: var(--lilac-fill); color: var(--lilac-text); }
-/* The two dashboard pages: full rows, highlighted from edge to edge, with the arrow at the right end. */
-.settings .set-pages { gap: 2px; margin: 0 -8px; }
-.set-nav { display: flex; align-items: center; gap: 8px; width: 100%; height: 30px; padding: 0 8px; border: 0; border-radius: 6px; background: none; color: var(--ink); font: inherit; font-size: 12px; font-weight: 500; text-align: left; cursor: pointer; }
-.set-nav .help-text { flex: 1; }
-.set-nav .i { color: var(--muted); }
-.set-nav:hover { background: var(--lilac-fill); }
-.set-nav:hover .i { color: var(--ink); }
+/* The Theme choice: two small pictures (media/settings.js). */
+.ap-pics { display: flex; gap: 10px; }
+/* Never wider than this, so a wide side panel doesn't make the card tall. */
+.ap-pic { flex: 0 1 150px; display: grid; gap: 6px; min-width: 0; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--muted); font: inherit; font-size: 11px; line-height: 16px; cursor: pointer; }
+.ap-frame { display: block; overflow: hidden; border-radius: 5px; box-shadow: 0 0 0 1px var(--line-strong); }
+.ap-frame svg { display: block; width: 100%; height: auto; }
+.ap-pic:hover .ap-frame { box-shadow: 0 0 0 1px var(--lilac); }
+.ap-pic.on .ap-frame { box-shadow: 0 0 0 2px var(--lilac); }
+.ap-name { display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
+.ap-pic.on .ap-name { color: var(--ink); font-weight: 600; }
+.ap-pic.on .ap-name .i { color: var(--lilac-text); }
+.p-bg { fill: var(--bg); }
+.p-nav { fill: color-mix(in srgb, var(--ink) 3%, var(--bg)); }
+.p-card { fill: color-mix(in srgb, var(--ink) 7%, var(--bg)); }
+.p-ink { fill: color-mix(in srgb, var(--ink) 80%, var(--bg)); }
+.p-dim { fill: color-mix(in srgb, var(--ink) 35%, var(--bg)); }
+.p-track { fill: color-mix(in srgb, var(--ink) 15%, var(--bg)); }
+.p-ok { fill: #3f7a55; }
+body.vscode-light .p-ok { fill: #a9d9ba; }
+.ap-pic.own .p-on { fill: #b9a7d9; }
+.ap-pic.own .p-fill { fill: #3d3947; }
+body.vscode-light .ap-pic.own .p-on { fill: #9c88c4; }
+body.vscode-light .ap-pic.own .p-fill { fill: #e4dcf3; }
+.ap-pic.theme .p-on { fill: var(--editor-line, var(--ink)); }
+.ap-pic.theme .p-fill { fill: var(--editor-fill, var(--soft)); }
+.ap-pic:focus-visible { outline: 1px solid var(--vscode-focusBorder, var(--lilac)); outline-offset: 2px; }
+/* The Settings view: one card with the theme and a link to the dashboard's Extension settings. */
+.settings .set-card { gap: 0; overflow: hidden; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--card); }
+.set-theme { display: grid; gap: 8px; padding: 10px; }
+.set-theme h2 { display: flex; align-items: center; gap: 5px; margin: 0; font-size: 12px; font-weight: 500; }
+.set-nav { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 0; border-top: 1px solid var(--line); background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.set-nav > .i { color: var(--muted); }
+.set-tile { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 7px; background: var(--lilac-fill); color: var(--lilac-text); }
+.set-text { flex: 1; display: grid; gap: 2px; font-size: 12px; font-weight: 500; line-height: 15px; }
+.set-text small { color: var(--muted); font-size: 10.5px; font-weight: 400; line-height: 13px; }
+/* Narrow side panel: only the name, so the row stays one line. */
+@media (max-width: 269px) { .set-text small { display: none; } }
+.set-nav:hover { background: color-mix(in srgb, var(--lilac) 9%, transparent); }
+.set-nav:hover > .i { color: var(--ink); }
 .set-nav:focus-visible { outline: 1px solid var(--vscode-focusBorder, var(--lilac)); outline-offset: -1px; }
+.set-nav:last-child:focus-visible { border-radius: 0 0 7px 7px; }
 body.vscode-high-contrast .set-nav:hover, body.vscode-high-contrast-light .set-nav:hover { outline: 1px dashed var(--vscode-contrastActiveBorder, var(--lilac)); outline-offset: -1px; }
-/* Under the Settings view's links: small buttons that fill the row (and wrap when narrow), then the version. */
-.set-foot { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
-.set-btns { display: flex; flex-wrap: wrap; gap: 6px; }
-.set-btns .btn { flex: 1 0 auto; justify-content: center; gap: 5px; height: 24px; padding: 0 8px; font-size: 10px; white-space: nowrap; }
-.set-btns .btn .i { color: var(--muted); }
-.set-foot .version { display: flex; align-items: center; justify-self: center; gap: 6px; color: var(--muted); font-size: 10px; }
+/* Under the card: three small buttons, then the version at the right (on its own line when narrow). */
+.set-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+.set-btns { display: flex; gap: 4px; }
+.set-foot .version { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 10.5px; }
 button.badge-updated { border: 0; font-family: inherit; cursor: pointer; }
 button.badge-updated:hover { text-decoration: underline; }
 button.badge-updated:focus-visible { outline: 1px solid var(--vscode-focusBorder, var(--lilac)); outline-offset: 1px; }
