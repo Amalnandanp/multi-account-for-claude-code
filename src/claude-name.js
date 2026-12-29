@@ -1,5 +1,6 @@
 // "Show the account in every Claude terminal": Claude Code's own status line, under its input box, set in each account's
-// `<config folder>/settings.json` after the user agrees. Like the terminal line, being there is the setting itself.
+// `<config folder>/settings.json`. On by default; unticking it leaves OFF_FILE in the home folder, so every window,
+// profile and editor knows. src/uninstall.js takes the status line out when the extension is uninstalled.
 //
 // Every account gets the same command. It prints the name kept beside the settings (NAME_FILE), so a rename changes only
 // that file and the name is data, never part of a command. A status line of the user's own is never replaced or removed.
@@ -12,6 +13,8 @@ const { styleOf, formatSettings } = require('./skill-overrides');
 const { cleanName, writeRaw } = require('./terminal-line');
 
 const NAME_FILE = '.account-hub-name';
+/** In the home folder: the setting is unticked. */
+const OFF_FILE = '.claude-multi-account-name-off';
 const COMMAND =
   `n=; { IFS= read -r n <"\${CLAUDE_CONFIG_DIR:-$HOME/.claude}/${NAME_FILE}"; } 2>/dev/null; ` +
   `if [ -n "$n" ]; then printf '\\033[38;5;141m[%s]\\033[0m' "$n"; fi`;
@@ -99,9 +102,10 @@ const each = (accounts, change) =>
     }
   });
 
-function createClaudeName({ platform = process.platform } = {}) {
+function createClaudeName({ home, platform = process.platform }) {
+  const offFile = path.join(home, OFF_FILE);
   const supported = platform !== 'win32';
-  const isOn = (accounts) => supported && usable(accounts).some((a) => stateOf(a.dir) === 'ours');
+  const isOn = () => supported && !fs.existsSync(offFile);
 
   /** What ticking would do: the accounts that get the name, and those left as they are. */
   function plan(accounts) {
@@ -113,9 +117,9 @@ function createClaudeName({ platform = process.platform } = {}) {
     return by;
   }
 
-  /** On every refresh, while on: renamed accounts, and accounts added since. */
+  /** On every refresh, while on: accounts without it yet, and renamed accounts. */
   function sync(accounts) {
-    if (!isOn(accounts)) return;
+    if (!isOn()) return;
     each(usable(accounts), (a) => {
       const s = stateOf(a.dir);
       if (s === 'ours' || (s === 'none' && a.signedIn && !fs.existsSync(nameOf(a.dir)))) addTo(a);
@@ -127,9 +131,17 @@ function createClaudeName({ platform = process.platform } = {}) {
     isOn,
     plan,
     sync,
-    add: (accounts) => (supported ? each(plan(accounts).add, addTo) : []),
-    remove: (accounts) => each(usable(accounts), (a) => removeFrom(a.dir)),
+    /** Ticking and unticking. The choice is saved first, so another window never adds the name back. */
+    add(accounts) {
+      if (!supported) return [];
+      fs.rmSync(offFile, { force: true });
+      return each(plan(accounts).add, addTo);
+    },
+    remove(accounts) {
+      if (supported) fs.writeFileSync(offFile, '', { mode: 0o600 });
+      return each(usable(accounts), (a) => removeFrom(a.dir));
+    },
   };
 }
 
-module.exports = { createClaudeName, removeFrom, stateOf, NAME_FILE, COMMAND };
+module.exports = { createClaudeName, removeFrom, stateOf, NAME_FILE, OFF_FILE, COMMAND };

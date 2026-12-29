@@ -35,7 +35,7 @@
   const SOURCE_ORDER = ['project', 'enterprise', 'claudeai', 'plugin', 'personal'];
 
   /** What the person has picked; kept while the tab is open. */
-  const ui = { q: '', source: 'all', state: 'all', sort: 'source', open: {}, found: {}, foundFor: '', selected: '', scope: 'account', scopeFor: {}, checked: new Set(), note: null, noteId: 0, tab: '', context: '', models: {}, newPlace: '', conflicts: null, uninstall: '', pluginBusy: '' };
+  const ui = { q: '', source: 'all', state: 'all', sort: 'source', open: {}, found: {}, foundFor: '', selected: '', auto: false, shut: false, scope: 'account', scopeFor: {}, checked: new Set(), note: null, noteId: 0, tab: '', context: '', models: {}, newPlace: '', conflicts: null, uninstall: '', pluginBusy: '' };
   const CONTEXT_LABEL = { '200k': '200k tokens', '400k': '400k tokens', '1m': '1M tokens' };
   /** "1M tokens", "200k tokens". */
   const tokens = (n) => `${n >= 1e6 ? `${Math.round(n / 1e4) / 100}M` : `${Math.round(n / 100) / 10}k`} tokens`;
@@ -634,9 +634,11 @@
       ? gs
           .map((g) => {
             const open = isOpen(g.id);
+            // A closed group says which of its skills the details are of.
+            const picked = !open && g.skills.find((s) => s.key === ui.selected);
             return `
         <tbody class="sk-group">
-          <tr><th class="sk-group-head" scope="rowgroup" colspan="${runs ? 4 : 3}"><button type="button" class="sk-group-btn" data-act="skills-group" data-id="${esc(g.id)}" aria-expanded="${open}">${icon('chevron-right', 'xs')}${sourceIcon({ ...g.skills[0], kind: 'skill' }, d, esc, icon)}<span>${esc(g.label)}</span><span class="sk-chip-n">${count(g.skills.length)}</span></button></th></tr>
+          <tr><th class="sk-group-head" scope="rowgroup" colspan="${runs ? 4 : 3}"><button type="button" class="sk-group-btn${picked ? ' has-on' : ''}" data-act="skills-group" data-id="${esc(g.id)}" aria-expanded="${open}">${icon('chevron-right', 'xs')}${sourceIcon({ ...g.skills[0], kind: 'skill' }, d, esc, icon)}<span>${esc(g.label)}</span><span class="sk-chip-n">${count(g.skills.length)}</span>${picked ? `<span class="sk-group-on">/${esc(picked.name)} is open</span>` : ''}</button></th></tr>
           ${open ? g.skills.map((s) => row(s, g.label)).join('') : ''}
         </tbody>`;
           })
@@ -866,7 +868,7 @@
     const file = s.kind === 'command' ? 'Open file' : 'Open SKILL.md';
     return `
       <aside class="sk-details" aria-label="Details for /${esc(s.name)}">
-        <h2>/${esc(s.name)}</h2>
+        <div class="cn-head sk-head"><h2>/${esc(s.name)}</h2><button type="button" class="icon-btn" data-act="skills-close" aria-label="Close details">${icon('close', 'xs')}</button></div>
         ${s.description ? `<p class="sk-full">${esc(s.description)}</p>` : '<p class="sk-full faint">No description.</p>'}
         ${s.whenToUse ? `<p class="sk-when"><b>When to use:</b> ${esc(s.whenToUse)}</p>` : ''}
         <div class="btns sk-top">
@@ -904,10 +906,13 @@
       </div>`;
   }
 
-  /** The table and details, for the current filters. Picks the first skill shown when the selected one is gone. */
+  /** The table and details, for the current filters. Picks the first skill shown when the selected one is gone, unless the details were closed. */
   function listAndDetails(v) {
     const list = visible(v.data);
-    if (!list.some((s) => s.key === ui.selected)) ui.selected = (onScreen(list)[0] || { key: '' }).key;
+    if (!list.some((s) => s.key === ui.selected)) {
+      ui.selected = ui.shut ? '' : (onScreen(list)[0] || { key: '' }).key;
+      ui.auto = true; // opened by itself: a first click on it doesn't close it
+    }
     const sel = list.find((s) => s.key === ui.selected) || null;
     const shown = list.length === v.data.skills.length ? `${count(list.length)} skills` : `${count(list.length)} of ${count(v.data.skills.length)} skills`;
     return {
@@ -1121,6 +1126,27 @@
     redrawAll('[data-act="skills-new"]');
   }
 
+  /** Shows a skill's details; the one already shown closes them, as in Connectors and Plugins. */
+  function pick(key) {
+    if (key === ui.selected && !ui.auto) return closeDetails();
+    show(key);
+    // In a narrow window the details are under the list, so a click brings them into view.
+    const side = document.querySelector('.dash-body .sk-side');
+    if (side && window.matchMedia && window.matchMedia('(max-width: 900px)').matches) side.scrollIntoView({ block: 'nearest' });
+  }
+  function show(key) {
+    ui.shut = false;
+    ui.auto = false;
+    ui.selected = key;
+    update(key);
+  }
+  function closeDetails() {
+    const key = ui.selected;
+    ui.shut = true;
+    ui.selected = '';
+    update(key);
+  }
+
   // ---------- events (one set, on the page; the frame redraws the body) ----------
 
   document.addEventListener('click', (e) => {
@@ -1130,8 +1156,7 @@
       // A click anywhere else in a row picks that skill.
       const row = e.target.closest('.sk-row');
       if (row && !e.target.closest('a, button, input, select')) {
-        ui.selected = row.dataset.key;
-        update(row.dataset.key);
+        pick(row.dataset.key);
       }
       return;
     }
@@ -1142,10 +1167,8 @@
       if (ui.tab === 'discover') return view.nudge('[data-act="discover-q"]');
       [act, key] = ['skills-tab', 'discover'];
     }
-    if (act === 'skills-pick') {
-      ui.selected = key;
-      return update(key);
-    }
+    if (act === 'skills-pick') return pick(key);
+    if (act === 'skills-close') return closeDetails();
     if (act === 'skills-tab') {
       if (key === 'list') key = 'all'; // the host's name for the list tabs
       if (ui.tab === key || !['all', 'checks', 'across', 'discover'].includes(key)) return;
@@ -1168,6 +1191,8 @@
       }
       if (ui.tab === 'across' || ui.tab === 'discover') view.post({ type: 'skills:tab', tab: 'list' });
       ui.tab = 'all';
+      ui.shut = false;
+      ui.auto = false;
       ui.selected = key;
       openMap()[groupId(s)] = true;
       return redrawAll(`[data-act="skills-pick"][data-id="${CSS.escape(key)}"]`);
@@ -1398,11 +1423,15 @@
     if (el.dataset.act === 'skills-search' && e.key === 'ArrowDown') {
       const first = document.querySelector('.sk-table [data-act="skills-pick"]');
       if (first) {
-        ui.selected = first.dataset.id;
-        update(first.dataset.id);
+        if (ui.shut) first.focus();
+        else show(first.dataset.id);
       }
       e.preventDefault();
       return;
+    }
+    if (e.key === 'Escape' && !e.defaultPrevented && ui.tab === 'all' && ui.selected && !document.querySelector('dialog[open]') && el.closest && el.closest('.sk-split')) {
+      e.preventDefault();
+      return closeDetails();
     }
     if (el.dataset.act !== 'skills-pick') return;
     const all = [...document.querySelectorAll('.sk-table [data-act="skills-pick"]')];
@@ -1415,8 +1444,9 @@
     else return;
     e.preventDefault();
     if (!next) return;
-    ui.selected = next.dataset.id;
-    update(next.dataset.id);
+    // Open details follow the arrow keys, closed ones stay closed.
+    if (ui.shut) next.focus();
+    else show(next.dataset.id);
   });
 
   window.DashboardSections = window.DashboardSections || {};

@@ -3,7 +3,7 @@
    blindness in this order on both backgrounds, so a name is never lilac. */
 body.dashboard { --c0: #22a07f; --c1: #d08a2a; --c2: #3d8edb; --c3: #d9608f; --cx: #7b7883; }
 body.dashboard.vscode-light { --c0: #0f9b7a; --c1: #d98a1a; --c2: #2f7fd0; --c3: #cf4f80; --cx: #a5a1ad; }
-body.dashboard.vscode-light .ub, body.dashboard.vscode-light .uc-tip { --lilac: #7f62c4; }
+body.dashboard.vscode-light:not(.accent-editor) .ub, body.dashboard.vscode-light:not(.accent-editor) .uc-tip { --lilac: #7f62c4; }
 
 .ub { display: grid; gap: 12px; max-width: 1440px; padding: 4px 24px 32px; font-size: 12px; container: ub / inline-size; }
 .ub h2, .ub h3, .ub p, .ub dl, .ub dd, .ub ul { margin: 0; }

@@ -313,6 +313,30 @@ skill(path.join(side.configDir, 'skills', 'only-side'), 'description: Side accou
     // Pick a row, then use its buttons: they send the key only.
     fire('click', { target: target({ act: 'skills-pick', id: cr.key }) });
     html = view.render(v);
+    {
+      // Close: no details, and they stay closed until a skill is picked. The open skill again closes them too.
+      const click = (act, id) => fire('click', { target: target({ act, id }) });
+      const closed = () => { const h = view.render(v); return h.includes('no-details') && !h.includes('class="sk-details"') && !h.includes('sk-row on'); };
+      assert(html.includes('data-act="skills-close"'), 'a close button');
+      click('skills-close');
+      assert(closed() && closed(), 'closed details stay closed');
+      click('skills-pick', cr.key);
+      assert(!closed(), 'a pick opens them');
+      click('skills-pick', cr.key);
+      assert(closed(), 'the open skill again closes them');
+      click('skills-pick', cr.key);
+      // A closed group names the open skill.
+      assert(!view.render(v).includes('is open</span>'), 'not while its row shows');
+      const sort = (value) => fire('change', { target: { dataset: { act: 'skills-sort' }, value } });
+      sort('source');
+      click('skills-group', 'personal');
+      const h = view.render(v);
+      assert(h.includes('/code-review is open</span>') && h.includes('Details for /code-review'), 'the closed group says which skill is open');
+      assert.strictEqual(h.split('has-on').length, 2, 'only that group');
+      click('skills-group', 'personal');
+      sort('name');
+      html = view.render(v);
+    }
     assert(html.includes('Details for /code-review') && html.includes('Read, Grep') && html.includes('Model') && html.includes('1 more file'), 'details: allowed tools, header fields and size');
     assert(html.includes("Set in this account&#39;s settings."), 'details: why it is in its state');
     {
