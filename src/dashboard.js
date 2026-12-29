@@ -18,8 +18,14 @@ const SECTIONS = [
   { id: 'connectors', label: 'Connectors', icon: 'plug' },
   { id: 'plugins', label: 'Plugins', icon: 'package' },
   { id: 'claude', label: 'Claude settings', icon: 'toggles' },
+  // At the bottom of the menu, for the extension itself: no account picker, and they show without an account too.
+  { id: 'appearance', label: 'Appearance', icon: 'palette', foot: true },
+  { id: 'extension', label: 'Extension settings', icon: 'settings', foot: true },
 ];
 const isLive = (id) => SECTIONS.some((s) => s.id === id);
+const forAll = (id) => SECTIONS.some((s) => s.id === id && s.foot);
+/** What the links under the menu may open. */
+const HELP = ['readme', 'changelog', 'issue', 'rate', 'github', 'coffee'];
 const DEFAULT_SECTION = 'skills';
 
 /** Two letters: the first letters of the first two words, or the first two letters of a single word (as in the sidebar). */
@@ -43,11 +49,19 @@ class Dashboard {
    * @param {vscode.Memento} o.memento  globalState: the picked account is remembered across windows and restarts.
    * @param {() => Array<{id: string, label: string, configDir: string, folder: string, active: boolean}>} o.accounts
    *        The account list in sidebar order, with the active one marked.
+   * @param {() => { colours: string, mode: string }} [o.look]  The Appearance settings.
+   * @param {() => { version: string, updated: object | null }} [o.help]  What the menu's Help shows.
+   * @param {(what: string) => any} [o.openHelp]
+   * @param {(m: object) => any} [o.onAccent]  The theme's colours, read by the page (media/look.js).
    */
-  constructor({ extensionUri, memento, accounts }) {
+  constructor({ extensionUri, memento, accounts, look, help, openHelp, onAccent }) {
     this.extensionUri = extensionUri;
     this.memento = memento;
     this.accounts = accounts;
+    this.look = look || (() => ({ colours: 'accountHub', mode: 'editor' }));
+    this.help = help || (() => null);
+    this.openHelp = openHelp || (() => {});
+    this.onAccent = onAccent || (() => {});
     this.panel = undefined;
     this.section = DEFAULT_SECTION;
     /** id -> { load }. */
@@ -133,10 +147,12 @@ class Dashboard {
     return {
       type: 'state',
       section: this.section,
-      sections: SECTIONS.map(({ id, label, icon }) => ({ id, label, icon })),
+      sections: SECTIONS.map(({ id, label, icon, foot }) => ({ id, label, icon, foot: !!foot })),
       accounts: list.map((a) => ({ id: a.id, label: a.label, initials: initials(a.label), active: !!a.active })),
       accountId: acc ? acc.id : '',
       hasData: this.sections.has(this.section),
+      look: this.look(),
+      help: this.help(),
     };
   }
 
@@ -151,10 +167,11 @@ class Dashboard {
     const provider = this.sections.get(id);
     if (!this.panel || !provider || id !== this.section) return;
     const acc = this.picked();
-    if (!acc) return;
-    this.shownKey = `${acc.id}\n${acc.folder}`;
+    if (!acc && !forAll(id)) return;
+    const accountId = acc ? acc.id : '';
+    this.shownKey = acc ? `${acc.id}\n${acc.folder}` : '';
     const seq = ++this.loadSeq;
-    this.post({ type: 'section', id, accountId: acc.id, loading: true });
+    this.post({ type: 'section', id, accountId, loading: true });
     let data = null;
     let error = '';
     try {
@@ -163,7 +180,7 @@ class Dashboard {
       error = (e && e.message) || 'Could not read this section.';
     }
     if (seq !== this.loadSeq) return;
-    this.post({ type: 'section', id, accountId: acc.id, data, error, loading: false });
+    this.post({ type: 'section', id, accountId, data, error, loading: false });
   }
 
   /**
@@ -196,6 +213,10 @@ class Dashboard {
         this.post();
         return this.load();
       }
+      case 'help':
+        return HELP.includes(m.what) ? this.openHelp(m.what) : undefined;
+      case 'accent':
+        return this.onAccent(m);
       case 'refresh': {
         this.post();
         // A section with its own refresh() does more than read again (Skills also syncs claude.ai skills).
@@ -208,7 +229,7 @@ class Dashboard {
     const provider = this.sections.get(this.section);
     if (provider && typeof provider.onMessage === 'function') {
       const acc = this.picked();
-      if (acc) return provider.onMessage(m, acc, this);
+      if (acc || forAll(this.section)) return provider.onMessage(m, acc, this);
     }
   }
 
@@ -217,8 +238,9 @@ class Dashboard {
     const media = vscode.Uri.joinPath(this.extensionUri, 'media');
     const uri = (p) => webview.asWebviewUri(vscode.Uri.joinPath(media, p));
     const script = (p) => `<script nonce="${nonce}" src="${uri(p)}"></script>`;
+    const { colours, mode } = this.look();
     return `<!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-colours="${colours}" data-mode="${mode}">
 <head>
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource}; img-src ${webview.cspSource} data: https://avatars.githubusercontent.com; script-src 'nonce-${nonce}';">
@@ -230,6 +252,7 @@ class Dashboard {
 </head>
 <body class="dashboard">
 <div id="app"></div>
+${script('look.js')}
 ${script('icons.js')}
 ${script('tooltips.js')}
 ${script('dropdown.js')}

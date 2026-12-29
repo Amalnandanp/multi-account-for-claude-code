@@ -12,6 +12,7 @@ const { execFile, spawn } = require('child_process');
 const history = require('./history');
 const usageStats = require('./usage-stats');
 const { readOwners, belongs, entryOf, DESKTOP_ENTRY } = require('./desktop-chats');
+const look = require('./look');
 const { Dashboard, serializer: dashboardSerializer, VIEW_TYPE: DASHBOARD_VIEW } = require('./dashboard');
 const { createSkillsSection } = require('./skills-section');
 const { createConnectorsSection } = require('./connectors-section');
@@ -25,7 +26,7 @@ const { createStore: createSkillStore } = require('./skill-store');
 const { WEB_KEY } = require('./discover');
 const { dataUri } = require('./skill-icons');
 const { createClaudeName, removeFrom: removeClaudeName } = require('./claude-name');
-const { createTerminalLine, lineVars, statusArgs, NAME_VAR, DIR_VAR } = require('./terminal-line');
+const { removeOldLine, cleanName, statusArgs, NAME_VAR } = require('./terminal-line');
 
 const ENV_KEY = 'CLAUDE_CONFIG_DIR';
 const HOME = os.homedir();
@@ -510,7 +511,6 @@ function connectorLogin(acc, name, title) {
 
 // ---------- a terminal for one account ----------
 
-const terminalLine = createTerminalLine({ home: HOME, shell: () => (vscode.env && typeof vscode.env.shell === 'string' ? vscode.env.shell : '') });
 // Variables VS Code keeps for itself: it takes them out of its own terminals too.
 const VSCODE_VARS = /^(ELECTRON_.+|VSCODE_(?!PORTABLE$|SHELL_LOGIN$).+|SNAP(_.*)?|GDK_PIXBUF_.+)$/;
 
@@ -528,7 +528,7 @@ function terminalEnvFor(acc) {
     if (v === null) delete env[k];
     else if (typeof v === 'string' && !v.includes('${')) env[k] = v;
   }
-  Object.assign(env, { TERM_PROGRAM: 'vscode', TERM_PROGRAM_VERSION: vscode.version || '', COLORTERM: 'truecolor' }, lineVars(acc.label, acc.configDir && expand(acc.configDir)));
+  Object.assign(env, { TERM_PROGRAM: 'vscode', TERM_PROGRAM_VERSION: vscode.version || '', COLORTERM: 'truecolor', [NAME_VAR]: cleanName(acc.label) });
   if (!env.LANG && process.platform !== 'win32') env.LANG = 'en_US.UTF-8';
   if (acc.configDir) env[ENV_KEY] = expand(acc.configDir);
   else delete env[ENV_KEY];
@@ -581,60 +581,23 @@ function openTerminal(acc) {
   terminal.show();
 }
 
-/** Ticking "Show the account on every terminal line" asks first and shows the exact line; unticking removes it. */
-async function setTerminalLine(on) {
-  const s = terminalLine.status();
-  try {
-    if (!on) terminalLine.remove();
-    else if (s.supported && !s.on) {
-      const yes = await vscode.window.showInformationMessage(
-        `Add one line to ${s.file}?`,
-        {
-          modal: true,
-          detail: `Your terminal reads this file when it starts. The line shows the Git branch and the account on each terminal line.\n\n${s.line}\n\nIt shows in new terminals. Untick the setting to remove the line.`,
-        },
-        'Add line'
-      );
-      if (yes === 'Add line') terminalLine.add();
-    }
-  } catch (e) {
-    vscode.window.showErrorMessage(`Could not change ${s.file || 'your terminal\'s setup file'}: ${e.message}`);
-  }
-  refreshAll();
-}
-
-const claudeName = createClaudeName();
+const claudeName = createClaudeName({ home: HOME });
 const nameTargets = () => getAccounts().map((a) => ({ label: a.label, dir: folderOf(a), signedIn: accountInfo(a).signedIn }));
 
-/** Ticking "Show the account in every Claude terminal" asks first and names the accounts; unticking takes it out again. */
+/** Ticking "Show the account in every Claude terminal" adds it right away and names any account left out; unticking takes it out again. */
 async function setClaudeName(on) {
   const targets = nameTargets();
   const names = (list) => list.map((a) => a.label).join(', ');
   let failed = [];
   if (!on) failed = claudeName.remove(targets);
-  else if (claudeName.supported && !claudeName.isOn(targets)) {
+  else if (claudeName.supported && !claudeName.isOn()) {
     const { add, own, unreadable } = claudeName.plan(targets);
     const left = [
       own.length ? `Left as they are, because they already have a status line: ${names(own)}.` : '',
       unreadable.length ? `Left as they are, because their settings.json can't be read: ${names(unreadable)}.` : '',
     ].filter(Boolean);
-    if (!add.length) {
-      vscode.window.showInformationMessage(['Nothing was changed.', ...left].join(' '));
-    } else {
-      const yes = await vscode.window.showInformationMessage(
-        "Add the account name to your accounts' Claude settings?",
-        {
-          modal: true,
-          detail: [
-            `Claude will show the name under its input box in every terminal, also outside VS Code. This adds a status line to settings.json in the folder of: ${names(add)}. Accounts you add later get it too.`,
-            ...left,
-            'Claude hides a few hints, like "? for shortcuts", while a status line shows. Untick the setting to remove it.',
-          ].join('\n\n'),
-        },
-        'Add name'
-      );
-      if (yes === 'Add name') failed = claudeName.add(targets);
-    }
+    failed = claudeName.add(targets);
+    if (left.length) vscode.window.showInformationMessage([...(add.length ? [] : ['Nothing was changed.']), ...left].join(' '));
   }
   if (failed.length) vscode.window.showErrorMessage(`Could not change the Claude settings of: ${names(failed)}.`);
   refreshAll();
@@ -1632,11 +1595,7 @@ async function pinOnStart() {
   const acc = pinnedAccount();
   if (!acc || isActive(acc) || !canUse(acc)) return;
   const now = activeAccount();
-  const pick = await vscode.window.showInformationMessage(
-    `This project is pinned to "${acc.label}", but Claude is using ${now ? `"${now.label}"` : 'another account'}. Switch to "${acc.label}"?`,
-    'Switch',
-    'Not now'
-  );
+  const pick = await notify(ALERTS.pin(acc.label, now && now.label));
   if (pick === 'Switch' && pinnedAccount() && !isActive(acc)) return useAccount(acc);
 }
 
@@ -1700,6 +1659,7 @@ async function rateExtension() {
 const EXT_ID = 'amalnandanp.claude-account-manager';
 /** The only other pages Help opens in the browser. */
 const HELP_URLS = {
+  github: 'https://github.com/Amalnandanp/multi-account-for-claude-code',
   issues: 'https://github.com/Amalnandanp/multi-account-for-claude-code/issues/new',
   coffee: 'https://buymeacoffee.com/amalnandanp',
 };
@@ -1782,8 +1742,10 @@ async function openHelp(what) {
     await vscode.env.openExternal(vscode.Uri.parse(issueUrl(), true));
   } else if (what === 'rate') {
     await rateExtension();
-  } else if (what === 'dashboard') {
-    await vscode.commands.executeCommand('claudeMultiAccount.openDashboard');
+  } else if (SETTINGS_PAGES.includes(what)) {
+    await vscode.commands.executeCommand('claudeMultiAccount.openDashboard', what);
+  } else if (what === 'github') {
+    await vscode.env.openExternal(vscode.Uri.parse(HELP_URLS.github, true));
   } else if (what === 'coffee') {
     await vscode.env.openExternal(vscode.Uri.parse(HELP_URLS.coffee, true));
   }
@@ -1884,6 +1846,47 @@ function nextLimitAlert(limit, levels, prev, now = Date.now()) {
   return { level: 0, record: sameWindow ? prev : { resetsAt: limit.resetsAt || '', level: 0 } };
 }
 
+/** The notifications, in one place, so Try it in Settings shows the same words: { show, text, buttons }. */
+const ALERTS = {
+  limit: (label, level, name) => ({
+    show: level >= 100 ? 'showErrorMessage' : level >= 80 ? 'showWarningMessage' : 'showInformationMessage',
+    text: level >= 100 ? `${label} has reached its ${name}.` : `${label} has used ${level}% of its ${name}.`,
+    buttons: ['Switch account', 'Not now'],
+  }),
+  reset: (label, name, active) => ({ show: 'showInformationMessage', text: `${label}'s ${name} has reset. You can use it again.`, buttons: active ? [] : [`Switch to ${label}`] }),
+  fast: (label, used, times, runsOut) => ({ show: 'showWarningMessage', text: `${label} used ${used}% of its week in the last hour, about ${times} times your usual.${runsOut}`, buttons: ['Open Usage'] }),
+  signIn: (label) => ({ show: 'showWarningMessage', text: `${label}'s sign-in expires tomorrow. Sign in again to keep using it.`, buttons: ['Sign in again', 'Not now'] }),
+  pin: (label, now) => ({ show: 'showInformationMessage', text: `This project is pinned to "${label}", but Claude is using ${now ? `"${now}"` : 'another account'}. Switch to "${label}"?`, buttons: ['Switch', 'Not now'] }),
+};
+const notify = ({ show, text, buttons }) => vscode.window[show](text, ...buttons);
+
+/** Examples on screen now, so clicking Try it twice doesn't stack the same one. */
+const examples = new Set();
+/** Try it: the notification of one setting, marked as an example. Its buttons only close it. */
+async function showExample(key) {
+  const accounts = getAccounts();
+  const active = activeAccount(accounts);
+  const me = active ? active.label : 'Work';
+  const other = accounts.find((a) => a !== active);
+  const level = alertSettings().levels[0] || 80;
+  const make = {
+    fiveHour: () => ALERTS.limit(me, level, '5-hour limit'),
+    weekly: () => ALERTS.limit(me, level, 'weekly limit'),
+    signIn: () => ALERTS.signIn(me),
+    sessionReset: () => ALERTS.reset(me, resetName('five_hour'), true),
+    fastUse: () => ALERTS.fast(me, 12, 4, ''),
+    pinReminder: () => ALERTS.pin(other ? other.label : 'Personal', me),
+  };
+  if (!Object.prototype.hasOwnProperty.call(make, key) || examples.has(key)) return;
+  examples.add(key);
+  try {
+    const n = make[key]();
+    await notify({ ...n, text: `Example: ${n.text}` });
+  } finally {
+    examples.delete(key);
+  }
+}
+
 /** Shows a notification when the active account's usage crosses a level picked in Settings. */
 function checkLimitAlerts() {
   // Only the focused window, so several open windows don't all show the same alert.
@@ -1906,9 +1909,7 @@ function checkLimitAlerts() {
       changed = true;
     }
     if (!level) continue;
-    const text = level >= 100 ? `${acc.label} has reached its ${limitName(l)}.` : `${acc.label} has used ${level}% of its ${limitName(l)}.`;
-    const show = level >= 100 ? vscode.window.showErrorMessage : level >= 80 ? vscode.window.showWarningMessage : vscode.window.showInformationMessage;
-    show(text, 'Switch account', 'Not now').then((pick) => pick === 'Switch account' && vscode.commands.executeCommand('claudeMultiAccount.switch'));
+    notify(ALERTS.limit(acc.label, level, limitName(l))).then((pick) => pick === 'Switch account' && vscode.commands.executeCommand('claudeMultiAccount.switch'));
   }
   if (changed) memento.update('alerts.fired', { ...fired, [acc.id]: mine });
 }
@@ -1969,10 +1970,8 @@ function checkSmartAlerts(now = Date.now()) {
     }
     if (s.sessionReset) {
       for (const kind of due) {
-        const sw = a === active ? [] : [`Switch to ${a.label}`];
-        vscode.window
-          .showInformationMessage(`${a.label}'s ${resetName(kind)} has reset. You can use it again.`, ...sw)
-          .then((pick) => pick && pick === sw[0] && useAccount(findAccount(a.id)));
+        const n = ALERTS.reset(a.label, resetName(kind), a === active);
+        notify(n).then((pick) => pick && pick === n.buttons[0] && useAccount(findAccount(a.id)));
       }
     }
     if (s.fastUse && fastDay[a.id] !== dayKey(now)) {
@@ -1987,9 +1986,7 @@ function checkSmartAlerts(now = Date.now()) {
         fastChanged = true;
         const when = fast.runsOutAt ? resetShort(new Date(fast.runsOutAt).toISOString(), now) : '';
         const runsOut = when ? ` At this pace it runs out ${/^\d/.test(when) ? `at ${when}` : when}.` : '';
-        vscode.window
-          .showWarningMessage(`${a.label} used ${fast.used}% of its week in the last hour, about ${fast.times} times your usual.${runsOut}`, 'Open Usage')
-          .then((pick) => pick === 'Open Usage' && showUsageFor(a.id));
+        notify(ALERTS.fast(a.label, fast.used, fast.times, runsOut)).then((pick) => pick === 'Open Usage' && showUsageFor(a.id));
       }
     }
   }
@@ -2126,14 +2123,12 @@ async function checkSignInExpiry({ force = false } = {}) {
       const warned = memento.get('alerts.expiryWarned') || {};
       if (!alertSettings().signIn || !(s && s.loggedIn) || !expiryDue(at, warned[acc.id])) continue;
       await memento.update('alerts.expiryWarned', { ...warned, [acc.id]: at });
-      vscode.window
-        .showWarningMessage(`${acc.label}'s sign-in expires tomorrow. Sign in again to keep using it.`, 'Sign in again', 'Not now')
-        .then(async (pick) => {
-          if (pick !== 'Sign in again') return;
-          await vscode.commands.executeCommand('claudeMultiAccount.accounts.focus');
-          const again = findAccount(acc.id);
-          if (again) startLogin(again, { email: accountInfo(again).email || '' });
-        });
+      notify(ALERTS.signIn(acc.label)).then(async (pick) => {
+        if (pick !== 'Sign in again') return;
+        await vscode.commands.executeCommand('claudeMultiAccount.accounts.focus');
+        const again = findAccount(acc.id);
+        if (again) startLogin(again, { email: accountInfo(again).email || '' });
+      });
     }
   } finally {
     expiryRunning = false;
@@ -2150,6 +2145,11 @@ async function checkSignInExpiry({ force = false } = {}) {
 }
 
 // ---------- sidebar (webview) ----------
+
+/** A view read the editor theme's colours: when they are new and in use, the status bar card is drawn again. */
+function accentRead(m) {
+  if (look.remember(memento, m) && look.current().colours === 'editor') refreshAll();
+}
 
 // The sidebar's views each have their own tooltip; when one opens, the others close (only one shows at a time).
 const tipViews = new Set();
@@ -2172,7 +2172,7 @@ class AccountsViewProvider {
     view.webview.options = { enableScripts: true, localResourceRoots: [media, images] };
     view.webview.html = this.html(view.webview, media);
     tipViews.add(this);
-    view.webview.onDidReceiveMessage((m) => (m && m.type === 'tipShown' ? closeOtherTips(this) : this.onMessage(m)));
+    view.webview.onDidReceiveMessage((m) => (m && m.type === 'tipShown' ? closeOtherTips(this) : m && m.type === 'accent' ? accentRead(m) : this.onMessage(m)));
     view.onDidChangeVisibility(() => view.visible && this.post());
     view.onDidDispose(() => {
       this.view = undefined;
@@ -2239,7 +2239,7 @@ class AccountsViewProvider {
       // While the view is open: a newer guide, at most once a day, may bring a new tip.
       if (modelGuide && this.view.visible) modelGuide.refresh(() => (this.post(), tipChanged())).catch(() => {});
     }
-    this.view.webview.postMessage(message);
+    this.view.webview.postMessage(message.type === 'state' ? { ...message, look: look.current() } : message);
   }
 
   async onMessage(m) {
@@ -2335,8 +2335,9 @@ class AccountsViewProvider {
   html(webview, media) {
     const nonce = crypto.randomBytes(16).toString('base64');
     const uri = (...p) => webview.asWebviewUri(vscode.Uri.joinPath(media, ...p));
+    const { colours, mode } = look.current();
     return `<!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-colours="${colours}" data-mode="${mode}">
 <head>
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource}; img-src ${webview.cspSource}; script-src 'nonce-${nonce}';">
@@ -2346,6 +2347,7 @@ class AccountsViewProvider {
 </head>
 <body data-logo="${webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, 'images', 'icon.png'))}">
 <main id="app" aria-live="polite"></main>
+<script nonce="${nonce}" src="${uri('look.js')}"></script>
 <script nonce="${nonce}" src="${uri('icons.js')}"></script>
 <script nonce="${nonce}" src="${uri('tooltips.js')}"></script>
 <script nonce="${nonce}" src="${uri(this.script)}"></script>
@@ -2523,9 +2525,9 @@ class SettingsViewProvider extends AccountsViewProvider {
       reload: c.get('reloadAfterSwitch') === 'always',
       terminal: c.get('terminalFollowsAccount') !== false,
       pinReminder: c.get('pinReminder') !== false,
-      terminalLine: terminalLine.status(),
-      claudeName: { on: claudeName.isOn(nameTargets()), supported: claudeName.supported },
+      claudeName: { on: claudeName.isOn(), supported: claudeName.supported },
       alerts: alertSettings(),
+      sidePanel: { usage: c.get('sidePanel.usage') !== false, settings: c.get('sidePanel.settings') !== false },
       version: this.version,
       updated: updatedLabel(this.released),
     };
@@ -2534,20 +2536,23 @@ class SettingsViewProvider extends AccountsViewProvider {
   async onMessage(m) {
     if (m.type === 'ready') return this.post();
     if (m.type === 'open') return openHelp(m.what);
-    if (m.type !== 'set' || typeof m.value !== 'boolean') return;
-    if (m.key === 'terminalLine') {
-      await setTerminalLine(m.value);
+    if (m.type === 'try') return showExample(m.key);
+    if (m.type !== 'set') return;
+    const choices = m.key === 'colours' ? look.COLOURS : m.key === 'mode' ? look.MODES : null;
+    if (choices) {
+      if (choices.includes(m.value)) await vscode.workspace.getConfiguration('claudeMultiAccount').update(`appearance.${m.key}`, m.value, vscode.ConfigurationTarget.Global);
       return this.post();
     }
+    if (typeof m.value !== 'boolean') return;
     if (m.key === 'claudeName') {
       await setClaudeName(m.value);
       return this.post();
     }
     const c = vscode.workspace.getConfiguration('claudeMultiAccount');
     const G = vscode.ConfigurationTarget.Global;
-    const KEYS = { terminal: 'terminalFollowsAccount', pinReminder: 'pinReminder', fiveHour: 'alerts.fiveHourLimit', weekly: 'alerts.weeklyLimit', signIn: 'alerts.signInExpiry', sessionReset: 'alerts.sessionReset', fastUse: 'alerts.fastUse' };
+    const KEYS = { terminal: 'terminalFollowsAccount', pinReminder: 'pinReminder', fiveHour: 'alerts.fiveHourLimit', weekly: 'alerts.weeklyLimit', signIn: 'alerts.signInExpiry', sessionReset: 'alerts.sessionReset', fastUse: 'alerts.fastUse', showUsage: 'sidePanel.usage', showSettings: 'sidePanel.settings' };
     if (m.key === 'reload') await c.update('reloadAfterSwitch', m.value ? 'always' : 'ask', G);
-    else if (KEYS[m.key]) await c.update(KEYS[m.key], m.value, G);
+    else if (Object.prototype.hasOwnProperty.call(KEYS, m.key)) await c.update(KEYS[m.key], m.value, G);
     else if (ALERT_LEVELS.includes(m.level)) {
       const now = alertSettings().levels;
       const next = ALERT_LEVELS.filter((l) => (l === m.level ? m.value : now.includes(l)));
@@ -2768,8 +2773,19 @@ function agoText(ms) {
   return `${Math.round(d / 86400000)} days ago`;
 }
 
-/** Colours for the hover image, which cannot use theme variables: picked from the theme kind. */
+/**
+ * Colours for the hover image, which cannot use theme variables: picked from the theme kind, with the theme's own accent
+ * when Appearance says so (src/look.js). Light or dark always follows the editor, because the card lies on its hover box.
+ */
 function hoverInk() {
+  const base = baseInk();
+  const c = look.accent(memento);
+  if (!c) return base;
+  const plain = base.theme === 'light' ? { track: '#e4e4e4', box: '#fafafa', edge: '#e0e0e0', line: '#e0e0e0' } : { track: '#3a3a3a', box: '#262626', edge: '#3c3c3c', line: '#3c3c3c' };
+  const avatar = { bg: c.fill, line: plain.edge, fg: base.ink };
+  return { ...base, ...plain, avatar, bar: { ...base.bar, '': c.line }, soft: c.fill, softInk: base.ink, button: c.accent, onButton: c.fg };
+}
+function baseInk() {
   const kind = vscode.window.activeColorTheme ? vscode.window.activeColorTheme.kind : 2;
   const light = kind === 1 || kind === 4; // Light, HighContrastLight
   return light
@@ -2847,7 +2863,7 @@ function hoverCard(acc, info, limits, footer) {
   const W = CARD_WIDTH;
   const GAP = 10;
   const BOX = 138;
-  const parts = [avatarSvg(initialsOf(acc.label), AVATAR_STYLES[t.theme], 24).replace('<svg ', '<svg x="0" y="2" ')];
+  const parts = [avatarSvg(initialsOf(acc.label), t.avatar || AVATAR_STYLES[t.theme], 24).replace('<svg ', '<svg x="0" y="2" ')];
 
   const plan = info.plan ? clip(info.plan, 12) : '';
   const pill = plan ? Math.ceil(planTextWidth(plan, 10) * 1.06 + 33) : 0;
@@ -2991,6 +3007,8 @@ function tooltipFor(acc, info, usage, pinned, { canSwitch = true, anySignedIn = 
 let refreshAll = () => {};
 /** The dashboard tab (src/dashboard.js), set in activate(). */
 let dashboard;
+/** The dashboard's pages about the extension itself. */
+const SETTINGS_PAGES = ['appearance', 'extension'];
 /** Models, setups and the Claude tip (src/model-guide.js), set in activate(). */
 let modelGuide;
 
@@ -3018,6 +3036,8 @@ function activate(context) {
   const provider = new AccountsViewProvider(context.extensionUri);
   const usageProvider = new UsageViewProvider(context.extensionUri);
   showUsageFor = (id) => {
+    // The side panel's Usage can be turned off in Appearance: the dashboard's page then.
+    if (vscode.workspace.getConfiguration('claudeMultiAccount').get('sidePanel.usage') === false) return dashboard.open('usage', id);
     usageProvider.sel = { ...usageProvider.sel, id, view: 'day', offset: 0 };
     usageProvider.post();
     vscode.commands.executeCommand('claudeMultiAccount.usage.focus');
@@ -3027,6 +3047,10 @@ function activate(context) {
   dashboard = new Dashboard({
     extensionUri: context.extensionUri,
     memento: context.globalState,
+    look: look.current,
+    help: () => ({ version: settingsProvider.version, updated: updatedLabel(settingsProvider.released) }),
+    openHelp,
+    onAccent: accentRead,
     accounts: () => {
       const active = activeAccount();
       return getAccounts().map((a) => ({ id: a.id, label: a.label, configDir: a.configDir || '', accountUuid: accountInfo(a).accountUuid || '', folder: folderOf(a), active: !!active && active.id === a.id }));
@@ -3213,6 +3237,17 @@ function activate(context) {
     },
   });
   context.subscriptions.push(dashboard.registerSection('usage', usageSection, ['usage-charts.js', 'usage-core.js', 'usage-board.js']));
+  // Appearance and Extension settings in the dashboard: read and written through the Settings view's provider.
+  const settingsPages = {
+    load: async () => ({ ...settingsProvider.state(), look: look.current() }),
+    onMessage: async (m, _acc, dash) => {
+      if (m.type === 'try') return showExample(m.key);
+      if (m.type !== 'set') return;
+      await settingsProvider.onMessage(m);
+      return dash.load();
+    },
+  };
+  for (const id of SETTINGS_PAGES) context.subscriptions.push(dashboard.registerSection(id, settingsPages, ['settings-text.js', 'settings-pages.js']));
   // Right side, low priority: it sits near the right edge and doesn't move when other items (line, language) come and go.
   const bar = vscode.window.createStatusBarItem('claudeMultiAccount.status', vscode.StatusBarAlignment.Right, -100);
   bar.name = 'Account Hub for Claude Code';
@@ -3272,12 +3307,10 @@ function activate(context) {
     const dir = acc && acc.configDir ? expand(acc.configDir) : '';
     if (followTerminal && dir) terminalEnv.replace(ENV_KEY, dir);
     else terminalEnv.delete(ENV_KEY);
-    // Renamed and newly added accounts, while Claude shows the name in every terminal.
+    // Claude shows the name in every terminal, unless that setting is unticked.
     claudeName.sync(nameTargets());
-    // The account's name for the terminal line. Without the line, terminals get nothing extra.
-    if (followTerminal && acc && terminalLine.status().on) {
-      for (const [k, v] of Object.entries(lineVars(acc.label, dir))) terminalEnv.replace(k, v);
-    } else [NAME_VAR, DIR_VAR].forEach((k) => terminalEnv.delete(k));
+    // VS Code keeps these between sessions: older versions set them for the terminal line.
+    [NAME_VAR, 'ACCOUNT_HUB_DIR'].forEach((k) => terminalEnv.delete(k));
     terminalEnv.description = `Claude account: ${acc ? acc.label : 'unknown'}`;
 
     vscode.commands.executeCommand('setContext', 'claudeMultiAccount.pinned', isPinned());
@@ -3285,6 +3318,7 @@ function activate(context) {
     usageProvider.post();
     settingsProvider.post();
     dashboard.refresh();
+    if (SETTINGS_PAGES.includes(dashboard.section)) dashboard.load();
     checkLimitAlerts();
     checkSmartAlerts();
   };
@@ -3367,7 +3401,7 @@ function activate(context) {
   context.subscriptions.push({ dispose: () => clearInterval(usageTimer) });
   context.subscriptions.push({ dispose: () => clearTimeout(barTick) });
 
-  terminalLine.refresh();
+  removeOldLine({ home: HOME });
   refreshAll();
   probeMissing();
   checkDeps(true);

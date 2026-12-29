@@ -68,7 +68,7 @@ Every account is a card in the **Account Hub** sidebar. The active one has a lil
 - **The quick pick:** run "Account Hub: Switch Account" from the Command Palette.
 - **A pin reminder:** click "Switch" when a project opens with another account than its pinned one.
 
-The window reloads so Claude Code starts with the new account. Untick **Reload window after switching** in Settings if you'd rather confirm first.
+The window reloads so Claude Code starts with the new account. Untick **Reload window after switching** in **Extension settings** if you'd rather confirm first.
 
 ### Manage your accounts
 
@@ -155,25 +155,24 @@ Click **Open Dashboard** under your accounts to open Account Hub in an editor ta
 ### Terminals
 
 - **Open terminal:** Click the terminal button on an account's card, or **Open terminal** in its **More actions** menu. A terminal opens in your project folder and starts Claude as that account, while the editor stays on the account it uses. Claude shows the account's name under its input box (macOS and Linux), unless you have your own status line there. When you close Claude, the terminal stays on that account.
-- **The account on every line:** Tick **Show the account on every terminal line** in Settings to see the Git branch and the account on each line, like `billing-api (main) [Work] %`. It works with zsh and bash in VS Code's terminals, and is off by default.
-- **The account in every Claude terminal:** Tick **Show the account in every Claude terminal** in Settings to see the name under Claude's input box in every terminal, also outside VS Code (macOS and Linux). It adds a status line to each account's Claude settings, after asking, and keeps a status line of your own. It is off by default.
+- **The account in every Claude terminal:** Claude shows the account's name under its input box in every terminal, also outside VS Code (macOS and Linux). For this, Account Hub adds a status line to each account's Claude settings; a status line of your own is kept. It is on by default. Untick **Show the account in every Claude terminal** in **Extension settings** to remove it.
 
 ### Manage alerts
 
-![The Settings view with its Switching, Usage alerts and Smart alerts options, surrounded by handwritten example alerts, each pointing at the setting that controls it: 80% of the 5-hour limit, a 50% nudge, the weekly limit reached, a pinned-project reminder, your account shown in the terminal, the 5-hour limit reached and a sign-in that expires tomorrow.](images/readme/feature-alerts.webp)
+![The dashboard's Extension settings with the Switching and Alerts cards, a Try it button beside each alert, surrounded by handwritten example alerts, each pointing at the setting that controls it: a 50% nudge, 80% of the 5-hour limit, the weekly limit reached, a pinned-project reminder, the 5-hour limit reached and a sign-in that expires tomorrow.](images/readme/feature-alerts.webp)
 
 - **Usage alerts:** A notification when the active account reaches an alert level of its 5-hour session or its weekly limit (80% and 100% by default, 50% optional), with a button to switch to another account. Each alert shows once per limit window.
 - **Sign-in expiry alert:** A warning a day before an account's sign-in expires, with "Sign in again".
 - **Smart alerts:** A notification when a session or weekly limit that ran out resets, and (if you turn it on) a warning when an account burns through its week much faster than usual.
 - **Pinned account reminder:** When a project opens with another account than the one pinned to it, a notification offers "Switch" or "Not now". It only asks while the pinned account is signed in and has limit left.
 
-*Highly customizable: turn any alert on or off and choose its levels in the **Settings** view, under Accounts and Usage.*
+*Highly customizable: turn any alert on or off and choose its levels in **Extension settings** in the dashboard. **Try it** shows what each one looks like.*
 
 ## Reference
 
 ### Settings
 
-All of these are in the **Settings** view; you can also set them in VS Code's settings. **Show the account on every terminal line** and **Show the account in every Claude terminal** are in the view only, because they ask before they change a file.
+All of these are in the dashboard, under **Extension settings** and **Appearance**; the side panel's **Settings** links to both. You can also set them in VS Code's settings. **Show the account in every Claude terminal** is in the dashboard only, because it changes your accounts' Claude settings, not VS Code's.
 
 | Setting | Default | Description |
 | --- | --- | --- |
@@ -217,8 +216,8 @@ Claude Code keeps its login, settings and history in a config folder. By default
 - **Connectors are checked by Claude Code.** The Connectors list comes from Claude Code's own `claude mcp list`, which contacts each web connector to see if it works. It runs in an empty private folder, so it starts no program on your computer. Adding, removing and signing in are done by Claude Code too, and the addresses, commands and keys in its list are never shown.
 - **Usage comes from Claude Code.** Usage numbers are read from the copy Claude Code saves in each account folder. To refresh that copy the extension runs `claude -p /usage`, so the request is Claude Code's, with hooks, plugins, MCP servers and project settings off, in an empty private folder. The Models view and the Usage dashboard read token counts from Claude Code's session files, and the desktop app's list of chats (only account and chat ids) to tell whose they are; the text of your conversations is never read into the extension's history. The dashboard finds skill runs in the same files and keeps only the skill's name, the time, who started it, the app and the project folder. To learn a model's context size it runs `claude -p /context` in the same way, which starts no conversation. Only Anthropic sign-in links (`claude.ai`, `claude.com`, `anthropic.com`) are shown or opened.
 - **Projects can't take control.** A project's settings cannot choose which account is used or which `claude` program runs, and terminals only ever get a folder that belongs to one of your accounts.
-- **Your terminal's setup file.** It changes only if you tick **Show the account on every terminal line** and agree to the line shown. Unticking removes that line and nothing else.
-- **Your accounts' Claude settings.** A status line is added only if you tick **Show the account in every Claude terminal** and agree. Unticking removes it and nothing else. The **Claude settings** page changes only the settings you pick there and keeps everything else in the file.
+- **Your terminal's setup file.** It is changed only if you ticked **Show the account on every terminal line** in an older version: that setting is gone, and its line is taken out. Nothing else in the file changes.
+- **Your accounts' Claude settings.** **Show the account in every Claude terminal** is on by default and adds a status line to each signed-in account's `settings.json`, unless you have your own there. Unticking it, or uninstalling the extension, removes that line and nothing else. The **Claude settings** page changes only the settings you pick there and keeps everything else in the file.
 - **Skill files stay yours.** Turning a skill on or off changes only Claude Code's settings file and keeps your other settings. Copying and installing write only to the skills folders of your accounts, the open project or the shared folder for all accounts, and never over a skill that is there. Delete asks first and moves a personal skill to the Trash. Plugins are installed and removed by Claude Code itself.
 - **Careful with deleting.** Only a Claude folder used by that account alone can be moved to the Trash. Your home folder, `~/.claude`, open projects and folders that hold other accounts are always kept.
 - **Your account list is protected.** The list is written atomically, and if it ever can't be read, it is saved aside before being rebuilt.
@@ -241,18 +240,15 @@ Removing an account signs it out and moves its folder (settings, history and pro
 **A terminal still uses the old account after switching.**
 Terminals that were already open keep their old account. Open a new terminal after switching, or use the terminal button on an account's card.
 
-**The account doesn't show on my terminal lines.**
-Tick **Show the account on every terminal line** in the Settings view and open a new terminal. It works with zsh and bash, in VS Code's terminals only. While Claude Code is running it covers the line. If you uninstall the extension, untick the setting first, or delete the line with `.claude-multi-account-prompt` from your `~/.zshrc` or bash setup file.
-
 **The account doesn't show in Claude.**
-Tick **Show the account in every Claude terminal** in the Settings view. An account or project with its own status line keeps that one. If you uninstall the extension, untick the setting first, or delete `statusLine` from `settings.json` in each account's folder.
+Check that **Show the account in every Claude terminal** is ticked in **Extension settings** in the dashboard, then start Claude again. An account or project with its own status line keeps that one.
 
 **Sign-in added the wrong account.**
 If your browser is already logged in to the other account when you sign in, log out there first or use a private window.
 
 ## Feedback and support
 
-- **Report a problem:** [open a GitHub issue](https://github.com/Amalnandanp/multi-account-for-claude-code/issues/new), or use **Report a problem** in the Settings view, which fills in your extension, editor and system versions.
+- **Report a problem:** [open a GitHub issue](https://github.com/Amalnandanp/multi-account-for-claude-code/issues/new), or use **Report a problem** in the dashboard's menu, which fills in your extension, editor and system versions.
 - **Rate the extension:** on the [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=amalnandanp.claude-account-manager&ssr=false#review-details) or [Open VSX](https://open-vsx.org/extension/amalnandanp/claude-account-manager/reviews).
 - **Support the project:** [Buy me a coffee](https://buymeacoffee.com/amalnandanp).
 

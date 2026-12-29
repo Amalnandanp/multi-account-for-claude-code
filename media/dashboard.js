@@ -6,6 +6,7 @@
 (function () {
   'use strict';
   const vscode = acquireVsCodeApi();
+  if (window.Look) window.Look.report((m) => vscode.postMessage(m));
   const app = document.getElementById('app');
   const ICONS = window.ICONS || {};
   window.DashboardSections = window.DashboardSections || {};
@@ -28,8 +29,30 @@
     `<span class="i ${size}" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none">${ICONS[name] || ''}</svg></span>`;
   const post = (m) => vscode.postMessage(m);
 
+  /** The bottom of the left menu, on every page: the few links people come back to, and the version. */
+  function help() {
+    const h = state.help;
+    if (!h) return '';
+    // › stays in the editor, ↗ opens the browser.
+    const link = (what, iconName, label, outside, extra = '') =>
+      `<button type="button" class="help-link" data-act="help" data-id="${what}"${outside ? ' aria-describedby="nav-outside"' : ''}>${icon(iconName)}<span class="help-text">${label}</span>${extra}${icon(outside ? 'open-external' : 'chevron-right', 'xs')}</button>`;
+    const fresh = h.updated && h.updated.fresh ? `<span class="badge-updated fresh" data-tip="${esc(h.updated.text)}">New</span>` : '';
+    return `
+        <section class="nav-help" aria-label="Help">
+          <span id="nav-outside" class="sr">Opens in your browser</span>
+          ${link('readme', 'book', 'How switching works', false)}
+          ${link('changelog', 'sparkle', "What's new", false, fresh)}
+          ${link('issue', 'alert', 'Report a problem', true)}
+          ${link('rate', 'star-outline', 'Rate the extension', true)}
+          ${link('github', 'github', 'View on GitHub', true)}
+          <button type="button" class="btn ghost coffee" data-act="help" data-id="coffee" aria-describedby="nav-outside">${icon('coffee')}Buy me a coffee${icon('open-external', 'xs')}</button>
+          ${h.version ? `<span class="version">Version ${esc(h.version)}</span>` : ''}
+        </section>`;
+  }
+
   function nav() {
-    const items = state.sections
+    const items = (foot) => state.sections
+      .filter((s) => !!s.foot === foot)
       .map((s) => {
         const cur = s.id === state.section;
         return `<li><button type="button" class="nav-item${cur ? ' on' : ''}" data-act="nav" data-id="${esc(s.id)}" aria-label="${esc(s.label)}"${cur ? ' aria-current="page"' : ''}>
@@ -39,7 +62,9 @@
     return `
       <nav class="dash-nav" aria-label="Dashboard" data-scroll="dash-nav">
         <div class="brand"><span class="logo" aria-hidden="true">${icon('accounts')}</span><span class="brand-name">Account Hub</span></div>
-        <ul>${items}</ul>
+        <ul>${items(false)}</ul>
+        <ul class="nav-foot">${items(true)}</ul>
+        ${help()}
       </nav>`;
   }
 
@@ -148,7 +173,7 @@
 
   function body(s, v) {
     const view = window.DashboardSections[s.id];
-    if (!v.account) return `<div class="dash-empty"><p>Add an account in the side panel to get started.</p></div>`;
+    if (!v.account && !s.foot) return `<div class="dash-empty"><p>Add an account in the side panel to get started.</p></div>`;
     if (!view || typeof view.render !== 'function') return placeholder(s);
     return view.render(v);
   }
@@ -167,11 +192,12 @@
         <main class="dash-main" aria-labelledby="dash-title">
           <header class="dash-head">
             <h1 id="dash-title">${esc(title)}</h1>
+            ${view && view.note ? `<span class="dash-note">${esc(view.note)}</span>` : ''}
             <span class="dash-spacer"></span>
             <span class="dash-refreshed${refreshing === 'error' ? ' bad' : ''}" role="status">${(refreshing === 'busy' && v.data && esc(v.data.refreshing)) || REFRESH_TEXT[refreshing] || ''}</span>
             ${actions}
-            <button type="button" class="icon-btn${refreshing === 'done' ? ' done' : ''}" data-act="refresh" data-tip="${esc((v.data && view && view.refreshTip && view.refreshTip(v.data)) || 'Refresh')}" data-tip-wide aria-label="Refresh"${refreshing === 'busy' ? ' aria-busy="true"' : ''}>${icon(refreshing === 'done' ? 'check' : 'refresh', refreshing === 'busy' ? 'sm spin' : 'sm')}</button>
-            ${picker()}
+            ${view && view.noRefresh ? '' : `<button type="button" class="icon-btn${refreshing === 'done' ? ' done' : ''}" data-act="refresh" data-tip="${esc((v.data && view && view.refreshTip && view.refreshTip(v.data)) || 'Refresh')}" data-tip-wide aria-label="Refresh"${refreshing === 'busy' ? ' aria-busy="true"' : ''}>${icon(refreshing === 'done' ? 'check' : 'refresh', refreshing === 'busy' ? 'sm spin' : 'sm')}</button>`}
+            ${s.foot ? '' : picker()}
           </header>
           <div class="dash-body" aria-live="polite">${body(s, v)}</div>
         </main>
@@ -275,6 +301,7 @@
       setRefresh('');
       return post({ type: 'nav', id: el.dataset.id });
     }
+    if (act === 'help') return post({ type: 'help', what: el.dataset.id });
     if (act === 'refresh') {
       if (refreshing === 'busy') return;
       refreshAt = Date.now();

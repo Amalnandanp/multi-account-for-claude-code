@@ -2,6 +2,21 @@
 
 All notable changes to Account Hub for Claude Code (formerly Account Hub for Claude, and Account Switcher for Claude). Each release groups its changes under **New features**, **Design and usability**, **Fixes**, **Security and privacy** and **Under the hood**.
 
+## 2.23.0 — 2026-12-29
+
+### New features
+- **Extension settings** in the dashboard: every setting on one page, for all accounts. They moved there from the side panel, where **Settings** now has just links to **Appearance** and **Extension settings**, and small **Rate**, **GitHub** and **Buy me a coffee** buttons. The badge next to the version says when it was updated and opens **What's new**. Your choices stay as they are.
+- **Try it** next to each alert shows an example of its notification, also while the alert is off.
+- **Appearance** in the dashboard. **Colours** uses Account Hub's own colours or those of your editor's theme, in the dashboard, the side panel and the card you see when you point at the status bar. **Mode** makes the dashboard and the side panel light, dark or the same as your editor. **Side panel** hides **Usage** or **Settings** there.
+
+### Design and usability
+- The help links moved from the side panel to the dashboard's left menu, on every page: **How switching works**, **What's new**, **Report a problem**, **Rate the extension**, **View on GitHub**, **Buy me a coffee** and the version. **View on GitHub** is new.
+- A skill's details in the dashboard now have a **Close** button, like **Connectors** and **Plugins**. Clicking the open skill again or pressing Escape closes them too.
+- When you close a group of skills, its header shows which of its skills is still open in the details.
+- The usage alerts read as one sentence: "Alert me when I have used 50%, 80% or 100%" of my 5-hour limit or of my weekly limit.
+- The setting **Show the account on every terminal line** is gone. If you had ticked it, its line is taken out of your terminal's setup file; everything else in the file stays.
+- **Show the account in every Claude terminal** is now on by default (macOS and Linux): Claude shows the account's name under its input box in every terminal. It adds a status line to each signed-in account's Claude settings and keeps a status line of your own. Untick it in **Extension settings** to remove it; uninstalling the extension removes it too.
+
 ## 2.22.3 — 2026-12-29
 
 ### Design and usability

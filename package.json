@@ -2,7 +2,7 @@
   "name": "claude-account-manager",
   "displayName": "Account Hub for Claude Code: Account Switcher & Usage Limits",
   "description": "Switch Claude Code accounts in one click and track your 5-hour and weekly usage limits, sessions and models, right inside VS Code.",
-  "version": "2.22.3",
+  "version": "2.23.0",
   "publisher": "amalnandanp",
   "license": "MIT",
   "icon": "images/icon.png",
@@ -141,14 +141,16 @@
           "type": "webview",
           "id": "claudeMultiAccount.usage",
           "name": "Usage",
-          "initialSize": 2
+          "initialSize": 2,
+          "when": "config.claudeMultiAccount.sidePanel.usage"
         },
         {
           "type": "webview",
           "id": "claudeMultiAccount.settingsView",
           "name": "Settings",
           "visibility": "collapsed",
-          "initialSize": 3
+          "initialSize": 3,
+          "when": "config.claudeMultiAccount.sidePanel.settings"
         }
       ]
     },
@@ -277,6 +279,44 @@
           "type": "boolean",
           "default": false,
           "description": "Show a notification when an account uses its weekly limit much faster than usual (at least 10% in an hour and about 3 times its usual rate), at most once a day."
+        },
+        "claudeMultiAccount.appearance.colours": {
+          "type": "string",
+          "enum": [
+            "accountHub",
+            "editor"
+          ],
+          "enumDescriptions": [
+            "Account Hub's own colours.",
+            "The accent colour of the editor's theme."
+          ],
+          "default": "accountHub",
+          "description": "Colours of the dashboard, the side panel and the status bar card."
+        },
+        "claudeMultiAccount.appearance.mode": {
+          "type": "string",
+          "enum": [
+            "editor",
+            "light",
+            "dark"
+          ],
+          "enumDescriptions": [
+            "Same as the editor.",
+            "Always light.",
+            "Always dark."
+          ],
+          "default": "editor",
+          "description": "Light or dark for the dashboard and the side panel."
+        },
+        "claudeMultiAccount.sidePanel.usage": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show Usage in the side panel."
+        },
+        "claudeMultiAccount.sidePanel.settings": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show Settings in the side panel."
         }
       }
     },
@@ -313,10 +353,11 @@
     ]
   },
   "scripts": {
+    "vscode:uninstall": "node ./src/uninstall.js",
     "icons": "node scripts/build-icons.js",
     "package": "node -e \"require('fs').mkdirSync('dist',{recursive:true})\" && vsce package --out dist/",
     "publish": "vsce publish",
-    "test": "node test/usage-refresh.test.js && node test/plans.test.js && node test/process-kill.test.js && node test/quick-add.test.js && node test/tooltip.test.js && node test/rating.test.js && node test/alerts.test.js && node test/help.test.js && node test/card-usage.test.js && node test/pin.test.js && node test/card-actions.test.js && node test/history.test.js && node test/status-bar.test.js && node test/sign-in-expiry.test.js && node test/skills.test.js && node test/dashboard.test.js && node test/skills-list.test.js && node test/skill-overrides.test.js && node test/skills-checks.test.js && node test/context-size.test.js && node test/skill-usage.test.js && node test/skills-across.test.js && node test/skills-discover.test.js && node test/markdown.test.js && node test/skill-remove.test.js && node test/skill-upload.test.js && node test/skill-use.test.js && node test/skill-conflicts.test.js && node test/skill-sync.test.js && node test/connectors.test.js && node test/plugins.test.js && node test/claude-settings.test.js && node test/panel-mode.test.js && node test/claude-tip.test.js && node test/terminal-line.test.js && node test/claude-name.test.js && node test/usage-stats.test.js",
+    "test": "node test/usage-refresh.test.js && node test/plans.test.js && node test/process-kill.test.js && node test/quick-add.test.js && node test/tooltip.test.js && node test/rating.test.js && node test/alerts.test.js && node test/help.test.js && node test/card-usage.test.js && node test/pin.test.js && node test/card-actions.test.js && node test/history.test.js && node test/status-bar.test.js && node test/sign-in-expiry.test.js && node test/skills.test.js && node test/dashboard.test.js && node test/skills-list.test.js && node test/skill-overrides.test.js && node test/skills-checks.test.js && node test/context-size.test.js && node test/skill-usage.test.js && node test/skills-across.test.js && node test/skills-discover.test.js && node test/markdown.test.js && node test/skill-remove.test.js && node test/skill-upload.test.js && node test/skill-use.test.js && node test/skill-conflicts.test.js && node test/skill-sync.test.js && node test/connectors.test.js && node test/plugins.test.js && node test/claude-settings.test.js && node test/panel-mode.test.js && node test/claude-tip.test.js && node test/terminal-line.test.js && node test/claude-name.test.js && node test/usage-stats.test.js && node test/look.test.js && node test/settings-pages.test.js",
     "audit": "npm audit --omit=optional"
   },
   "bugs": {
