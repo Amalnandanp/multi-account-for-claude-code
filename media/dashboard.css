@@ -52,7 +52,7 @@ body.vscode-light:not(.accent-editor) .logo { color: #fff; }
 .nav-item:focus-visible { outline: 1px solid var(--vscode-focusBorder, var(--lilac)); outline-offset: -1px; }
 body.vscode-high-contrast .nav-item.on, body.vscode-high-contrast-light .nav-item.on { outline: 1px solid var(--vscode-contrastActiveBorder, var(--lilac)); outline-offset: -1px; }
 
-/* Appearance and Extension settings stand at the bottom, with the help links under them in a
+/* Extension settings stands at the bottom, with the help links under them in a
    lightly shaded box, so they don't read as more of the menu. */
 .dash-nav .nav-foot { margin-top: auto; padding-top: 16px; }
 .nav-help { display: grid; justify-items: start; gap: 8px; margin-top: 12px; padding: 10px; border-radius: 8px; background: color-mix(in srgb, var(--ink) 5%, transparent); }
@@ -1061,8 +1061,8 @@ button.cs-setup-btn { cursor: pointer; }
   .cs-foot { padding: 0 16px 16px; }
 }
 
-/* ---------- Extension settings and Appearance (media/settings-pages.js), in the cards and rows of Claude settings ---------- */
-.es, .ap { padding: 4px 0 24px; }
+/* ---------- Extension settings (media/settings-pages.js), in the cards and rows of Claude settings ---------- */
+.es { padding: 4px 0 24px; }
 .es .cs-cols { padding-top: 0; }
 /* Both columns end level: the shorter one's rows share the rest. */
 .es .cs-cols > div { display: flex; flex-direction: column; }
@@ -1073,46 +1073,9 @@ button.cs-setup-btn { cursor: pointer; }
 .es-level { height: 22px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 11px; background: transparent; color: var(--muted); font: inherit; font-size: 11px; cursor: pointer; }
 .es-level.on { border-color: var(--lilac); background: color-mix(in srgb, var(--lilac) 18%, transparent); color: var(--ink); font-weight: 600; }
 .es-level:hover:not(:disabled) { border-color: var(--lilac); }
-.es-level:focus-visible, .ap-pic:focus-visible { outline: 1px solid var(--vscode-focusBorder, var(--lilac)); outline-offset: 2px; }
+.es-level:focus-visible { outline: 1px solid var(--vscode-focusBorder, var(--lilac)); outline-offset: 2px; }
 .es-level:disabled { opacity: .45; cursor: default; }
 .es-level[aria-disabled="true"] { cursor: default; }
 /* The two limits belong to the levels above them. */
 .es-sub { border-top: 0; }
 .es-sub .cs-name::before { content: ''; flex: none; align-self: flex-start; width: 8px; height: 9px; margin: 0 2px 0 6px; border-bottom: 1px solid var(--faint); border-left: 1px solid var(--faint); }
-
-.ap-cols { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 12px; padding: 0 24px; }
-.ap-side { display: grid; gap: 12px; align-content: start; min-width: 0; }
-.ap-pics { display: flex; justify-content: space-evenly; gap: 16px; padding: 16px 14px 14px; }
-.ap-pic { flex: 0 1 256px; display: grid; gap: 8px; min-width: 0; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--muted); font: inherit; font-size: 11px; line-height: 16px; cursor: pointer; }
-.ap-frame { display: block; overflow: hidden; border-radius: 8px; box-shadow: 0 0 0 1px var(--line-strong); }
-.ap-frame svg { display: block; width: 100%; height: auto; }
-.ap-pic:hover .ap-frame { box-shadow: 0 0 0 1px var(--lilac); }
-.ap-pic.on .ap-frame { box-shadow: 0 0 0 2px var(--lilac); }
-.ap-name { display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
-.ap-pic.on .ap-name { color: var(--ink); font-weight: 600; }
-.ap-pic.on .ap-name .i { color: var(--lilac-text); }
-.p-bg { fill: var(--bg); }
-.p-nav { fill: var(--nav-bg); }
-.p-card { fill: color-mix(in srgb, var(--ink) 7%, var(--bg)); }
-.p-ink { fill: color-mix(in srgb, var(--ink) 80%, var(--bg)); }
-.p-dim { fill: color-mix(in srgb, var(--ink) 35%, var(--bg)); }
-.p-track { fill: color-mix(in srgb, var(--ink) 15%, var(--bg)); }
-.p-ok { fill: #3f7a55; }
-body.vscode-light .p-ok { fill: #a9d9ba; }
-.ap-pic.own .p-on { fill: #b9a7d9; }
-.ap-pic.own .p-fill { fill: #3d3947; }
-body.vscode-light .ap-pic.own .p-on { fill: #9c88c4; }
-body.vscode-light .ap-pic.own .p-fill { fill: #e4dcf3; }
-.ap-pic.theme .p-on { fill: var(--editor-line, var(--ink)); }
-.ap-pic.theme .p-fill { fill: var(--editor-fill, var(--soft)); }
-.ap-modes { padding: 12px 14px; border-top: 1px solid var(--line); }
-.cs-seg.ap-mode { flex: 1 1 auto; flex-direction: row; gap: 6px; }
-.ap-side .cs-row { min-height: 36px; padding-top: 2px; padding-bottom: 2px; }
-@media (max-width: 1000px) {
-  .ap-cols { grid-template-columns: minmax(0, 1fr); }
-}
-@media (max-width: 640px) {
-  .ap-cols { padding: 0 16px; }
-  .ap-modes .cs-segs { flex-direction: column; }
-  .cs-seg.ap-mode { border-left: 0; }
-}

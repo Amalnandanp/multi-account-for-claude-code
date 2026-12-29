@@ -1,4 +1,4 @@
-// The Appearance settings, and the editor theme's colours for the status bar card.
+// The look settings (Theme, and light or dark), and the editor theme's colours for the status bar card.
 //
 // The card is an image the extension draws, and VS Code tells an extension only whether the theme is light or dark, not
 // its colours. The side panel and the dashboard can read them, so they send them here (media/look.js). They are kept per

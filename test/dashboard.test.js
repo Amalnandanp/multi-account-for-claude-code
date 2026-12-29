@@ -147,8 +147,8 @@ const last = (p, type) => [...p.sent].reverse().find((m) => m.type === type);
   assert.strictEqual(st.section, 'skills');
   assert.strictEqual(st.accountId, 'b', 'defaults to the active account');
   assert.deepStrictEqual(st.accounts.map((a) => a.initials), ['WO', 'PS']);
-  assert.deepStrictEqual(st.sections.map((s) => s.id), ['usage', 'skills', 'connectors', 'plugins', 'claude', 'appearance', 'extension'], 'only what is built is in the menu');
-  assert.strictEqual(SECTIONS.length, 7);
+  assert.deepStrictEqual(st.sections.map((s) => s.id), ['usage', 'skills', 'connectors', 'plugins', 'claude', 'extension'], 'only what is built is in the menu');
+  assert.strictEqual(SECTIONS.length, 6);
   assert.strictEqual(st.hasData, false);
 
   const before = p1.sent.length;
@@ -292,7 +292,7 @@ const last = (p, type) => [...p.sent].reverse().find((m) => m.type === type);
     send(state);
     let page = app.innerHTML;
     assert(page.includes('aria-current="page"') && page.includes('>Skills<'), 'Skills is the open section');
-    assert((page.match(/class="nav-item/g) || []).length === 7 && !/>(History|Settings|Later)</.test(page), 'no items that can not be opened');
+    assert((page.match(/class="nav-item/g) || []).length === 6 && !/>(History|Settings|Later)</.test(page), 'no items that can not be opened');
     assert(page.includes('Work &lt;b&gt;') && !page.includes('Work <b>'), 'account names are escaped');
     assert(!page.includes('pill active') && page.includes('aria-haspopup="menu"'), 'the picker shows the account, without an Active pill');
     assert(page.includes('Skills for this account will show here.'), 'placeholder until the Skills view is added');
@@ -425,7 +425,7 @@ const last = (p, type) => [...p.sent].reverse().find((m) => m.type === type);
   assert(pkg.activationEvents.includes(`onWebviewPanel:${VIEW_TYPE}`), 'activates to restore the tab');
   assert(/data-action="openDashboard"/.test(fs.readFileSync(path.join(ROOT, 'media', 'sidebar.js'), 'utf8')), 'Accounts view link');
   const links = [...fs.readFileSync(path.join(ROOT, 'media', 'settings.js'), 'utf8').matchAll(/\$\{(?:page|small)\('(\w+)'/g)].map((x) => x[1]);
-  assert.deepStrictEqual(links, ['appearance', 'extension', 'rate', 'github', 'coffee'], 'Settings view links');
+  assert.deepStrictEqual(links, ['extension', 'rate', 'github', 'coffee'], 'Settings view links');
 
   calls.created = 0;
   calls.revealed = 0;

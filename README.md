@@ -83,14 +83,14 @@ Each card shows the name and email. The ring around the avatar fills as the 5-ho
 
 ### Usage and forecast
 
-![The Usage dashboard and the Usage view in the side panel. The side panel shows this week as one bar per day, split into its 5-hour sessions, with 49% of the weekly limit used, a prediction and a button to the dashboard. The dashboard shows 5-hour sessions and Weekly limit side by side with rings, charts and a forecast, then token counts for 30 days, a chart split by model and each model's share. Handwritten notes: a quick look in the side panel, every block is one 5-hour session, see where your week is heading, every token by model, project, app and skill.](images/readme/feature-usage.webp)
+![The Usage dashboard and the Usage view in the side panel. The side panel shows this week as one bar per day, split into its 5-hour sessions, with a key and one card: 49% used this week, about 69% when it resets, and Dashboard. The dashboard shows 5-hour sessions and Weekly limit side by side with rings, charts and a forecast, then token counts for 30 days, a chart split by model and each model's share. Handwritten notes: a quick look in the side panel, every block is one 5-hour session, see where your week is heading, every token by model, project, app and skill.](images/readme/feature-usage.webp)
 
-The **Usage** view charts how an account uses its limits. With two or more accounts, pick which one to show. Use ‹ › to go back through earlier weeks and days. **Open the Usage dashboard** opens the full page.
+The **Usage** view charts how an account uses its limits. With two or more accounts, pick which one to show. Use ‹ › to go back through earlier weeks and days. A click on the card under the chart opens the full page in the dashboard.
 
 - **Limits:** Each card's "More details" shows how much of the 5-hour session and the weekly limit is used, and when each resets. Ultra has no 5-hour limit, so it shows the weekly one only.
 - **Weekly pace:** The weekly limit says whether you're using it faster or slower than the week is passing: **Under pace**, **On pace** or **Ahead of pace** (you'd run out before it resets). A tick on the bar marks how much of the week has gone.
 - **Day:** Hour by hour, with the 5-hour session windows of that day shaded.
-- **Week:** One bar per day, from one weekly reset to the next, split into its 5-hour sessions. Today is bright, and dashed bars show the forecast. The card below says how much of the week is used and where it is heading.
+- **Week:** One bar per day, from one weekly reset to the next, split into its 5-hour sessions. Today is bright, and dashed bars show the prediction. A key under the chart says what each kind of block means. The card under the chart says how much of the week is used and where it is heading.
 - **Models:** Which models used the most tokens this week, read from Claude Code's session files on this computer.
 - **Usage dashboard:** The weekly limit with its forecast and the week before, each day split into its 5-hour sessions, and the tokens of today, 7, 30 or 90 days by model, project, app, skill or effort. It also shows when you use Claude and what the tokens were. Tokens are those of Claude Code on this computer; use on claude.ai and other computers counts towards the limits only.
 
@@ -172,7 +172,7 @@ Click **Open Dashboard** under your accounts to open Account Hub in an editor ta
 
 ### Settings
 
-All of these are in the dashboard, under **Extension settings** and **Appearance**; the side panel's **Settings** links to both. You can also set them in VS Code's settings. **Show the account in every Claude terminal** is in the dashboard only, because it changes your accounts' Claude settings, not VS Code's.
+All of these are in the dashboard, under **Extension settings**. The side panel's **Settings** links to it and has the **Theme** choice: **Default** or **Match editor**. You can also set them in VS Code's settings. **Show the account in every Claude terminal** is in the dashboard only, because it changes your accounts' Claude settings, not VS Code's.
 
 | Setting | Default | Description |
 | --- | --- | --- |

@@ -2,6 +2,14 @@
 
 All notable changes to Account Hub for Claude Code (formerly Account Hub for Claude, and Account Switcher for Claude). Each release groups its changes under **New features**, **Design and usability**, **Fixes**, **Security and privacy** and **Under the hood**.
 
+## 2.23.1 — 2026-12-29
+
+### Design and usability
+- **Settings** in the side panel is one card now. Pick the **Theme** right there from two small pictures: **Default** (Account Hub's own colours) or **Match editor** (your editor's). Below it is a link to **Extension settings**, for switching, terminal and alerts. The buttons to rate the extension, see it on GitHub and buy a coffee are small icons.
+- Under the **Usage** chart in the side panel, a key says what its blocks mean: coloured blocks are your 5-hour sessions (stronger colour, more of the limit used), striped ones couldn't be matched to a session, and dashed outlines are the prediction. It lists only what the chart shows.
+- The part under the **Usage** chart is about half as tall: one card with how much is used and the prediction, and a click opens the **Usage** dashboard. Point at the prediction for the full sentence.
+- The dashboard's **Appearance** page is gone, since the theme (called **Colours** there) is now in the side panel. Your choices stay as they are. Light or dark mode, and showing **Usage** or **Settings** in the side panel, are in VS Code's settings: search for "Account Hub".
+
 ## 2.23.0 — 2026-12-29
 
 ### New features

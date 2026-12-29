@@ -1,6 +1,6 @@
 // Usage view: a chart of one account's use over time. Row 1: the account picker (only with two or more signed-in
 // accounts) and the Day | Week | Models pill. Row 2: the period with ‹ ›. Then the chart (Week splits each day into its
-// 5-hour sessions), a small card with the total and the prediction (the shares in Models), a card that opens the
+// 5-hour sessions) with its key, one card with the total and the prediction (the shares in Models) that opens the
 // dashboard's Usage page, which has the rest, and when the numbers were last updated.
 (function () {
   'use strict';
@@ -107,12 +107,24 @@
       </div>`;
   }
 
+  /** Under the chart: what each look of its blocks means, only for those in the chart. items: [look, text, tooltip]. */
+  function chartKey(items) {
+    const mark = (look) => (look === 'sess' ? [1, 2, 3, 4].map((n) => `<i class="part lv${n}"></i>`).join('') : `<i class="${look}"></i>`);
+    const list = items.filter(Boolean).map(([look, text, tip]) => `<li data-tip="${esc(tip)}"><span class="mark ${look === 'sess' ? 'wide' : ''}" aria-hidden="true">${mark(look)}</span>${esc(text)}</li>`);
+    return list.length ? `<ul class="chart-key" aria-label="What the chart shows">${list.join('')}</ul>` : '';
+  }
+
   const both = (long, short) => `<span class="long">${esc(long)}</span><span class="short">${esc(short == null ? long : short)}</span>`;
-  const totalLine = (value, long, short) =>
-    `<div class="total"><b>${esc(value)}</b><span class="long">${esc(long)}</span><span class="short">${esc(short || long)}</span></div>`;
-  const line = (text, short, cls = '') =>
-    `<p class="note ${cls}"><span class="long">${esc(text)}</span><span class="short">${esc(short || text)}</span></p>`;
-  const card = (parts) => `<div class="sum-card">${parts.filter(Boolean).join('')}</div>`;
+  const totalLine = (value, text) => `<span class="total"><b>${esc(value)}</b><span>${esc(text)}</span></span>`;
+  /** A line in the card; `full` is the whole sentence, as its tooltip. */
+  const line = (text, full, cls = '') => `<span class="note ${cls}"${full ? ` data-tip="${esc(full)}" data-tip-wide` : ''}>${esc(text)}</span>`;
+  /** The card under the chart: the figures, and a click opens the dashboard's Usage page (tokens, projects and the rest). */
+  const card = (parts) => `
+        <button type="button" class="dash-card" data-act="details">
+          <span class="dash-card-text">${parts.filter(Boolean).join('')}</span>
+          <span class="dash-card-go"><span class="sr">Open the Usage dashboard</span><span class="long" aria-hidden="true">Dashboard</span>${chevron('right')}</span>
+        </button>`;
+
   // ---------- views ----------
 
   function weekHeading(w) {
@@ -130,8 +142,8 @@
       const at = f.reachedAt;
       const when = at ? `${sameDay(at, state.now) ? 'today' : `on ${weekday(at)}`} at ${clock(at)}` : '';
       return line(
+        `Resets ${weekday(w.reset)} ${clock(w.reset)}`,
         `You reached the weekly limit${when ? ` ${when}` : ''}. It resets ${date(w.reset)} at ${clock(w.reset)}.`,
-        `Limit reached · resets ${weekday(w.reset)} ${clock(w.reset)}`,
         'accent'
       );
     }
@@ -139,14 +151,14 @@
     const by = f && f.basis === 'lastWeek' ? 'Going by last week,' : f && f.basis === 'usual' ? 'Going by your usual week,' : 'At this pace';
     if (f && f.hitAt) {
       const when = sameDay(f.hitAt, state.now) ? 'today' : `on ${weekday(f.hitAt)}`;
-      return line(`${by} you’ll hit 100% ${when} around ${hour(f.hitAt)}`, `100% by ${sameDay(f.hitAt, state.now) ? 'today' : weekday(f.hitAt)} ~${hour(f.hitAt)}`, 'accent');
+      return line(`100% ${sameDay(f.hitAt, state.now) ? 'today' : weekday(f.hitAt)} around ${hour(f.hitAt)}`, `${by} you’ll hit 100% ${when} around ${hour(f.hitAt)}.`, 'accent');
     }
-    if (f) return line(`${by} you’ll be at about ${whole(f.end)} when it resets`, `~${whole(f.end)} by the reset`, 'accent');
+    if (f) return line(`About ${whole(f.end)} when it resets`, `${by} you’ll be at about ${whole(f.end)} when the week resets.`, 'accent');
     if (w.forecastFrom) {
       const day = sameDay(w.forecastFrom, state.now) ? 'today' : weekday(w.forecastFrom);
-      return line(`The forecast starts ${day} at ${clock(w.forecastFrom)}.`, `Forecast from ${day === 'today' ? '' : `${day} `}${clock(w.forecastFrom)}`, 'muted');
+      return line(`Forecast from ${day === 'today' ? '' : `${day} `}${clock(w.forecastFrom)}`, '', 'muted');
     }
-    return line('Not enough days yet for a forecast this week.', 'No forecast this week', 'muted');
+    return line('No forecast this week', 'Not enough days yet for a forecast this week.', 'muted');
   }
   /** What an empty future day says: when the forecast starts. */
   const notYet = (w) =>
@@ -198,12 +210,19 @@
       return { h: s.value / top, cls: `${s.kind === 'today' ? 'today' : 'past'} ${s.value > 0 ? '' : 'zero'}`, tip };
     });
     const x = w.slots.map((s) => ({ text: weekday(s.start), short: weekday(s.start).slice(0, 1), now: s.kind === 'today' }));
+    const blocks = cols.flatMap((c) => c.parts || []);
+    const key = chartKey([
+      blocks.some((p) => /\blv/.test(p.cls)) && ['sess', 'Session', 'Each block is one 5-hour session.\nThe stronger the colour, the more of its 5-hour limit was used.'],
+      cols.some((c) => !c.parts && /past|today/.test(c.cls) && c.h > 0) && ['bar past', 'Used', 'How much of the weekly limit was used that day.'],
+      blocks.some((p) => /sess-u/.test(p.cls)) && ['sess-u', 'No session', 'Use that couldn’t be matched to a 5-hour session, such as before history started or while no readings were saved.'],
+      cols.some((c) => c.cls === 'pred' && c.h > 0) && ['bar pred', 'Prediction', 'What you’re likely to use on the days ahead.'],
+    ]);
     return {
       heading: weekHeading(w),
       dates: weekDates(w),
-      body: chart({ cols, top, x, kind: 'week' }) + (split ? `<p class="sess-key">${both('Blocks are 5-hour sessions. Stronger colour = fuller.', 'Blocks: 5-hour sessions')}</p>` : ''),
+      body: `<div>${chart({ cols, top, x, kind: 'week' })}${key}</div>`,
       card: card([
-        totalLine(whole(w.total), w.current ? 'of the weekly limit used' : 'of the weekly limit used that week', 'used'),
+        totalLine(whole(w.total), w.current ? 'used this week' : 'used that week'),
         forecastLine(w),
       ]),
     };
@@ -227,14 +246,19 @@
       const r = Math.min(1, (w.end - d.day) / DAY);
       return { l, w: Math.max(0, r - l) };
     });
+    const key = chartKey([
+      cols.some((c) => c.h > 0 && c.cls !== 'pred') && [`bar ${d.today ? 'today' : 'past'}`, 'Used', 'How much of the weekly limit was used in that hour.'],
+      bands.length && ['band', 'Session', 'The shaded hours are your 5-hour sessions.'],
+      cols.some((c) => c.cls === 'pred' && c.h > 0) && ['bar pred', 'Prediction', 'What you usually use in that hour.'],
+    ]);
     const heading = d.today ? 'Today' : d.offset === 1 ? 'Yesterday' : weekday(d.day);
     return {
       heading,
       dates: [date(d.day), date(d.day)],
-      body: chart({ cols, top, x, bands, kind: 'day' }),
+      body: `<div>${chart({ cols, top, x, bands, kind: 'day' })}${key}</div>`,
       card: card([
         // At the limit, lead with that and when it resets (as Week does), not with today's 0%.
-        atLimit ? totalLine('100%', 'of the weekly limit used', 'used') : totalLine(pct(d.total) || '0%', d.today ? 'of the weekly limit used today' : 'of the weekly limit used that day', 'used'),
+        atLimit ? totalLine('100%', 'used this week') : totalLine(pct(d.total) || '0%', 'of the weekly limit'),
         atLimit ? forecastLine(week) : '',
       ]),
     };
@@ -246,7 +270,7 @@
     const empty = (text) => ({
       ...head,
       body: chart({ cols: w.slots.map(() => ({ h: null, cls: 'none' })), top: 10, x, kind: 'week' }),
-      card: card([line(text, text, 'muted')]),
+      card: card([line(text, '', 'muted')]),
     });
     if (!m) return empty('Reading Claude Code’s files on this computer…');
     if (!m.total) return empty('No Claude Code replies on this computer in this week.');
@@ -264,9 +288,9 @@
       return { h: tot / top, parts, tip: `${date(d.start)} · ${pct(tot)} of the week’s tokens\n${used.map((p) => `${p.md.name} ${pct(p.v)}`).join(', ')}` };
     });
     const legend = m.models
-      .map((md, i) => `<div class="stat"><span class="label"><i class="swatch ${shade(md, i)}"></i>${esc(md.name)}</span><span class="value">${esc(pct(md.share))}</span></div>`)
+      .map((md, i) => `<span class="stat"><span class="label"><i class="swatch ${shade(md, i)}"></i>${esc(md.name)}</span><span class="value">${esc(pct(md.share))}</span></span>`)
       .join('');
-    return { ...head, body: chart({ cols, top, x, kind: 'week models' }), card: card([`<div class="stats">${legend}</div>`]) };
+    return { ...head, body: chart({ cols, top, x, kind: 'week models' }), card: card([`<span class="stats">${legend}</span>`]) };
   }
 
   // ---------- page ----------
@@ -305,14 +329,6 @@
     return `<p class="updated ${old ? 'old' : ''}" aria-live="polite">Updated ${esc(ago(u.fetchedAt))}${esc(note)}</p>`;
   }
 
-  /** Opens the dashboard's Usage page: the figures, tokens and projects are there. */
-  const details = () => `
-        <button type="button" class="dash-card" data-act="details">
-          <span class="dash-card-icon">${icon('usage')}</span>
-          <span class="dash-card-text"><b>Open the Usage dashboard</b><small>${both('More details: tokens, projects, sessions', 'More details')}</small></span>
-          ${chevron('right')}
-        </button>`;
-
   function render() {
     const a = state.account;
     if (!state.anySignedIn && (!a || !a.signedIn)) {
@@ -350,9 +366,8 @@
           ${nav}
         </div>
         ${v.body}
-        ${v.card}
-        ${details()}
-        ${updated()}
+        <div class="hist-foot">${v.card}
+        ${updated()}</div>
       </div>`;
     // Sizes go through the CSSOM because the webview's CSP blocks inline style attributes.
     app.querySelectorAll('[data-h]').forEach((el) => (el.style.height = `${Math.max(0, Math.min(1, Number(el.dataset.h))) * 100}%`));
