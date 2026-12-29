@@ -16,7 +16,9 @@
   };
   const info = (text) => `<span class="info" tabindex="0" role="note" aria-label="${esc(text)}"><span class="i sm" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none">${(window.ICONS || {}).info || ''}</svg></span><span class="tipbox">${esc(text)}</span></span>`;
   const nothing = (text) => `<p class="ub-none">${text}</p>`;
-  const NO_TOKENS = 'No tokens on this computer in this time. Use on other computers and on claude.ai counts towards the limits only.';
+  const NO_TOKENS = 'No tokens on this computer in this time.';
+  /** Under Tokens: whose numbers these are. The limits come from Claude and count everything; tokens come from files here. */
+  const onlyHere = (limits) => `<p class="ub-here"><svg class="i xs" viewBox="0 0 16 16" fill="none" aria-hidden="true">${window.ICONS.info || ''}</svg><span><b>This computer only.</b> Claude has no official way to get these numbers from your other computers or claude.ai.${limits ? ' Your limits above count your use everywhere.' : ''}</span></p>`;
 
   /** Both limits as they are now: { p, reset, live } or null when this account has none saved. */
   function limitsNow(d) {
@@ -329,6 +331,7 @@
     return `
       ${limits(d, Math.min(ui.i, Math.max(0, d.weeks.length - 1)), chart)}
       <div class="ub-bar-row"><h2 class="ub-h">Tokens</h2>${U.chips('ub-range', U.RANGES, ui.range, 'Time shown')}</div>
+      ${onlyHere(d.limits.length)}
       <div class="ub-tiles" role="group" aria-label="Number shown">${tiles}</div>
       <div class="ub-row wide">
         ${U.card('', `${M.label}${suffix} ${info(M.tip)}`, `

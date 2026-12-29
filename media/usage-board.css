@@ -44,6 +44,10 @@ body.dashboard.vscode-light .ub, body.dashboard.vscode-light .uc-tip { --lilac: 
 .ub-now b { font-size: 13px; font-weight: 600; }
 .ub-now p, .ub-sub { color: var(--muted); font-size: 11px; line-height: 16px; }
 .ub-sub { padding-top: 10px; }
+/* Information only, so blue in the theme's own shade, like the notes in Claude settings. */
+.ub-here { --info: var(--vscode-editorInfo-foreground, #3794ff); display: flex; gap: 8px; padding: 8px 12px; border: 1px solid color-mix(in srgb, var(--info) 55%, transparent); border-radius: 8px; background: color-mix(in srgb, var(--info) 12%, transparent); color: var(--ink); font-size: 12px; line-height: 17px; }
+.ub-here .i { flex: none; width: 18px; height: 18px; color: var(--info); }
+.ub-here b { font-weight: 600; }
 .uc.ring { flex: none; width: 88px; height: 88px; }
 .ub-weekrow { display: grid; flex: 1; grid-template-columns: 112px minmax(0, 1fr); align-items: stretch; gap: 16px; }
 .ub-weekchart { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
