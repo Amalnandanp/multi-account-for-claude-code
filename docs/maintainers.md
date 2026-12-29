@@ -4,7 +4,7 @@ Detail that is needed now and then, kept out of `CLAUDE.md` so that file stays s
 
 ## Design source
 - Figma file `j1jhUcEbNLhHWbBHQtZVty` (use only this one; the older `ZJV402aekdXc5VNVjc57mV` is out of date). Pages: 00 Cover & style guide (brand, the `Sidebar colour` variables with Dark/Light modes, `Sidebar/` text styles, UI elements), 01 Product (current screens, one board per sidebar section with its flows, and the status bar), 02 README & store media (banner and feature images, one stage per board), 03 Version log, 99 Archive & work area.
-- The plan badge glyphs are the `icon/plan-*` frames inside the `Plan badge` symbols (12 px, exported as `media/icons/plan-*.svg`); `scripts/build-icons.js` (`npm run icons`) rebuilds `media/icons.js` from `media/icons/*.svg` and scales icons that are not 16 px into the shared 16 px viewBox.
+- The plan badge glyphs are the `icon/plan-*` frames inside the `Plan badge` symbols (12 px, 0.7 px lines, exported as `media/icons/plan-*.svg`, shown at 14 px on the card and 13 px in the hover card); `scripts/build-icons.js` (`npm run icons`) rebuilds `media/icons.js` from `media/icons/*.svg` and scales icons that are not 16 px into the shared 16 px viewBox.
 - Avatars and plan badges are monochrome, as in the Figma design.
 
 ## Names and stores

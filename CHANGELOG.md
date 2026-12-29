@@ -2,6 +2,11 @@
 
 All notable changes to Account Hub for Claude Code (formerly Account Hub for Claude, and Account Switcher for Claude). Each release groups its changes under **New features**, **Design and usability**, **Fixes**, **Security and privacy** and **Under the hood**.
 
+## 2.22.3 — 2026-12-29
+
+### Design and usability
+- The plan icons (Free, Pro, Max, Ultra, Team and Enterprise) have thinner lines and are slightly bigger, so their details show at a small size.
+
 ## 2.22.2 — 2026-12-29
 
 ### Design and usability
