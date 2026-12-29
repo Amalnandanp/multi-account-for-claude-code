@@ -2850,12 +2850,12 @@ function hoverCard(acc, info, limits, footer) {
   const parts = [avatarSvg(initialsOf(acc.label), AVATAR_STYLES[t.theme], 24).replace('<svg ', '<svg x="0" y="2" ')];
 
   const plan = info.plan ? clip(info.plan, 12) : '';
-  const pill = plan ? Math.ceil(planTextWidth(plan, 10) * 1.06 + 32) : 0;
+  const pill = plan ? Math.ceil(planTextWidth(plan, 10) * 1.06 + 33) : 0;
   if (plan) {
     const glyph = PLAN_ICON_NAMES[plan.toLowerCase()];
     parts.push(
       `<rect x="${W - pill}" y="4" width="${pill}" height="19" rx="9.5" fill="${t.soft}"/>`,
-      glyph ? iconSvg(glyph, W - pill + 8, 8, 11, t.softInk) : '',
+      glyph ? iconSvg(glyph, W - pill + 7, 7, 13, t.softInk) : '',
       svgText(W - 9, 17.2, 10, plan, t.softInk, 600, 'end')
     );
   }

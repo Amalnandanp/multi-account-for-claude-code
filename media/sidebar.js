@@ -56,7 +56,7 @@
   const planBadge = (plan) => {
     if (!plan) return '';
     const name = PLAN_ICONS[plan.toLowerCase()];
-    const glyph = name && ICONS[name] ? icon(name, 'xs') : '';
+    const glyph = name && ICONS[name] ? icon(name, 'sm') : '';
     return `<span class="badge ${glyph ? '' : 'plain'}">${glyph}${esc(plan)}</span>`;
   };
 
