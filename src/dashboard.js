@@ -17,6 +17,7 @@ const SECTIONS = [
   { id: 'skills', label: 'Skills', icon: 'sparkle' },
   { id: 'connectors', label: 'Connectors', icon: 'plug' },
   { id: 'plugins', label: 'Plugins', icon: 'package' },
+  { id: 'rules', label: 'Rules & instructions', icon: 'book' },
   { id: 'claude', label: 'Claude settings', icon: 'toggles' },
   // At the bottom of the menu, for the extension itself: no account picker, and they show without an account too.
   { id: 'extension', label: 'Extension settings', icon: 'settings', foot: true },

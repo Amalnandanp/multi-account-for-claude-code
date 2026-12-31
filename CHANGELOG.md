@@ -2,6 +2,22 @@
 
 All notable changes to Account Hub for Claude Code (formerly Account Hub for Claude, and Account Switcher for Claude). Each release groups its changes under **New features**, **Design and usability**, **Fixes**, **Security and privacy** and **Under the hood**.
 
+## 2.26.0 — 2026-12-31
+
+### New features
+- **Rules & instructions**: a new page in the dashboard for what tells Claude how to work. Your account is on the left and the open project on the right, in four tabs:
+  - **Instructions**: the `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and extra files Claude reads, how long each one is, and a mark on files that are too long. **Open** shows the file in the editor.
+  - **Rules**: what Claude may always do, must ask about, or may never do. The open project's rules show here too.
+  - **Hooks**: the commands Claude Code runs by itself, and when.
+  - **Agents**: the helpers Claude can hand a job to, with their model and tools.
+- **Risky rules are marked.** A rule under **Always allowed** that lets nearly anything run says **Too wide**, and one that also covers a step that is hard to undo, such as a force push, says **Can do harm**. Each mark has the reason, and you can remove the rule, pick **Ask each time**, or **Keep it**. Only common risks are checked.
+
+### Design and usability
+- The permission rules moved from **Claude settings** to **Rules & instructions**. **Claude settings** says how many there are and links to them.
+
+### Security and privacy
+- A project's files are only read and opened, never changed. A hook that sends to a website shows only the website's name, because the address can hold a key.
+
 ## 2.25.0 — 2026-12-31
 
 ### Design and usability

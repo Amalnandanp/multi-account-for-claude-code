@@ -1061,6 +1061,40 @@ button.cs-setup-btn { cursor: pointer; }
   .cs-foot { padding: 0 16px 16px; }
 }
 
+/* ---------- Rules & instructions (media/rules.js), in the cards and rows of Claude settings ---------- */
+.ri .cs-cols { padding-top: 4px; }
+.ri-says { margin: 0; padding: 0 24px 8px; color: var(--muted); font-size: 12px; line-height: 18px; }
+.ri .ri-off { margin: 0; padding: 0 24px 8px; }
+.ri-side-head { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.ri-side-head > div { min-width: 0; }
+.ri-side-head h2 { overflow: hidden; font-size: 13px; font-weight: 600; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
+.ri-side-ico { display: inline-flex; flex: none; color: var(--lilac-text); }
+.ri .ri-row { align-items: center; gap: 12px; padding: 8px 14px; }
+.ri-text { flex: 1; min-width: 0; }
+.ri-text h4 { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin: 0; font-size: 12px; font-weight: 500; line-height: 18px; overflow-wrap: anywhere; }
+.ri-text p { margin: 0; overflow-wrap: anywhere; }
+.ri-num { white-space: nowrap; }
+.ri-lists { padding: 12px 14px; }
+.ri .cs-rules-list li { display: block; padding: 3px 4px 3px 8px; }
+.ri .cs-rules-list li.ri-risky { padding-bottom: 6px; }
+.ri-line { display: flex; align-items: center; gap: 8px; min-height: 20px; }
+.ri-rule { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ri-why { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; padding-right: 8px; }
+.ri-why p { flex: 1 0 100%; }
+.ri-why .link, .ri-line .link { font-size: 11px; }
+.ri-mark { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 0 7px; border: 1px solid color-mix(in srgb, currentColor 60%, transparent); border-radius: 8px; color: var(--muted); font-size: 10px; font-weight: 500; line-height: 15px; white-space: nowrap; }
+.ri-mark.harm { color: var(--full-warm); }
+.ri-mark.wide { color: var(--full-max); }
+.ri-dot { width: 6px; height: 6px; margin-left: 5px; border-radius: 50%; background: var(--full-warm); }
+.ri-files { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ri-none { padding: 14px; color: var(--muted); font-size: 12px; line-height: 18px; }
+.ri-none p { margin: 0; }
+.ri-none b { color: var(--ink); font-weight: 500; }
+.ri-fail { margin: 0; padding: 12px 14px; font-size: 12px; line-height: 18px; }
+@media (max-width: 640px) {
+  .ri-says, .ri .ri-off { padding-right: 16px; padding-left: 16px; }
+}
+
 /* ---------- Extension settings (media/settings-pages.js), in the cards and rows of Claude settings ---------- */
 .es { padding: 4px 0 24px; }
 .es .cs-cols { padding-top: 0; }

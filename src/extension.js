@@ -19,6 +19,7 @@ const { createConnectorsSection } = require('./connectors-section');
 const { pluginIcons, accountPlugins, createWatcher, pluginTargets } = require('./skills');
 const { createPluginsSection } = require('./plugins-section');
 const { createClaudeSettingsSection } = require('./claude-settings-section');
+const { createRulesSection } = require('./rules-section');
 const { createModelGuide } = require('./model-guide');
 const { createPanelMode } = require('./panel-mode');
 const { createPlugins } = require('./plugins');
@@ -3274,6 +3275,19 @@ function activate(context) {
       },
     },
   });
+  // Rules & instructions section: CLAUDE.md files, permission rules, hooks and agents of the picked account and the open project.
+  const rulesSection = createRulesSection({
+    host: {
+      home: HOME,
+      projectFolder: () => openFolders()[0] || '',
+      state: context.globalState,
+      openFile: (file) => vscode.commands.executeCommand('vscode.open', vscode.Uri.file(file)),
+      changed: () => {
+        if (dashboard.section === 'rules') dashboard.load('rules');
+      },
+    },
+  });
+  context.subscriptions.push(rulesSection, dashboard.registerSection('rules', rulesSection, 'rules.js'));
   showTips = async () => {
     claudeSettingsSection.showTips();
     await vscode.commands.executeCommand('claudeMultiAccount.openDashboard', 'claude');

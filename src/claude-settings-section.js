@@ -1,13 +1,12 @@
 // Claude settings section of the dashboard: what a person can set in a Claude Code chat, for the picked account, saved in
 // that account's own `<config folder>/settings.json` (src/claude-settings.js knows each setting, src/skill-overrides.js
-// writes the file). Buttons send a setting's id and one of its choices, or a rule that is in the file; never a path.
+// writes the file). Buttons send a setting's id and one of its choices, never a path.
 //
 //   settings:set, settings:reset                one setting; Undo (settings:undo) puts back what the last change replaced
 //   settings:reset-all { scope }                Reset to default: the Everyday choices, or every setting ('all')
 //   settings:setup { id }                       a setup: model, planner, helpers, effort and starting mode at once
 //   settings:setup-save, settings:setup-remove  the person's own setups, kept by this extension for every account
 //   settings:advice-open, settings:tips-read the advice from the Claude docs (src/model-guide.js)
-//   settings:rule-add, settings:rule-remove     permission rules
 //   settings:open                               opens the account's settings file
 //
 // A project's settings win over the account's, so a setting the open project changes says so; managed settings lock it.
@@ -15,24 +14,15 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { SettingsFileError, readSettingsFile, updateSettingsFile } = require('./skill-overrides');
+const { readSettingsFile, updateSettingsFile } = require('./skill-overrides');
+const { FAIL, READ_FAIL, createSettingsEdits } = require('./settings-edits');
+const { riskOf } = require('./rule-risks');
 const { MODELS, createContextSizes } = require('./context-size');
 const { managedDir } = require('./skills');
 const { modelName } = require('./history');
 const cs = require('./claude-settings');
 const { dayOf } = require('./model-guide');
 
-const FAIL = {
-  'not-json': "The settings file isn't valid JSON, so nothing was changed. Open the file to fix it, then select Refresh.",
-  'no-access': "The settings file can't be changed: this computer doesn't allow it.",
-  'bad-value': 'The settings file has something unexpected in this place, so nothing was changed. Open the file to look at it.',
-};
-const READ_FAIL = {
-  'not-json': "This account's settings file isn't valid JSON, so Claude Code can't read it either. Open the file to fix it, then select Refresh.",
-  'no-access': "This account's settings file can't be read: this computer doesn't allow it.",
-};
-const LIST_NAMES = { allow: 'Always allowed', ask: 'Always ask', deny: 'Never' };
-const BAD_RULE = { site: 'Write a website such as github.com.', own: 'Write a rule such as WebSearch or Bash(npm run *).' };
 const MAX_SETUPS = 10;
 /** Claude Code's own choices, always the first setup. */
 const PLAIN = { id: 'default', title: 'Default', about: 'What Claude Code picks', set: {} };
@@ -56,9 +46,8 @@ function createClaudeSettingsSection({ host, guide, watchMs = 2000, now = Date.n
   const sizes = createContextSizes({ run: (a, args) => host.run(a.real, args), signedIn: (a) => host.signedIn(a.real) });
   // The models this account can pick, with the version each short name means. It changes rarely, so it is kept for an hour.
   const models = createContextSizes({ run: (a, args, opts) => host.run(a, args, opts), signedIn: (a) => host.signedIn(a), ttl: 60 * 60 * 1000 });
-  /** account id -> { id, tone, text, undo? } */
-  const notes = new Map();
-  let noteId = 0;
+  const edits = createSettingsEdits({ fileOf });
+  const { say, change } = edits;
   /** account id -> { id, set, job }: the setup being saved. Half of it is in the file, so the page shows the setup itself. */
   const applying = new Map();
   /** account id -> the setup picked last, so its choices can be marked as recommended */
@@ -197,7 +186,10 @@ function createClaudeSettingsSection({ host, guide, watchMs = 2000, now = Date.n
   function toRow(s, value, ctx, higher) {
     const row = { id: s.id, group: s.group, kind: s.kind, label: s.label, about: s.about || '', warn: s.warn || '' };
     if (s.kind === 'rules') {
-      row.lists = cs.LISTS.map((id) => ({ id, title: LIST_NAMES[id], rules: cs.rulesOf(value, id).map((rule) => ({ rule, text: cs.ruleText(rule) })) }));
+      // The rules themselves are on the Rules & instructions page.
+      const kept = (host.state.get('rules.kept') || {})[ctx.account] || [];
+      row.count = cs.LISTS.reduce((n, id) => n + cs.rulesOf(value, id).length, 0);
+      row.check = cs.rulesOf(value, 'allow').filter((rule) => riskOf(rule) && !kept.includes(rule)).length;
       return row;
     }
     const r = s.read(value, ctx);
@@ -228,27 +220,6 @@ function createClaudeSettingsSection({ host, guide, watchMs = 2000, now = Date.n
 
   const orgSettings = async () => (managed ? quiet(path.join(managed, 'managed-settings.json')) : {});
   const settingsOf = async (acc) => cs.withChoices(await cs.ownStyles(acc.folder), guide.current().models);
-  const say = (acc, tone, text, undo) => notes.set(acc.id, { id: ++noteId, tone, text, undo });
-
-  /** Changes the file with edit(value) and keeps what it replaced, so it can be put back. `keys`: the top-level keys it may touch. */
-  async function change(acc, keys, edit, done) {
-    let before;
-    let after;
-    try {
-      const r = await updateSettingsFile(fileOf(acc), (value) => {
-        const next = edit(value);
-        if (!next) return value;
-        before = keys.map((k) => value[k]);
-        after = keys.map((k) => next[k]);
-        return next;
-      });
-      if (r.changed) say(acc, 'ok', done, { keys, before, after });
-      return r.changed;
-    } catch (e) {
-      say(acc, 'error', FAIL[e instanceof SettingsFileError ? e.reason : e.message] || "The change couldn't be saved.");
-      return false;
-    }
-  }
 
   async function setTo(acc, m) {
     const s = (await settingsOf(acc)).find((x) => x.id === m.id);
@@ -264,7 +235,7 @@ function createClaudeSettingsSection({ host, guide, watchMs = 2000, now = Date.n
     const label = labelOf(s, { id }, own);
     const text = s.id === 'advisor' && id === cs.DEFAULT ? `The advisor is now off for ${acc.label}.` : id === cs.DEFAULT ? `${s.label} is back to Claude Code's default for ${acc.label}.` : `${s.label} is now ${label} for ${acc.label}.`;
     await change(acc, keys, (value) => s.write(value, id, ctx), text);
-    if (s.id === 'mode' && host.panelMode && (notes.get(acc.id) || {}).tone !== 'error') await host.panelMode.picked(acc.id);
+    if (s.id === 'mode' && host.panelMode && (edits.get(acc) || {}).tone !== 'error') await host.panelMode.picked(acc.id);
   }
 
   async function resetAll(acc, m) {
@@ -275,7 +246,7 @@ function createClaudeSettingsSection({ host, guide, watchMs = 2000, now = Date.n
     picked.delete(acc.id);
     const what = all ? 'All settings are' : 'The everyday choices are';
     const changed = await change(acc, keys, (value) => cs.resetAll(value, list.map((s) => s.id)), `${what} back to Claude Code's defaults for ${acc.label}.`);
-    const n = notes.get(acc.id);
+    const n = edits.get(acc);
     if (!changed && !(n && n.tone === 'error')) say(acc, 'ok', `${what} already at Claude Code's defaults.`);
   }
 
@@ -308,12 +279,12 @@ function createClaudeSettingsSection({ host, guide, watchMs = 2000, now = Date.n
       first = KEYS.map((k) => value[k]);
       return keep(value, cs.applySetup(value, s.set));
     }, `Setting up ${s.title}…`);
-    if (!saved && notes.get(acc.id) && notes.get(acc.id).tone === 'error') return;
+    if (!saved && edits.get(acc) && edits.get(acc).tone === 'error') return;
     if (s.set.mode && host.panelMode && cs.get(org, 'permissions.defaultMode') === undefined) await host.panelMode.picked(acc.id);
     if (!current()) return;
     if (s.id === PLAIN.id) picked.delete(acc.id);
     else picked.set(acc.id, s.id);
-    const mine = saved ? notes.get(acc.id) : null;
+    const mine = saved ? edits.get(acc) : null;
     if (mine) mine.undo = undefined;
     await dash.load('claude');
     // The model the saved name stands for; the first look starts the question, the second has the answer.
@@ -362,37 +333,6 @@ function createClaudeSettingsSection({ host, guide, watchMs = 2000, now = Date.n
     say(acc, 'ok', `Saved ${title}. You can use it in every account.`);
   }
 
-  function addRule(acc, m) {
-    if (!cs.LISTS.includes(m.list) || !cs.RULE_KINDS.includes(m.kind)) return;
-    const rule = cs.makeRule(m.kind, m.text);
-    if (!rule) return void say(acc, 'error', `That rule wasn't added. ${BAD_RULE[m.kind] || 'Write what it is about on one line.'}`);
-    let there = false;
-    return change(acc, ['permissions'], (v) => {
-      const next = cs.changeRule(v, m.list, rule, true);
-      there = !next;
-      return next;
-    }, `Added to ${LIST_NAMES[m.list]} for ${acc.label}: ${cs.ruleText(rule)}.`).then(() => there && say(acc, 'ok', `${LIST_NAMES[m.list]} already has that rule.`));
-  }
-
-  async function undo(acc, m) {
-    const n = notes.get(acc.id);
-    if (!n || !n.undo || n.id !== m.id) return;
-    const { keys, before, after } = n.undo;
-    let moved = false;
-    try {
-      await updateSettingsFile(fileOf(acc), (value) => {
-        moved = !same(keys.map((k) => value[k]), after);
-        if (moved) return value;
-        const next = { ...value };
-        keys.forEach((k, i) => (before[i] === undefined ? delete next[k] : (next[k] = before[i])));
-        return next;
-      });
-      say(acc, moved ? 'error' : 'ok', moved ? 'This setting changed again since, so it was left as it is.' : 'Undone.');
-    } catch (e) {
-      say(acc, 'error', FAIL[e.reason] || "The change couldn't be undone.");
-    }
-  }
-
   return {
     showTips() {
       tipsAsked = now();
@@ -401,8 +341,7 @@ function createClaudeSettingsSection({ host, guide, watchMs = 2000, now = Date.n
       const file = fileOf(acc);
       const project = projectFiles(acc);
       watch([file, ...project]);
-      const note = notes.get(acc.id);
-      const data = { note: note ? { id: note.id, tone: note.tone, text: note.text, undo: !!note.undo } : null };
+      const data = { note: edits.note(acc) };
       let value;
       try {
         ({ value } = await readSettingsFile(file));
@@ -432,7 +371,7 @@ function createClaudeSettingsSection({ host, guide, watchMs = 2000, now = Date.n
       // The same choices in another starting mode, which is set further down the page.
       const near = unmatched && setups.find((s) => cs.fits(value, { ...s.set, mode: ((value || {}).permissions || {}).defaultMode }, ctx));
       const guided = active || setups.find((s) => s.id === picked.get(acc.id));
-      const rows = settings.filter((s) => !s.hidden || !s.hidden(value)).map((s) => toRow(s, value, { ...ctx, modelState: m.state }, higher));
+      const rows = settings.filter((s) => !s.hidden || !s.hidden(value)).map((s) => toRow(s, value, { ...ctx, modelState: m.state, account: acc.id }, higher));
       const by = (id) => rows.find((r) => r.id === id);
       addModels(acc, rows);
       const plain = addMeanings(acc, value, rows, m, higher);
@@ -469,13 +408,6 @@ function createClaudeSettingsSection({ host, guide, watchMs = 2000, now = Date.n
           break;
         case 'settings:panel-mode':
           if (host.panelMode) await host.panelMode.take(acc.id);
-          break;
-        case 'settings:rule-add':
-          await addRule(acc, m);
-          break;
-        case 'settings:rule-remove':
-          if (!cs.LISTS.includes(m.list) || typeof m.rule !== 'string') return;
-          await change(acc, ['permissions'], (v) => cs.changeRule(v, m.list, m.rule, false), `Removed from ${LIST_NAMES[m.list]} for ${acc.label}: ${cs.ruleText(m.rule)}.`);
           break;
         case 'settings:reset-all':
           await resetAll(acc, m);
@@ -516,10 +448,10 @@ function createClaudeSettingsSection({ host, guide, watchMs = 2000, now = Date.n
           return url ? host.openUrl(url) : undefined;
         }
         case 'settings:undo':
-          await undo(acc, m);
+          await edits.undo(acc, m.id);
           break;
         case 'settings:note-close':
-          notes.delete(acc.id);
+          edits.close(acc);
           return;
         case 'settings:open':
           return host.openFile(fileOf(acc));
@@ -532,7 +464,7 @@ function createClaudeSettingsSection({ host, guide, watchMs = 2000, now = Date.n
     /** The dashboard tab closed. */
     onClose() {
       unwatch();
-      notes.clear();
+      edits.clear();
     },
     dispose: unwatch,
     pending: () => Promise.all([sizes.pending(), models.pending()]),

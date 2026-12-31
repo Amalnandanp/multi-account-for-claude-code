@@ -1,0 +1,222 @@
+// What tells Claude how to work, read from an account's folder and from the open project: instruction files (CLAUDE.md,
+// CLAUDE.local.md, AGENTS.md and the rules folder), hooks and agents. Read only. Each entry has the `file` it comes from,
+// which stays in the extension; the page gets names and texts. Run: npm test
+'use strict';
+const fsp = require('fs').promises;
+const path = require('path');
+const { parseFrontmatter } = require('./skills');
+
+/** Claude Code follows longer files less well (its docs), and warns at start-up over this many characters. */
+const LONG = { lines: 200, chars: 40000 };
+const LIMITS = { bytes: 4 * 1024 * 1024, depth: 6, files: 300, parents: 40 };
+
+const byName = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+async function readFile(file) {
+  try {
+    const st = await fsp.stat(file);
+    if (!st.isFile() || st.size > LIMITS.bytes) return null;
+    return (await fsp.readFile(file, 'utf8')).replace(/^\ufeff/, '');
+  } catch {
+    return null;
+  }
+}
+/** The .md files in a folder and its subfolders, each real folder once. */
+async function mdFiles(dir) {
+  const out = [];
+  const seen = new Set();
+  async function walk(d, depth) {
+    let list;
+    try {
+      const real = await fsp.realpath(d);
+      if (seen.has(real)) return;
+      seen.add(real);
+      list = await fsp.readdir(d, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of list.sort((a, b) => byName(a.name, b.name))) {
+      if (out.length >= LIMITS.files) return;
+      const f = path.join(d, e.name);
+      const st = e.isSymbolicLink() ? await fsp.stat(f).catch(() => null) : e;
+      if (!st) continue;
+      if (st.isDirectory()) {
+        if (depth < LIMITS.depth) await walk(f, depth + 1);
+      } else if (/\.md$/i.test(e.name)) out.push(f);
+    }
+  }
+  await walk(dir, 0);
+  return out;
+}
+
+const lineCount = (text) => (text === '' ? 0 : text.replace(/\r?\n$/, '').split('\n').length);
+/** The files a text takes in with @path (not in code), as Claude Code reads them: next to the file, or from the home folder. */
+async function imported(file, text, home) {
+  const plain = text.replace(/^(```|~~~)[\s\S]*?^\1/gm, '').replace(/`[^`\n]*`/g, '');
+  const names = new Set([...plain.matchAll(/(?:^|\s)@((?:\\ |[^\s\\])+)/g)].map((m) => m[1].replace(/\\ /g, ' ')));
+  const out = [];
+  for (const n of [...names].slice(0, 50)) {
+    const f = n.startsWith('~/') ? path.join(home, n.slice(2)) : path.resolve(path.dirname(file), n);
+    const st = await fsp.stat(f).catch(() => null);
+    if (st && st.isFile()) out.push(f);
+  }
+  return out;
+}
+async function entry(file, kind, home, more) {
+  const text = await readFile(file);
+  if (text === null) return null;
+  const lines = lineCount(text);
+  const imports = await imported(file, text, home);
+  return { file, name: path.basename(file), kind, lines, long: lines > LONG.lines ? 'lines' : text.length > LONG.chars ? 'chars' : '', imports: imports.length, uses: imports, ...more };
+}
+async function ruleFiles(dir, home, more) {
+  const out = [];
+  for (const file of await mdFiles(dir)) {
+    const e = await entry(file, 'extra', home, more);
+    if (e) out.push({ ...e, name: path.relative(dir, file).split(path.sep).join('/'), paths: parseFrontmatter((await readFile(file)) || '').fields.paths || [] });
+  }
+  return out;
+}
+
+/** The instruction files of an account: its CLAUDE.md, its rules folder, and the organization's. */
+async function accountInstructions(folder, { home, managed }) {
+  const main = await entry(path.join(folder, 'CLAUDE.md'), 'main', home);
+  const org = managed ? await entry(path.join(managed, 'CLAUDE.md'), 'main', home, { org: true }) : null;
+  return [org, main, ...(await ruleFiles(path.join(folder, 'rules'), home))].filter(Boolean).map(({ uses, ...e }) => e);
+}
+
+/** The open folder and every folder above it, nearest first, without the top of the disk. */
+function above(folder) {
+  const out = [];
+  let d = path.resolve(folder);
+  for (let k = 0; k < LIMITS.parents && path.dirname(d) !== d; k++) {
+    out.push(d);
+    d = path.dirname(d);
+  }
+  return out;
+}
+
+/**
+ * The instruction files Claude reads for a project when a chat starts: those in the folder first, then those in the
+ * folders above it (`from`: that folder's name). AGENTS.md is read only when there is no CLAUDE.md, or through one.
+ */
+async function projectInstructions(folder, { home }) {
+  const files = [];
+  const agents = [];
+  for (const [i, dir] of above(folder).entries()) {
+    const from = i ? { from: path.basename(dir) } : {};
+    const add = async (list, rel, kind) => {
+      const e = await entry(path.join(dir, ...rel.split('/')), kind, home, { ...from, ...(rel.includes('/') && { name: rel }) });
+      if (e) list.push(e);
+    };
+    await add(files, 'CLAUDE.md', 'main');
+    // The home folder's .claude belongs to the default account.
+    if (dir !== path.resolve(home)) await add(files, '.claude/CLAUDE.md', 'main');
+    await add(files, 'CLAUDE.local.md', 'local');
+    await add(agents, 'AGENTS.md', 'agents');
+    if (dir !== path.resolve(home)) files.push(...(await ruleFiles(path.join(dir, '.claude', 'rules'), home, from)));
+  }
+  const own = files.some((f) => f.kind !== 'extra');
+  const through = new Set(files.flatMap((f) => f.uses));
+  for (const a of agents) a.read = through.has(a.file) ? 'through' : own ? 'no' : 'yes';
+  const near = (l) => l.filter((f) => !f.from);
+  const far = (l) => l.filter((f) => f.from);
+  return [...near(files), ...near(agents), ...far(files), ...far(agents)].map(({ uses, ...e }) => e);
+}
+
+// ---------- hooks ----------
+/** When a hook runs, in plain words; an event this doesn't know shows by its own name. */
+const EVENTS = {
+  SessionStart: 'When a chat starts',
+  SessionEnd: 'When a chat ends',
+  Setup: 'When Claude Code is set up',
+  UserPromptSubmit: 'When you send a message',
+  UserPromptExpansion: 'When you run a /command',
+  PreToolUse: 'Before Claude uses a tool',
+  PermissionRequest: 'When Claude asks for permission',
+  PermissionDenied: 'When auto mode says no',
+  PostToolUse: 'After Claude used a tool',
+  PostToolUseFailure: 'After a tool failed',
+  Notification: 'When Claude Code notifies you',
+  SubagentStart: 'When an agent starts',
+  SubagentStop: 'When an agent finishes',
+  TaskCreated: 'When a task is added',
+  TaskCompleted: 'When a task is done',
+  Stop: 'When Claude finishes',
+  StopFailure: 'When Claude stops on an error',
+  InstructionsLoaded: 'When an instruction file is read',
+  ConfigChange: 'When a settings file changes',
+  CwdChanged: 'When the folder changes',
+  FileChanged: 'When a watched file changes',
+  WorktreeCreate: 'When a worktree is made',
+  WorktreeRemove: 'When a worktree is removed',
+  PreCompact: 'Before a long chat is shortened',
+  PostCompact: 'After a long chat was shortened',
+  PreModelSwitch: 'Before the model changes',
+  PostModelSwitch: 'After the model changed',
+};
+/** Events whose hooks can stop what is about to happen. */
+const CAN_STOP = new Set(['PreToolUse', 'UserPromptSubmit', 'PreCompact', 'ConfigChange', 'TaskCreated', 'TaskCompleted', 'PreModelSwitch']);
+const isObject = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
+const line = (x, max = 200) => {
+  const t = typeof x === 'string' ? x.replace(/[\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim() : '';
+  return t.length > max ? `${t.slice(0, max - 1)}…` : t;
+};
+/** What one hook does. An address shows only its website, since the rest can hold a key. */
+function hookRuns(h) {
+  if (h.type === 'http') {
+    try {
+      return `Sends it to ${new URL(h.url).host}`;
+    } catch {
+      return 'Sends it to a website';
+    }
+  }
+  if (h.type === 'prompt') return `Asks a model: ${line(h.prompt)}`;
+  if (h.type === 'agent') return `Asks an agent: ${line(h.prompt)}`;
+  if (h.type === 'mcp_tool') return `Uses ${line(h.tool, 60) || 'a tool'}${h.server ? ` from ${line(h.server, 60)}` : ''}`;
+  const args = Array.isArray(h.args) ? h.args.filter((a) => typeof a === 'string') : [];
+  return `Runs: ${line([h.command, ...args].filter(Boolean).join(' ').replace(/["']?\$\{?CLAUDE_PROJECT_DIR\}?["']?\//g, ''))}`;
+}
+/** The hooks in one settings object, in the order they are written. */
+function hooksOf(settings) {
+  const out = [];
+  const all = isObject(settings) && isObject(settings.hooks) ? settings.hooks : {};
+  for (const [event, groups] of Object.entries(all)) {
+    for (const g of Array.isArray(groups) ? groups : []) {
+      if (!isObject(g)) continue;
+      const only = line(g.matcher, 80);
+      for (const h of Array.isArray(g.hooks) ? g.hooks : []) if (isObject(h)) out.push({ when: Object.prototype.hasOwnProperty.call(EVENTS, event) ? EVENTS[event] : line(event, 60), only: only === '*' ? '' : only, runs: hookRuns(h), canStop: CAN_STOP.has(event) });
+    }
+  }
+  return out;
+}
+
+// ---------- agents ----------
+const toolList = (v) => (Array.isArray(v) ? v : typeof v === 'string' ? v.split(',') : []).map((x) => line(String(x), 60)).filter(Boolean);
+/** The agents in a folder. One without a name or a description is `skipped`, as Claude Code does. */
+async function agentsIn(dir, more) {
+  const out = [];
+  for (const file of await mdFiles(dir)) {
+    const text = await readFile(file);
+    if (text === null) continue;
+    const { fields, raw, error } = parseFrontmatter(text);
+    // A note without a header beside the agents isn't one.
+    if (!error && !Object.keys(raw).length) continue;
+    const name = line(fields.name, 256);
+    const skipped = error ? "Claude Code can't read its header, so it isn't used." : !name ? "It has no name, so Claude Code doesn't use it." : !fields.description ? "It has no description, so Claude Code doesn't use it." : '';
+    out.push({ file, name: name || path.basename(file), about: line(fields.description, 300), model: line(fields.model, 60), tools: toolList(raw.tools), skipped, ...more });
+  }
+  return out;
+}
+/** Marks the agents another one with the same name replaces: lists go from the one that wins to the one that loses. */
+function markSame(lists) {
+  const seen = new Set();
+  for (const list of lists) {
+    for (const a of list) {
+      if (a.skipped) continue;
+      if (seen.has(a.name)) a.hidden = true;
+      seen.add(a.name);
+    }
+  }
+}
+
+module.exports = { LONG, accountInstructions, projectInstructions, hooksOf, agentsIn, markSame, above };

@@ -108,7 +108,7 @@ History starts when you install the extension and is kept for 10 weeks. While yo
 
 ![The dashboard's Skills section. The list shows each skill with its runs, when it last ran and a state menu, grouped into Project, Design plugin and Personal, beside the details of deploy-check, with Create skill and Discover skills buttons at the top. Next to it, Discover skills with search results for changelog, their installs and stars and an Install button, and the Share skills table with Work and Personal: Has it, Copy here and Different copy. Handwritten notes: every skill your account can use, see how often each one runs, switch any skill on or off, find new skills and install them, copy a skill to your other account.](images/readme/feature-dashboard.webp)
 
-Click **Open Dashboard** under your accounts to open Account Hub in an editor tab. It has **Usage** (above), **Skills**, **Connectors**, **Plugins** and **Claude settings**. With two or more accounts, pick one at the top to see its page.
+Click **Open Dashboard** under your accounts to open Account Hub in an editor tab. It has **Usage** (above), **Skills**, **Connectors**, **Plugins**, **Rules & instructions** and **Claude settings**. With two or more accounts, pick one at the top to see its page.
 
 **Skills**
 
@@ -141,6 +141,16 @@ Click **Open Dashboard** under your accounts to open Account Hub in an editor ta
 - **Turn off, update, uninstall:** All three are in a plugin's details. Uninstalling first says what goes with it. Plugins from claude.ai are managed there.
 - **Discover plugins:** Search the plugins Claude Code can install, or start with **Most installed**. See who made a plugin and what's inside, then install it for the account or only the open project.
 
+**Rules & instructions**
+
+What tells Claude how to work, with your account on one side and the open project on the other.
+
+- **Instructions:** The `CLAUDE.md` and other files Claude reads, with a mark on files that are too long.
+- **Rules:** Permission rules in plain words: **Always allowed**, **Always ask** and **Never**. Rules that allow more than you may want are marked **Too wide** or **Can do harm**, with the reason. Only common risks are checked.
+- **Hooks and agents:** The commands Claude Code runs by itself, and the helpers Claude can hand a job to.
+
+You change your account's rules on the page. A project's files open in the editor, since a team may share them.
+
 **Claude settings**
 
 ![The dashboard's Claude settings section on its Everyday tab. Quick setup lists Default, Everyday coding, Plan then build, Hard problems, Design and writing and Save my limit, with Plan, then build picked. Beside it is what that sets: main model Sonnet 5.6, planner Opus 5.6, helpers same as main, effort Default (Medium). Below, Start new chats in is set to Plan and Output style to Concise. Next to it, the permission rules in plain words, such as Run npm test under Always allowed, and the Memory and long chats settings. Handwritten notes: pick what you're working on; see and change what it sets; start every chat in Plan or Auto; say what Claude may do, in plain words; every setting in one place.](images/readme/feature-claude-settings.webp)
@@ -148,7 +158,7 @@ Click **Open Dashboard** under your accounts to open Account Hub in an editor ta
 - **Quick setup:** Pick what you are working on, such as **Everyday coding** or **Plan, then build**, and see which models and effort that sets. Change any of it, or keep your own choices with **Create your setup**.
 - **Start new chats in:** Choose the mode new chats begin with: **Manual**, **Accept edits**, **Plan** or **Auto**. It works in the Claude Code panel and in a terminal, and follows the account you switch to.
 - **Output style:** Choose how Claude answers, such as **Concise** or **Learning**. Your own styles are in the list too.
-- **All settings:** Everything else in six groups, such as memory, notifications and permission rules in plain words: **Always allowed**, **Always ask** and **Never**.
+- **All settings:** Everything else in six groups, such as memory and notifications.
 - **Changed by you:** Only what you changed. Every change has **Undo**, and **Reset to default** puts Claude Code's defaults back after a question.
 - **Claude tip:** A short, dated tip when Anthropic changes something, such as Claude's models or a usage offer. It also shows at the bottom of **Accounts**, where a click opens the whole tip here. Once you have read it here, it no longer shows there.
 
