@@ -179,7 +179,7 @@ require('../src/skill-store').get = async (url) => (fetched.push(url), { status:
   assert.strictEqual(posted.pop().type, 'tipShow');
   console.log('PASS the card: at the very bottom, escaped, hidden without a tip');
   // The last 2 days of a sign-in: the card says when it ends in the email's place, with the email in its tooltip.
-  const ends = (ms) => draw({ accounts: [{ ...now().accounts[0], signedIn: true, expired: false, duplicateOf: '', pending: '', email: 'me@example.com', endsAt: ms && Date.now() + ms }] });
+  const ends = (ms) => draw({ deps: { checked: true, cli: true, authOk: true }, accounts: [{ ...now().accounts[0], signedIn: true, expired: false, duplicateOf: '', pending: '', email: 'me@example.com', endsAt: ms && Date.now() + ms }] });
   const H = 36e5;
   for (const [ms, text] of [[47 * H, '2 days'], [25 * H, '1 day'], [5.5 * H, '5 hr'], [1.5 * H, '1 hr'], [19.5 * 6e4, '20 min']]) {
     const card = ends(ms);
