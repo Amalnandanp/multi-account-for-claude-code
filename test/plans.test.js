@@ -124,7 +124,7 @@ assert(!/5-hour|Weekly limit/.test(none) && none.includes('Usage now') && none.i
   const chat = (v, id, helper = 0) => [now, 0, 0, 0, 0, 0, v, 0, 0, 0, 0, 1, -1, id, helper];
   assert.deepStrictEqual({ ...U.chatsOf([chat(50, 0), chat(10, 0, 1), chat(30, 1), chat(10, 2), chat(900, -1)], 2) }, { chats: 3, tokens: 100, top: 90, helpers: 10 });
   assert.strictEqual(U.foldersOf(p, [used(96, -1)], 0, 'tokens'), null);
-  assert(none.includes('data-act="ub-heat"') && none.includes('Data starts'), 'the days or the hours, and where the data starts');
+  assert(/data-act="ub-heat" data-id="hours" aria-pressed="true".*data-act="ub-heat" data-id="days" aria-pressed="false"/s.test(none) && none.includes('Data starts'), 'the hours first and picked, then the days, and where the data starts');
   console.log('PASS the days of the time picked are all shown, also those without data');
 }
 console.log('PASS the Usage dashboard leaves out the sessions card on a plan without a 5-hour limit');

@@ -10,7 +10,7 @@ All notable changes to Account Hub for Claude Code (formerly Account Hub for Cla
 ### Design and usability
 - In the **Usage** dashboard, a folder inside another project is no longer listed as a project of its own: it counts for the outer project. Click the arrow after that project's name to see the folders inside it. The project then shows only what was used in its own folder. A folder with its own Git repository stays a separate project.
 - Point at a project's name to see its location, so projects with similar names are easy to tell apart. A note by the list says that it has the projects on this computer only.
-- **When you use Claude** shows every day of the last 30 or 90 days, with empty boxes for days without data and the date the data starts. **Hours** switches to the hours of the week, as before.
+- **When you use Claude** can also show every day of the last 30 or 90 days: pick **Days** next to **Hours**. Days without data are empty boxes, and the card says when the data starts.
 
 ## 2.23.1 — 2026-12-29
 

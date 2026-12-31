@@ -92,6 +92,10 @@ body.dashboard.vscode-light:not(.accent-editor) .ub, body.dashboard.vscode-light
 .ub-facts small { display: block; color: var(--muted); font-size: 11px; font-weight: 400; }
 .ub-facts.across { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 20px; margin-top: 12px; }
 .ub-facts.across small, .ub-facts dd small { display: inline; }
+/* A group of its own: one line each, without lines between them. */
+.ub-facts.boxed { padding: 5px 10px; border: 1px solid var(--line-strong); border-radius: 6px; }
+.ub-facts.boxed > div { padding: 4px 0; border-top: 0; }
+.ub-facts.boxed dd small { display: inline; }
 .uc + .ub-facts { margin-top: 10px; }
 .ub-share + .ub-facts { margin-top: 12px; }
 .ub-made { display: block; width: 100%; height: 14px; border-radius: 4px; }

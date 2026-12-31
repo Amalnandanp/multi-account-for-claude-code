@@ -249,7 +249,7 @@
   const BIG = 5;
   const LATE = ['project', 'skill', 'effort'];
   U.section('usage', 'Usage', {
-    range: '30', m: 'tokens', by: 'model', only: null, i: 0, opened: {}, heat: 'days',
+    range: '30', m: 'tokens', by: 'model', only: null, i: 0, opened: {}, heat: 'hours',
     /** ‹ › above the two limit cards. */
     week(id, d) {
       this.i = Math.max(0, Math.min(d.weeks.length - 1, this.i + (id === 'back' ? 1 : -1)));
@@ -355,12 +355,12 @@
     const some = U.chatsOf(rows, BIG);
     const few = some.chats <= BIG;
     const month = 'Known while Claude Code keeps the chat files, about 30 days.';
-    const chatFacts = !some.chats ? '' : figures([
+    const chatFacts = !some.chats ? '' : `<dl class="ub-facts boxed">${[
       fact('Average chat', `${num(some.tokens / some.chats)} <small>of ${some.chats} chat${some.chats === 1 ? '' : 's'}</small>`, `Tokens of one chat in this time. ${month}`),
       few ? fact('Biggest chat', share(U.chatsOf(rows, 1).top, some.tokens), `Its share of the tokens of all chats. ${month}`)
         : fact(`${BIG} biggest chats`, share(some.top, some.tokens), `Their share of the tokens of all chats. When it is high, a new chat for each task can save tokens. ${month}`),
       fact("Claude's helpers", share(some.helpers, some.tokens), `The share used by helper agents, which Claude starts for side tasks. ${month}`),
-    ]);
+    ].join('')}</dl>`;
     const dimName = DIMS.find(([k]) => k === ui.by)[1];
     // While the page is split by project, the small list shows the apps instead of the same projects again.
     const second = ui.by === 'project' ? 'app' : 'project';
@@ -386,7 +386,7 @@
       </div>
       ${full ? U.card('', `${dimName === 'Effort' ? 'Effort levels' : `${dimName}s`} compared`, `<div class="ub-scroll" tabindex="0" role="group" aria-label="${dimName}, compared"><table class="ub-table"><thead><tr><th>${dimName}</th><th class="t">Trend</th><th class="n">${M.label}</th><th class="s"></th><th class="n">Share</th>${compared ? '<th class="n ch">Change</th>' : ''}</tr></thead><tbody>${table}</tbody></table></div>`, `<span class="ub-hint">${ui.by === 'project' ? `${LOCAL} · ` : ''}Select a name to see only that one${late ? ` · known since ${U.md(known[0])}` : ''}</span>${late ? info('Claude Code deletes old session files. Projects, skills and effort are known from this day; earlier use shows as Not known.') : ''}`) : ''}
       ${sum ? `<div class="ub-row half">
-        ${U.card('', `When you use Claude${suffix}`, chart('heat', 'h170 grow', byDay ? { kind: 'heat', name: `${M.label} on each day ${span.name}`, ...U.days(d, rows, span.from, ui.m) } : { kind: 'heat', name: `${M.label} by weekday and hour`, rows: U.heat(rows, ui.m), ticks: [0, 6, 12, 18].map((h) => [h, U.hourName(h)]) }), `${begins ? `<span class="ub-hint">${begins}</span>` : ''}${long ? `<span class="ub-grow"></span>${U.chips('ub-heat', [['days', 'Days'], ['hours', 'Hours']], ui.heat, 'Show by')}` : ''}`)}
+        ${U.card('', `When you use Claude${suffix}`, chart('heat', 'h170 grow', byDay ? { kind: 'heat', name: `${M.label} on each day ${span.name}`, ...U.days(d, rows, span.from, ui.m) } : { kind: 'heat', name: `${M.label} by weekday and hour`, rows: U.heat(rows, ui.m), ticks: [0, 6, 12, 18].map((h) => [h, U.hourName(h)]) }), `${begins ? `<span class="ub-hint">${begins}</span>` : ''}${long ? `<span class="ub-grow"></span>${U.chips('ub-heat', [['hours', 'Hours'], ['days', 'Days']], ui.heat, 'Show by')}` : ''}`)}
         ${U.card('', `Running total${suffix}`, `${U.legend([{ name: ui.range === 'today' ? 'Today' : `Last ${ui.range} days`, cls: 'ink' }, ...(run.before.some(Boolean) ? [{ name: ui.range === 'today' ? 'Yesterday' : `The ${ui.range} days before`, cls: 'prev' }] : [])])}${chart('race', 'h150 grow', { kind: 'race', name: `Running total of ${M.label}`, slots: span.slots, ...run, tip: (i) => [span.slots[i].title, i < run.now.length ? `ink|So far|${num(run.now[i])}` : '', run.before.some(Boolean) ? `prev|Before|${num(run.before[i])}` : ''].filter(Boolean).join('\n') })}`)}
       </div>
       <div class="ub-row half">
