@@ -8,7 +8,7 @@ const m=new Module(SRC,null);m.filename=SRC;m.paths=Module._nodeModulePaths(path
 const {tooltipFor,closeOtherTips,tipViews}=m.exports.__t;
 const lim={limits:[{label:'Current session',percent:10}],fetchedAt:Date.now()};
 const none=tooltipFor({label:'Default'},{signedIn:false},undefined,false,{canSwitch:false,anySignedIn:false}).value;
-assert(!none.includes('<img')&&none.includes('No Claude account signed in')&&none.includes('Add account')&&!none.includes('Switch'));
+assert(!none.includes('<img')&&none.includes('No Claude account signed in')&&none.includes('Sign in](command:claudeMultiAccount.manage)')&&!none.includes('Settings')&&!none.includes('Switch'));
 const out=tooltipFor({label:'Personal'},{signedIn:false},undefined,false,{canSwitch:true,anySignedIn:true}).value;
 assert(!out.includes('<img')&&out.includes('Personal')&&out.includes('Sign in')&&out.includes('Switch]('));
 const one=tooltipFor({label:'Work'},{signedIn:true,email:'w@x.com',plan:'Team'},lim,false,{canSwitch:false}).value;

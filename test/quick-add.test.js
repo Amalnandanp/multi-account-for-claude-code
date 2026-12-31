@@ -29,7 +29,7 @@ console.log('PASS nothing signed in: Add account signs in to ~/.claude, marked a
 fs.writeFileSync(path.join(HOME, '.claude.json'), JSON.stringify({ oauthAccount: { emailAddress: 'w@example.com', accountUuid: 'u' } }));
 t.quickAdd();
 accs = t.getAccounts();
-assert.strictEqual(accs.length, 2); assert.ok(accs[1].createdFolder && accs[1].configDir.startsWith('~/.claude-account-'));
+assert.strictEqual(accs.length, 2); assert.ok(accs[1].createdFolder && accs[1].configDir.startsWith('~/.claude-account-hub-'));
 for (const a of accs) t.stopPending(a.id);
 console.log('PASS with an account signed in: Add creates a new account folder as before');
 // Case 3: a custom-named signed-out account is kept as named.

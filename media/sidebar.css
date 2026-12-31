@@ -849,7 +849,7 @@ body.vscode-light:not(.accent-editor) .seg button.on { color: #fff; }
 .empty-state .empty-art { margin-bottom: 8px; }
 .empty-state h2 { margin: 0; font-size: 13px; font-weight: 600; color: var(--ink); }
 .empty-state p { margin: 0; max-width: 230px; font-size: 11px; line-height: 16px; color: var(--muted); }
-.empty-state .btn.wide { margin-top: 10px; }
+.empty-state .btn.wide { margin-top: 10px; max-width: 280px; }
 .empty-state .hint { font-size: 10px; max-width: none; }
 .empty-art .acc-a { fill: #f4a27e; }
 .empty-art .acc-b { fill: #7db6ec; }

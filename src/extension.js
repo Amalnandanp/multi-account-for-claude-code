@@ -16,7 +16,7 @@ const look = require('./look');
 const { Dashboard, serializer: dashboardSerializer, VIEW_TYPE: DASHBOARD_VIEW } = require('./dashboard');
 const { createSkillsSection } = require('./skills-section');
 const { createConnectorsSection } = require('./connectors-section');
-const { pluginIcons, accountPlugins } = require('./skills');
+const { pluginIcons, accountPlugins, createWatcher, pluginTargets } = require('./skills');
 const { createPluginsSection } = require('./plugins-section');
 const { createClaudeSettingsSection } = require('./claude-settings-section');
 const { createModelGuide } = require('./model-guide');
@@ -229,9 +229,11 @@ function readConfig(acc) {
     const data = JSON.parse(fs.readFileSync(file, 'utf8'));
     configCache.set(file, { key, data: data && typeof data === 'object' ? data : {} });
     return configCache.get(file).data;
-  } catch {
-    // Missing, or caught mid-write by Claude Code: the next refresh reads it again.
-    return {};
+  } catch (e) {
+    if (e.code === 'ENOENT') return {};
+    // Caught mid-write by Claude Code, or locked: what it said last still counts, and the next refresh reads it again.
+    const hit = configCache.get(file);
+    return hit ? hit.data : {};
   }
 }
 
@@ -281,6 +283,17 @@ function accountInfo(acc) {
 
 /** id -> { signedIn, email, org, plan, checkedAt } */
 const statusCache = new Map();
+/** Accounts Claude Code gave no usable answer about (not installed, or too old): they count as signed out. */
+const noAnswer = new Set();
+
+/** True while nothing says yet whether this account is signed in: Claude Code hasn't answered. Not during a sign-in. */
+const isUnchecked = (acc) => !pending.has(acc.id) && !accountInfo(acc).signedIn && !statusCache.has(acc.id) && !noAnswer.has(acc.id);
+
+/** Whether any listed account is signed in: 'in', 'out', or 'checking' while Claude Code is still being asked. */
+function signInState(accounts = getAccounts()) {
+  if (accounts.some((a) => accountInfo(a).signedIn)) return 'in';
+  return accounts.some(isUnchecked) ? 'checking' : 'out';
+}
 
 /**
  * Saves each signed-in account's details the first time they are seen, and keeps them current
@@ -608,8 +621,11 @@ const deps = { checked: false, cli: '', cliSource: '', version: '', authOk: true
 let depsCheckedAt = 0;
 let depsKey = '';
 
-/** Re-runs `claude --version` only when the program changed, or every 5 minutes at most. */
-async function checkDeps(force) {
+/**
+ * Re-runs `claude --version` only when the program changed, or every 5 minutes at most. `run: false` (nobody is signed
+ * in) only looks whether Claude Code is there and starts nothing; what the last full check found about it still counts.
+ */
+async function checkDeps(force, { run = true } = {}) {
   const bin = findClaude();
   let stamp = '';
   try {
@@ -618,15 +634,15 @@ async function checkDeps(force) {
     stamp = 'none';
   }
   deps.extension = !!vscode.extensions.getExtension(CLAUDE_EXT_ID);
-  if (!force && stamp === depsKey && Date.now() - depsCheckedAt < 5 * 60000) return refreshAll();
-  depsCheckedAt = Date.now();
-  depsKey = stamp;
+  if (stamp === depsKey && (!run || (!force && Date.now() - depsCheckedAt < 5 * 60000))) return refreshAll();
+  depsCheckedAt = run ? Date.now() : 0;
+  depsKey = run ? stamp : '';
   deps.cli = bin ? bin.path : '';
   deps.cliSource = bin ? bin.source : '';
   deps.version = '';
   deps.authOk = true;
   deps.loginHelp = '';
-  if (bin) {
+  if (bin && run) {
     const v = await runClaude(undefined, ['--version'], bin);
     deps.version = v && v.code === 0 ? v.stdout.trim().split(/\s+/)[0] : '';
     // `claude auth` arrived in newer releases; older ones can only sign in from their own prompt.
@@ -672,8 +688,10 @@ async function probeStatus(acc) {
   try {
     s = JSON.parse(res.stdout);
   } catch {
+    noAnswer.add(acc.id);
     return undefined; // CLI missing or unexpected output: keep what we know
   }
+  noAnswer.delete(acc.id);
   const str = (v) => (typeof v === 'string' ? v : '');
   const info = s && s.loggedIn && str(s.email)
     ? { signedIn: true, email: s.email, org: str(s.orgName), plan: planName(str(s.subscriptionType) || str(s.planTier), str(s.planTier)), checkedAt: Date.now() }
@@ -683,7 +701,16 @@ async function probeStatus(acc) {
 }
 
 /** Checks accounts whose .claude.json has no login details, at most once a minute each. */
-async function probeMissing() {
+let probing = null;
+/** One round at a time: whoever asks during a round waits for its answer. */
+function probeMissing() {
+  if (!probing) probing = probeRound().finally(() => {
+    probing = null;
+    if (getAccounts().some(isUnchecked)) probeMissing(); // added during the round
+  });
+  return probing;
+}
+async function probeRound() {
   const stale = getAccounts().filter((a) => {
     const o = readConfig(a).oauthAccount;
     const c = statusCache.get(a.id);
@@ -851,6 +878,7 @@ let usageSeen = '';
 function usageTick() {
   const { accounts, active, infos, duplicateOf } = snapshot();
   const list = accounts.filter((a) => infos.get(a.id).signedIn && !duplicateOf.has(a.id));
+  if (!list.length && !usageSeen) return; // nobody is signed in
   const seen = list.map((a) => `${a.id}:${fetchedAtOf(a)}`).join();
   if (seen !== usageSeen) {
     usageSeen = seen;
@@ -1190,10 +1218,13 @@ async function finishLogin(id, code, errorText) {
   const reason = errorText || lastMessage(p.output) || 'The sign-in was not completed.';
   if (discardIfNew(acc)) {
     vscode.window.showWarningMessage(`No account was added. ${reason}`);
+    if (!deps.version) checkDeps(true);
     return;
   }
   setNotice(id, 'error', `Sign-in did not finish. ${reason}`);
   refreshAll();
+  // While signed out only its presence was checked: a version that can't sign in from here says so now.
+  if (!deps.version) checkDeps(true);
 }
 
 function submitCode(acc, code) {
@@ -1379,6 +1410,19 @@ function quickAdd() {
     return vscode.window.showInformationMessage('Finish the sign-in that is already open in your browser first.');
   }
   if (cliMissing()) return;
+  // Every account was removed: like on a new computer, the first one uses Claude Code's own folder.
+  if (!accounts.length) {
+    const acc = { id: newId(), label: 'Default', configDir: '', auto: true };
+    writeStore([acc]);
+    const info = accountInfo(acc);
+    if (info.signedIn) {
+      // Claude Code kept its login there: it comes back as it is.
+      const settled = settleNewAccount(acc, info);
+      setNotice(acc.id, 'info', `${settled.label} is added. Claude Code was already signed in as ${info.email}.`);
+      return refreshAll();
+    }
+    return startLogin(acc, { method: 'claudeai' });
+  }
   // Nothing signed in yet (a new computer): sign in to the account already listed, the active one
   // or ~/.claude, so Claude Code works straight away and no "Not signed in" card is left behind.
   const first = !anySignedIn(accounts) && (activeAccount(accounts) || accounts.find((a) => !a.configDir));
@@ -1403,11 +1447,14 @@ function validateLabel(label, exceptId) {
 }
 
 /** Returns { error: {field, message} } or { acc }. */
-/** A folder name nobody uses yet: ~/.claude-account-2, ~/.claude-account-3, … */
+/**
+ * A folder name nobody uses yet: ~/.claude-account-hub-2, ~/.claude-account-hub-3, … (up to 2.24.0: ~/.claude-account-2).
+ * A folder is never renamed later: Claude Code's sign-in belongs to its path.
+ */
 function freeFolder() {
   const accounts = getAccounts();
   for (let n = 2; ; n++) {
-    const dir = `~/.claude-account-${n}`;
+    const dir = `~/.claude-account-hub-${n}`;
     if (!fs.existsSync(expand(dir)) && !accounts.some((a) => a.configDir && sameDir(a.configDir, dir))) return dir;
   }
 }
@@ -2193,6 +2240,7 @@ class AccountsViewProvider {
     const rating = ratingDue(ratingState()) && !signingIn;
     return {
       type: 'state',
+      signIn: signInState(accounts),
       pinned: isPinned(),
       pinnedId: (pinnedAccount() || {}).id || '',
       listNotice,
@@ -2211,6 +2259,7 @@ class AccountsViewProvider {
           folder: contract(folderOf(a)),
           active: a === active,
           signedIn: info.signedIn,
+          checking: isUnchecked(a),
           email: info.email || '',
           name: info.name || '',
           org: isPersonalOrg(info) ? '' : info.org,
@@ -2244,7 +2293,7 @@ class AccountsViewProvider {
       const none = !message.accounts.some((a) => a.signedIn);
       this.view.description = none ? '0' : String(message.accounts.filter((a) => !(a.isNew && a.pending)).length);
       // While the view is open: a newer guide, at most once a day, may bring a new tip.
-      if (modelGuide && this.view.visible) modelGuide.refresh(() => (this.post(), tipChanged())).catch(() => {});
+      if (!none && modelGuide && this.view.visible) modelGuide.refresh(() => (this.post(), tipChanged())).catch(() => {});
     }
     this.view.webview.postMessage(message.type === 'state' ? { ...message, look: look.current() } : message);
   }
@@ -2965,14 +3014,13 @@ const LINK = {
   switch: '[$(arrow-swap) Switch](command:claudeMultiAccount.switch)',
   settings: '[$(settings) Settings](command:claudeMultiAccount.settings)',
   signIn: '[$(account) Sign in](command:claudeMultiAccount.manage)',
-  add: '[$(add) Add account](command:claudeMultiAccount.add)',
 };
 const links = (list) => list.filter(Boolean).join(' &nbsp;&nbsp; ');
 
 /**
  * Everything from files is drawn into the image as escaped text, or added with appendText.
  * `canSwitch`: another signed-in account exists, so "Switch account" has somewhere to go.
- * `anySignedIn`: false on a new computer; then there is no account to show, only "Add account".
+ * `anySignedIn`: false on a new computer; then there is no account to show, only "Sign in".
  */
 function tooltipFor(acc, info, usage, pinned, { canSwitch = true, anySignedIn = true } = {}) {
   const md = new vscode.MarkdownString(undefined, true);
@@ -2986,8 +3034,8 @@ function tooltipFor(acc, info, usage, pinned, { canSwitch = true, anySignedIn = 
       md.appendMarkdown('** is not signed in\n\nSign in to use it with Claude Code and see its usage here.\n\n---\n\n');
       md.appendMarkdown(links([LINK.signIn, canSwitch && LINK.switch, LINK.settings]));
     } else {
-      md.appendMarkdown('**No Claude account signed in**\n\nAdd your Claude account to use Claude Code and see your usage here.\n\n---\n\n');
-      md.appendMarkdown(links([LINK.add, LINK.settings]));
+      md.appendMarkdown('**No Claude account signed in**\n\nSign in to use Claude Code and see your usage here.\n\n---\n\n');
+      md.appendMarkdown(links([LINK.signIn]));
     }
     return md;
   }
@@ -3166,6 +3214,12 @@ function activate(context) {
     plugins: pluginLists,
     store: createSkillStore(),
     host: {
+      // claude.ai plugins come with the same download as the skills.
+      claudeSync: {
+        state: (acc) => skillsSection.syncState(acc),
+        run: (acc) => skillsSection.refresh(acc, null),
+      },
+      watch: (acc, onChange) => createWatcher(pluginTargets(acc), onChange),
       accountPlugins: (acc) => accountPlugins({ account: { id: acc.id, configDir: acc.configDir || '', accountUuid: acc.accountUuid || '' }, workspaceFolders: openFolders() }),
       project: () => (openFolders().length ? { label: path.basename(openFolders()[0]), base: openFolders()[0] } : null),
       trusted: () => vscode.workspace.isTrusted === true,
@@ -3276,13 +3330,19 @@ function activate(context) {
     bar.color = undefined;
     bar.backgroundColor = undefined;
     clearTimeout(barTick);
-    if (!acc) {
+    const signedIn = signInState(accounts);
+    if (signedIn !== 'in') {
+      // Nobody is signed in: the extension's name, and signing in is all it offers.
+      bar.text = signedIn === 'checking' ? '$(loading~spin) Account Hub · Checking…' : `${STATUS_ICON} Account Hub · Sign in`;
+      bar.command = 'claudeMultiAccount.manage';
+      bar.tooltip = signedIn === 'checking' ? 'Checking whether Claude Code is signed in' : tooltipFor(undefined, { signedIn: false }, undefined, false, { anySignedIn: false });
+    } else if (!acc) {
       bar.text = `${STATUS_ICON} Unknown account`;
       bar.command = 'claudeMultiAccount.switch';
       bar.tooltip = `CLAUDE_CONFIG_DIR is set to ${activeDir()}, which is not one of your accounts. Terminals keep Claude's default folder. Click to pick an account.`;
     } else if (!info.signedIn) {
       // Signed out: say what to do, and take people to the sidebar to sign in.
-      bar.text = `$(account) Sign in to Claude${flags}`;
+      bar.text = isUnchecked(acc) ? `$(loading~spin) ${acc.label} · Checking…` : `$(account) Sign in to Claude${flags}`;
       bar.command = 'claudeMultiAccount.manage';
       bar.tooltip = tooltipFor(acc, info, usage, pinned, hover);
     } else {
@@ -3324,8 +3384,35 @@ function activate(context) {
     settingsProvider.post();
     dashboard.refresh();
     if (SETTINGS_PAGES.includes(dashboard.section)) dashboard.load();
+    applySignInState(signedIn);
+    if (accounts.some(isUnchecked)) probeMissing();
+    if (signedIn !== 'in') return;
     checkLimitAlerts();
     checkSmartAlerts();
+  };
+
+  /**
+   * With nobody signed in, Usage, Settings and the dashboard are away (context key signedOut) and nothing runs in the
+   * background. While Claude Code is still being asked, what was true last time counts, so the views don't come and go.
+   */
+  let lastState = '';
+  function applySignInState(now) {
+    const out = now === 'out' || (now === 'checking' && context.globalState.get('signIn.any') !== true);
+    vscode.commands.executeCommand('setContext', 'claudeMultiAccount.signedOut', out);
+    if (now === 'out') dashboard.close();
+    if (now === lastState) return;
+    lastState = now;
+    if (now === 'checking') return;
+    context.globalState.update('signIn.any', now === 'in');
+    if (now !== 'in') return;
+    // The first look, or somebody just signed in: the work that waited.
+    checkDeps(true);
+    refreshUsage();
+  }
+  /** Resolves true when somebody is signed in, after Claude Code's answer when that is still coming. */
+  const signedInNow = async () => {
+    if (signInState() === 'checking') await probeMissing();
+    return signInState() === 'in';
   };
 
   let storeWatcher;
@@ -3344,9 +3431,15 @@ function activate(context) {
     vscode.window.registerWebviewViewProvider('claudeMultiAccount.accounts', provider),
     vscode.window.registerWebviewViewProvider('claudeMultiAccount.usage', usageProvider),
     vscode.window.registerWebviewViewProvider('claudeMultiAccount.settingsView', settingsProvider),
-    vscode.window.registerWebviewPanelSerializer(DASHBOARD_VIEW, dashboardSerializer(dashboard)),
-    vscode.commands.registerCommand('claudeMultiAccount.openDashboard', (section, accountId) => dashboard.open(typeof section === 'string' ? section : undefined, typeof accountId === 'string' ? accountId : undefined)),
+    vscode.window.registerWebviewPanelSerializer(DASHBOARD_VIEW, dashboardSerializer(dashboard, signedInNow)),
+    vscode.commands.registerCommand('claudeMultiAccount.openDashboard', async (section, accountId) => {
+      // Without an account there is nothing to show: Accounts, to sign in.
+      if (!(await signedInNow())) return void vscode.commands.executeCommand('claudeMultiAccount.accounts.focus');
+      return dashboard.open(typeof section === 'string' ? section : undefined, typeof accountId === 'string' ? accountId : undefined);
+    }),
     vscode.commands.registerCommand('claudeMultiAccount.switch', async () => {
+      // Nobody is signed in: there is nothing to switch to, only signing in.
+      if (signInState() === 'out') return void vscode.commands.executeCommand('claudeMultiAccount.accounts.focus');
       const reloads = vscode.workspace.getConfiguration('claudeMultiAccount').get('reloadAfterSwitch') === 'always';
       const base = 'Switch Claude account';
       const acc = await pickAccount(reloads ? `${base} (the window reloads)` : base);
@@ -3391,16 +3484,19 @@ function activate(context) {
       refreshAll();
       panelMode.sync();
       probeMissing();
-      checkDeps();
+      checkDeps(false, { run: signInState() === 'in' });
       usageTick();
       checkSignInExpiry();
     }),
-    vscode.extensions.onDidChange(() => checkDeps(true))
+    vscode.extensions.onDidChange(() => {
+      checkDeps(true, { run: signInState() === 'in' });
+      probeMissing(); // Claude Code may have just been installed
+    })
   );
 
   const usageTimer = setInterval(() => vscode.window.state.focused && usageTick(), USAGE_TICK_MS);
   // Claude Code rewrites its usage copy while you work: look for crossed alert levels every minute.
-  const alertTimer = setInterval(() => (checkLimitAlerts(), recordHistory(), checkSmartAlerts()), 60000);
+  const alertTimer = setInterval(() => signInState() === 'in' && (checkLimitAlerts(), recordHistory(), checkSmartAlerts()), 60000);
   const expiryRound = setInterval(checkSignInExpiry, EXPIRY_CHECK_MS);
   context.subscriptions.push({ dispose: () => (clearInterval(alertTimer), clearInterval(expiryRound), clearTimeout(expiryTimer)) });
   context.subscriptions.push({ dispose: () => clearInterval(usageTimer) });
@@ -3408,9 +3504,9 @@ function activate(context) {
 
   removeOldLine({ home: HOME });
   refreshAll();
+  // Signed in, refreshAll() has started the rest already (applySignInState). Otherwise Claude Code is asked first.
   probeMissing();
-  checkDeps(true);
-  refreshUsage();
+  if (signInState() !== 'in') checkDeps(true, { run: false });
   // The saved answers already show on the cards. Shortly after start-up, ask only about accounts with no saved
   // answer or whose saved end date has passed or is within a day (expiryCheckDue), focused or not.
   const firstExpiryCheck = setTimeout(() => checkSignInExpiry({ force: true }), 3000);

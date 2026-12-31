@@ -62,7 +62,7 @@ const data = (over = {}) => ({
   vm.runInNewContext(media('settings.js'), { window: side, acquireVsCodeApi: () => ({ postMessage: (m) => posted.push(m) }), document: { getElementById: () => app, body: { classList: { add() {} } }, activeElement: null } });
   const drawn = (look = { colours: 'accountHub', mode: 'editor' }) => (heard.message({ data: { type: 'state', version: '1.0.0', look } }), app.innerHTML);
   assert(/aria-checked="true" data-theme="accountHub"/.test(drawn()) && (app.innerHTML.match(/viewBox="0 0 192 120"/g) || []).length === 2);
-  assert(/>Default</.test(app.innerHTML) && />Match editor</.test(app.innerHTML) && !/ style="/.test(app.innerHTML));
+  assert(/>Account Hub</.test(app.innerHTML) && />Match editor</.test(app.innerHTML) && !/ style="/.test(app.innerHTML));
   assert(/<small>Switching, terminal and alerts</.test(app.innerHTML), 'says what the page holds');
   assert(/aria-checked="true" data-theme="editor"/.test(drawn({ colours: 'editor', mode: 'dark' })));
   posted.length = 0;

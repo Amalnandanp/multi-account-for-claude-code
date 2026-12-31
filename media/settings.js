@@ -17,7 +17,7 @@
     `<span class="i ${size}" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none">${ICONS[name] || ''}</svg></span>`;
 
   const THEMES = [
-    ['accountHub', 'Default'],
+    ['accountHub', 'Account Hub'],
     ['editor', 'Match editor'],
   ];
 

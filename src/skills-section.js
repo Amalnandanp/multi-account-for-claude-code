@@ -529,6 +529,8 @@ function createSkillsSection({ host, cache = skills.createCache(), usageCache = 
   };
   /** Accounts whose claude.ai skills are being synced now. */
   const syncing = new Set();
+  /** Accounts whose download was tried and never completed: the page stops offering it (Claude Code may be too old). */
+  const syncTried = new Set();
   /** Accounts whose last sync failed with a note: the next one that works says so. */
   const syncFailed = new Set();
   /** The note after a skill was removed, or a plugin was turned off, on or uninstalled. */
@@ -606,6 +608,8 @@ function createSkillsSection({ host, cache = skills.createCache(), usageCache = 
     acrossView.invalidate();
     const note = why ? (why === 'not-synced' && !before ? '' : `Skills on this computer are up to date. ${SYNC_FAIL[why]}`) : ran && (text || syncFailed.has(acc.id)) ? `Synced with claude.ai.${text ? ` ${text}` : ''}` : '';
     if (note) pluginNote = { accountId: acc.id, note: { id: `sync-${++noteSeq}`, tone: why ? 'error' : 'ok', text: note } };
+    if (why === 'not-synced') syncTried.add(acc.id);
+    else if (!why) syncTried.delete(acc.id);
     if (why && note) syncFailed.add(acc.id);
     else if (ran && !why) syncFailed.delete(acc.id);
     return draw(false);
@@ -886,7 +890,14 @@ function createSkillsSection({ host, cache = skills.createCache(), usageCache = 
     if (dash && typeof dash.load === 'function') return dash.load('skills', true);
   }
 
+  /** For the Plugins section: whether this account's claude.ai plugins were ever downloaded here, or null when they can't be. */
+  async function syncState(acc) {
+    if (!canSync(acc) || syncOff(await cache.get(optsFor(acc)))) return null;
+    return { at: await skillSync.lastSync(syncWhere(acc)), busy: syncing.has(acc.id), tried: syncTried.has(acc.id) };
+  }
+
   return {
+    syncState,
     async load(acc, { force } = {}) {
       const opts = optsFor(acc);
       if (force) cache.invalidate(opts);
@@ -913,7 +924,7 @@ function createSkillsSection({ host, cache = skills.createCache(), usageCache = 
       if (using && using.accountId === acc.id) data.using = { key: using.key, label: using.label, state: using.state, canSwitch: typeof host.switchTo === 'function' };
       // Claude Code loads no claude.ai skills for a signed-out account; the files from the last sync are still listed.
       data.signedOut = host.context && !host.context.signedIn(acc) ? { syncedAt: await syncedAt(result) } : null;
-      data.sync = canSync(acc) && !syncOff(result) ? { at: await skillSync.lastSync(syncWhere(acc)) } : null;
+      data.sync = canSync(acc) && !syncOff(result) ? { at: await skillSync.lastSync(syncWhere(acc)), busy: syncing.has(acc.id), tried: syncTried.has(acc.id) } : null;
       // The title line keeps saying what Refresh is doing.
       if (data.sync && syncing.has(acc.id)) data.refreshing = 'Syncing claude.ai…';
       data.newPlaces = newPlaces(acc);

@@ -233,6 +233,7 @@
     const line = (name, text, label, cls = '', trunc = false) =>
       `<div class="sub ${cls}" aria-label="${esc(label)}">${icon(name, 'sm')}<span class="sub-text"${trunc ? ' data-tip-trunc' : ''}>${esc(text)}</span></div>`;
     if (a.duplicateOf) return line('alert', `Same email as ${a.duplicateOf}`, `${a.email} is already connected as ${a.duplicateOf}`, 'warn');
+    if (a.checking) return line('account', 'Checking…', 'Checking whether this account is signed in');
     if (!a.signedIn) return line('account', 'Not signed in', 'This account is not signed in', 'warn');
     if (a.endsAt > Date.now()) {
       // The last 2 days: when the sign-in ends takes the email's place; the tooltip has the exact time and the email.
@@ -308,7 +309,7 @@
     }
     const folder =
       !signOut && a.deletable
-        ? `<label class="check-row"><input type="checkbox" id="rm-folder-${id}" checked> Also move ${esc(a.folder)} to the Trash</label>`
+        ? `<label class="check-row" data-tip="${esc(a.folder)}"><input type="checkbox" id="rm-folder-${id}" checked> Also move this account's Claude folder to the Trash</label>`
         : '';
     const primary = signOut
       ? `<button type="button" class="btn remove" data-action="doSignOut" data-id="${id}">${icon('sign-out')}${anyway ? 'Sign out anyway' : 'Sign out'}</button>`
@@ -329,7 +330,7 @@
 
   /** An expired sign-in, or an account that is not signed in: one overlay on the card, which itself stays as it is. */
   function expiredOverlay(a) {
-    const out = !a.signedIn && !a.duplicateOf;
+    const out = !a.signedIn && !a.duplicateOf && !a.checking;
     if ((!a.expired && !out) || a.pending) return '';
     const [what, hint, button] = out
       ? ['not signed in', 'Sign in to use it.', 'Sign in']
@@ -549,7 +550,7 @@
   }
 
   /** The New tag on Open Dashboard: true in a release that adds something to the dashboard, false in the others. */
-  const DASHBOARD_NEW = true;
+  const DASHBOARD_NEW = false;
   /** Under the accounts: opens the dashboard tab, where there is room for more. */
   function dashboardLink() {
     return `
@@ -600,6 +601,8 @@
 
   /** No account signed in yet: a small illustration, one line of help and the Add account button. */
   function emptyState() {
+    // Claude Code hasn't said yet whether it is signed in: same page, so nothing moves when the answer comes.
+    const checking = state.signIn === 'checking';
     return `
       <section class="empty-state" aria-labelledby="empty-title">
         <svg class="empty-art" viewBox="0 0 104 76" width="104" height="76" aria-hidden="true">
@@ -617,7 +620,7 @@
         </svg>
         <h2 id="empty-title">Add your Claude account</h2>
         <p>Sign in once, then switch between your work and personal accounts in one click.</p>
-        <button type="button" class="btn wide" data-action="quickAdd" ${cliReady() ? '' : 'disabled'}>${icon('add')}Add account</button>
+        <button type="button" class="btn wide" data-action="quickAdd" ${cliReady() && !checking ? '' : 'disabled'}>${checking ? `${icon('spinner', 'spin')}Checking…` : `${icon('add')}Add account`}</button>
         <p class="hint">Your browser opens to sign in. No terminal needed.</p>
       </section>`;
   }

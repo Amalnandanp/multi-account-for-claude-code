@@ -172,7 +172,7 @@ Click **Open Dashboard** under your accounts to open Account Hub in an editor ta
 
 ### Settings
 
-All of these are in the dashboard, under **Extension settings**. The side panel's **Settings** links to it and has the **Theme** choice: **Default** or **Match editor**. You can also set them in VS Code's settings. **Show the account in every Claude terminal** is in the dashboard only, because it changes your accounts' Claude settings, not VS Code's.
+All of these are in the dashboard, under **Extension settings**. The side panel's **Settings** links to it and has the **Theme** choice: **Match editor** (used until you pick one) or **Account Hub**. You can also set them in VS Code's settings. **Show the account in every Claude terminal** is in the dashboard only, because it changes your accounts' Claude settings, not VS Code's.
 
 | Setting | Default | Description |
 | --- | --- | --- |
@@ -233,6 +233,12 @@ To report a security problem, see [SECURITY.md](SECURITY.md).
 | System | macOS, Windows or Linux, also over Remote SSH, WSL and containers. In those setups the sign-in page opens in your local browser |
 
 ## Troubleshooting
+
+**I'm signed in to the Claude desktop app, but my account shows as not signed in.**
+The desktop app has its own sign-in. Claude Code needs a separate one, and that is the one Account Hub shows. Click **Add account** or **Sign in** to sign in to Claude Code.
+
+**Usage, Settings and the dashboard are missing.**
+They show once an account is signed in. Click **Account Hub · Sign in** in the status bar.
 
 **What happens to an account's files when I remove it?**
 Removing an account signs it out and moves its folder (settings, history and projects) to the Trash. You can choose to keep the folder instead. The default `~/.claude` folder is never deleted.

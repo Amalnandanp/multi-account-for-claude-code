@@ -486,10 +486,12 @@ async function realOrNull(p) {
     return null;
   }
 }
-async function readDir(p) {
+/** A folder's entries. With `errors`, a folder that is there but can't be read is noted, so it isn't taken for an empty one. */
+async function readDir(p, errors) {
   try {
     return await fsp.readdir(p, { withFileTypes: true });
-  } catch {
+  } catch (e) {
+    if (errors && e.code !== 'ENOENT' && e.code !== 'ENOTDIR') errors.push({ file: p, error: e.message, folder: true });
     return [];
   }
 }
@@ -559,7 +561,7 @@ async function readSkill(dir, base, ctx) {
  */
 async function scanSkillsFolder(root, base, name, ctx, skip = new Set()) {
   const out = [];
-  const entries = (await readDir(root)).filter((e) => !skip.has(e.name) && !e.name.startsWith('.'));
+  const entries = (await readDir(root, ctx.errors)).filter((e) => !skip.has(e.name) && !e.name.startsWith('.'));
   entries.sort((a, b) => a.name.localeCompare(b.name));
   if (entries.length > LIMITS.skillsPerFolder) ctx.errors.push({ file: root, error: `more than ${LIMITS.skillsPerFolder} skills; the rest were not read` });
   const realRoot = await realOrNull(root);
@@ -589,7 +591,7 @@ async function scanCommands(root, base, prefix, ctx) {
   let n = 0;
   while (stack.length && n < LIMITS.commandsPerFolder) {
     const [d, parts] = stack.pop();
-    const entries = await readDir(d);
+    const entries = await readDir(d, ctx.errors);
     entries.sort((a, b) => b.name.localeCompare(a.name));
     for (const e of entries) {
       if (e.name.startsWith('.')) continue;
@@ -724,10 +726,10 @@ function bucketOwner(name) {
  * sign-ins leave other accounts' buckets in the same folder. With several of its own (one per organization), or when
  * the account isn't known, the one synced last counts.
  */
-async function syncedBucket(root, accountUuid) {
+async function syncedBucket(root, accountUuid, errors) {
   const mine = accountUuid ? String(accountUuid).toLowerCase() : null;
   let best = null;
-  for (const e of await readDir(root)) {
+  for (const e of await readDir(root, errors)) {
     if (!e.isDirectory() || e.name.startsWith('.')) continue;
     const owner = bucketOwner(e.name);
     if (mine && owner && owner !== mine) continue;
@@ -744,10 +746,10 @@ async function syncedBucket(root, accountUuid) {
 }
 
 /** Plugins synced from claude.ai for this account: `<config folder>/plugins/synced/<bucket>/<plugin>`. */
-async function syncedPlugins(configDir, accountUuid) {
-  const bucket = await syncedBucket(path.join(configDir, 'plugins', 'synced'), accountUuid);
+async function syncedPlugins(configDir, accountUuid, errors) {
+  const bucket = await syncedBucket(path.join(configDir, 'plugins', 'synced'), accountUuid, errors);
   if (!bucket) return [];
-  const dirs = (await readDir(bucket)).filter((e) => e.isDirectory() && !e.name.startsWith('.'));
+  const dirs = (await readDir(bucket, errors)).filter((e) => e.isDirectory() && !e.name.startsWith('.'));
   return Promise.all(
     dirs.map(async (e) => {
       // Claude Code keeps where each one came from next to its folder: "account_uploads" is the person's own upload.
@@ -871,7 +873,7 @@ async function scan(opts = {}) {
 
   // claude.ai skills: skills/synced/<bucket>/<name>/SKILL.md
   const accountUuid = opts.account && opts.account.accountUuid;
-  const bucket = await syncedBucket(path.join(configDir, 'skills', 'synced'), accountUuid);
+  const bucket = await syncedBucket(path.join(configDir, 'skills', 'synced'), accountUuid, errors);
   if (bucket) {
     add(await scanSkillsFolder(bucket, { source: 'claudeai', readOnly: true, overridable: true }, (n) => `anthropic-skills:${n}`, ctx));
   }
@@ -879,7 +881,7 @@ async function scan(opts = {}) {
   const pluginNames = new Set();
   const pluginsOff = [];
   const icons = {};
-  for (const p of [...(await installedPlugins(configDir, settings, roots, errors)), ...(await syncedPlugins(configDir, accountUuid))]) {
+  for (const p of [...(await installedPlugins(configDir, settings, roots, errors)), ...(await syncedPlugins(configDir, accountUuid, errors))]) {
     const info = await pluginInfo(p);
     if (p.enabled === false) {
       pluginsOff.push({ id: p.id, name: info.name, label: info.label, scope: p.scope, projectPath: p.projectPath, from: p.from });
@@ -946,16 +948,25 @@ function summarize(skills) {
 
 // ---------- watching for changes ----------
 
+/** Where Claude Code puts what it downloads from claude.ai: `<kind>/synced/<bucket>/`. */
+const SYNCED = ['skills', 'plugins'];
+
 /** The folders to watch for one account and workspace: skills, commands and settings locations. */
 function watchTargets(opts = {}) {
   const home = opts.home || HOME();
   const configDir = folderOf(opts.account || {}, home);
-  const out = [configDir, path.join(configDir, 'skills'), path.join(configDir, 'commands'), path.join(configDir, 'plugins')];
+  const out = [configDir, path.join(configDir, 'skills'), path.join(configDir, 'commands'), path.join(configDir, 'plugins'), ...SYNCED.map((k) => path.join(configDir, k, 'synced'))];
   for (const f of opts.workspaceFolders || []) {
     const claude = path.join(path.resolve(f), '.claude');
     out.push(path.resolve(f), claude, path.join(claude, 'skills'), path.join(claude, 'commands'));
   }
   return [...new Set(out)];
+}
+
+/** The folders to watch for the plugins one account has. */
+function pluginTargets(acc) {
+  const configDir = folderOf(acc || {}, HOME());
+  return [configDir, path.join(configDir, 'plugins'), path.join(configDir, 'plugins', 'synced')];
 }
 
 /** Changes to these names inside a watched folder matter; others (session files, history) are ignored. */
@@ -983,7 +994,7 @@ function createWatcher(targets, onChange, { debounceMs = 400, watch = fs.watch, 
     if (disposed) return;
     const name = file ? String(file) : '';
     // Anything in a skills or commands folder or a skill folder counts; elsewhere only relevant names do.
-    const loud = LOUD.has(path.basename(dir)) || LOUD.has(path.basename(path.dirname(dir)));
+    const loud = path.basename(dir) === 'synced' || path.basename(path.dirname(dir)) === 'synced' || LOUD.has(path.basename(dir)) || LOUD.has(path.basename(path.dirname(dir)));
     if (name && !loud && !RELEVANT.test(path.basename(name))) return;
     if (timer) cancel(timer);
     timer = schedule(fire, debounceMs);
@@ -1010,8 +1021,9 @@ function createWatcher(targets, onChange, { debounceMs = 400, watch = fs.watch, 
     const want = new Set();
     for (const t of targets) {
       want.add(t);
-      // Skill and command folders one level down, so an edit to SKILL.md is seen.
-      if (LOUD.has(path.basename(t))) {
+      // Skill and command folders one level down, so an edit to SKILL.md is seen. In a synced folder that is each
+      // account's download, whose end Claude Code marks with a file there.
+      if (LOUD.has(path.basename(t)) || path.basename(t) === 'synced') {
         try {
           for (const e of fs.readdirSync(t, { withFileTypes: true })) if (e.isDirectory() && !e.name.startsWith('.') && e.name !== 'synced') want.add(path.join(t, e.name));
         } catch {}
@@ -1052,7 +1064,8 @@ function createCache({ maxAgeMs = 5 * 60000, scanFn = scan, now = Date.now, watc
       entries.set(key, entry);
       entry.running = scanFn(opts)
         .then((result) => {
-          Object.assign(entry, { result, at: now(), stale: false, running: null });
+          // A folder that couldn't be read just now may be readable next time.
+          Object.assign(entry, { result, at: now(), stale: (result.errors || []).some((e) => e.folder), running: null });
           return result;
         })
         .catch((err) => {
@@ -1137,7 +1150,7 @@ async function accountPlugins(opts = {}) {
   }
   const errors = [];
   const settings = await readSettings(settingsFiles(configDir, [...roots].reverse(), managed));
-  const list = [...(await installedPlugins(configDir, settings, roots, errors)), ...(await syncedPlugins(configDir, opts.account && opts.account.accountUuid))];
+  const list = [...(await installedPlugins(configDir, settings, roots, errors)), ...(await syncedPlugins(configDir, opts.account && opts.account.accountUuid, errors))];
   const plugins = await Promise.all(
     list.map(async (p) => {
       const info = await pluginInfo(p);
@@ -1154,6 +1167,7 @@ async function accountPlugins(opts = {}) {
 module.exports = {
   LIMITS,
   accountPlugins,
+  pluginTargets,
   pluginIcons,
   managedDir,
   folderOf,

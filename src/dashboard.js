@@ -57,7 +57,7 @@ class Dashboard {
     this.extensionUri = extensionUri;
     this.memento = memento;
     this.accounts = accounts;
-    this.look = look || (() => ({ colours: 'accountHub', mode: 'editor' }));
+    this.look = look || (() => ({ colours: 'editor', mode: 'editor' }));
     this.help = help || (() => null);
     this.openHelp = openHelp || (() => {});
     this.onAccent = onAccent || (() => {});
@@ -113,6 +113,11 @@ class Dashboard {
     }
     panel.webview.options = this.options();
     this.attach(panel);
+  }
+
+  /** Closes the tab: nobody is signed in any more. */
+  close() {
+    if (this.panel) this.panel.dispose();
   }
 
   options() {
@@ -250,7 +255,7 @@ class Dashboard {
 <title>Account Hub</title>
 </head>
 <body class="dashboard">
-<div id="app"></div>
+<div id="app"><div class="dash-empty" aria-busy="true"><span class="spin"><span class="i sm" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none"><path opacity="0.3" d="M8 2a6 6 0 1 0 0 12A6 6 0 0 0 8 2Z" stroke="currentColor" stroke-width="1.5"/><path d="M8 2a6 6 0 0 1 6 6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span></span><p>Opening the dashboard…</p></div></div>
 ${script('look.js')}
 ${script('icons.js')}
 ${script('tooltips.js')}
@@ -263,9 +268,10 @@ ${this.scripts.map(script).join('\n')}
   }
 }
 
-/** Restores the dashboard tab after a reload. */
-const serializer = (dashboard) => ({
+/** Restores the dashboard tab after a reload, or closes it when nobody is signed in (`ready()` resolves false). */
+const serializer = (dashboard, ready = async () => true) => ({
   async deserializeWebviewPanel(panel, saved) {
+    if (!(await ready())) return panel.dispose();
     dashboard.restore(panel, saved);
   },
 });

@@ -797,6 +797,7 @@
   const syncLine = (v) => {
     const o = v.data.sync;
     if (!o) return '';
+    if (toGet(v.data)) return ` · <span class="sk-sync">claude.ai skills not downloaded yet · <button type="button" class="link" data-act="refresh" data-id="get">Get them now</button></span>`;
     const when = !o.at ? 'claude.ai not synced yet' : `claude.ai synced ${dayStart(o.at) === dayStart(Date.now()) ? 'today' : date(o.at, Date.now())}, ${clock(o.at)}`;
     return ` · <span class="sk-sync"${o.at ? '' : ' data-tip="Refresh downloads them. If this stays, update Claude Code." data-tip-wide'}>${v.esc(when)}</span>`;
   };
@@ -896,6 +897,20 @@
 
   function empty(d, v) {
     const { esc, icon } = v;
+    // Nothing found is only an answer when everything could be read and claude.ai's skills have come.
+    if (d.errorCount) {
+      return `<div class="dash-empty"><p class="err-text" data-tip="${esc(d.errors.join('; '))}" data-tip-wide>Some skill folders or settings couldn't be read, so the list is empty.</p><button type="button" class="btn ghost" data-act="refresh">${icon('refresh', 'xs')}Try again</button></div>`;
+    }
+    if (d.sync && !d.sync.at && d.sync.busy) return `<div class="dash-empty" aria-busy="true"><span class="spin">${icon('spinner')}</span><p>Downloading your claude.ai skills…</p></div>`;
+    if (toGet(d)) {
+      return `
+      <div class="dash-empty sk-empty">
+        <span class="dash-empty-icon" aria-hidden="true">${icon('sparkle', '')}</span>
+        <p><b>Your claude.ai skills aren't on this computer yet.</b></p>
+        <p>Claude Code downloads them when you start a chat. You can also get them now.</p>
+        <div class="btns"><button type="button" class="btn" data-act="refresh" data-id="get">Get them now</button>${newSkillBtn(esc, icon)}</div>
+      </div>`;
+    }
     return `
       <div class="dash-empty sk-empty">
         <span class="dash-empty-icon" aria-hidden="true">${icon('sparkle', '')}</span>
@@ -920,6 +935,8 @@
       details: details(sel, v.data, v.esc, v.icon),
     };
   }
+  /** Claude Code never downloaded this account's claude.ai skills here, and asking it to hasn't failed. */
+  const toGet = (d) => !!d.sync && !d.sync.at && !d.sync.busy && !d.sync.tried;
   /** Next to the count: the account is signed out, and when its claude.ai skills were last updated. */
   const signedOut = (v) => {
     const o = v.data.signedOut;

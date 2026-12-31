@@ -421,7 +421,7 @@ const last = (p, type) => [...p.sent].reverse().find((m) => m.type === type);
   const cmd = pkg.contributes.commands.find((c) => c.command === 'claudeMultiAccount.openDashboard');
   assert(cmd && cmd.title === 'Open Dashboard', 'command contributed');
   const menus = pkg.contributes.menus['view/title'].filter((m) => m.command === 'claudeMultiAccount.openDashboard').map((m) => m.when);
-  assert.deepStrictEqual(menus, ['view == claudeMultiAccount.accounts', 'view == claudeMultiAccount.usage'], 'title-bar buttons in Accounts and Usage');
+  assert.deepStrictEqual(menus, ['view == claudeMultiAccount.accounts && !claudeMultiAccount.signedOut', 'view == claudeMultiAccount.usage'], 'title-bar buttons in Accounts and Usage');
   assert(pkg.activationEvents.includes(`onWebviewPanel:${VIEW_TYPE}`), 'activates to restore the tab');
   assert(/data-action="openDashboard"/.test(fs.readFileSync(path.join(ROOT, 'media', 'sidebar.js'), 'utf8')), 'Accounts view link');
   const links = [...fs.readFileSync(path.join(ROOT, 'media', 'settings.js'), 'utf8').matchAll(/\$\{(?:page|small)\('(\w+)'/g)].map((x) => x[1]);
@@ -429,6 +429,8 @@ const last = (p, type) => [...p.sent].reverse().find((m) => m.type === type);
 
   calls.created = 0;
   calls.revealed = 0;
+  // Someone is signed in: without an account the dashboard doesn't open (test/signed-out.test.js).
+  fs.writeFileSync(path.join(HOME, '.claude.json'), JSON.stringify({ oauthAccount: { emailAddress: 'a@example.com', accountUuid: 'u' } }));
   const ext = require('../src/extension');
   const context = {
     globalState: memento(),
