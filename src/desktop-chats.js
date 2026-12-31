@@ -104,4 +104,4 @@ function entryOf(file, size = 256 * 1024) {
   return '';
 }
 
-module.exports = { readOwners, belongs, entryOf, appFolder, DESKTOP_ENTRY };
+module.exports = { sessionOf, readOwners, belongs, entryOf, appFolder, DESKTOP_ENTRY };

@@ -92,7 +92,7 @@ The **Usage** view charts how an account uses its limits. With two or more accou
 - **Day:** Hour by hour, with the 5-hour session windows of that day shaded.
 - **Week:** One bar per day, from one weekly reset to the next, split into its 5-hour sessions. Today is bright, and dashed bars show the prediction. A key under the chart says what each kind of block means. The card under the chart says how much of the week is used and where it is heading.
 - **Models:** Which models used the most tokens this week, read from Claude Code's session files on this computer.
-- **Usage dashboard:** The weekly limit with its forecast and the week before, each day split into its 5-hour sessions, and the tokens of today, 7, 30 or 90 days by model, project, app, skill or effort. It also shows when you use Claude and what the tokens were. Tokens are those of Claude Code on this computer; use on claude.ai and other computers counts towards the limits only.
+- **Usage dashboard:** The weekly limit with its forecast and the week before, each day split into its 5-hour sessions, and the tokens of today, 7, 30 or 90 days by model, project, app, skill or effort. A project counts the folders inside it, and an arrow opens them. It also shows the days and hours you use Claude, where your tokens went (reading, thinking or answers), and how big your chats are: the average chat, the share of your 5 biggest chats and the share of Claude's helpers. Tokens are those of Claude Code on this computer; use on claude.ai and other computers counts towards the limits only.
 
 History starts when you install the extension and is kept for 10 weeks. While you use Claude, the numbers are updated about once a minute; otherwise when they are more than 10 minutes old. The extension asks Claude Code for them in the background (`claude -p /usage`, which starts no conversation and uses nothing from your limits).
 
@@ -162,7 +162,7 @@ Click **Open Dashboard** under your accounts to open Account Hub in an editor ta
 ![The dashboard's Extension settings with the Switching and Alerts cards, a Try it button beside each alert, surrounded by handwritten example alerts, each pointing at the setting that controls it: a 50% nudge, 80% of the 5-hour limit, the weekly limit reached, a pinned-project reminder, the 5-hour limit reached and a sign-in that expires tomorrow.](images/readme/feature-alerts.webp)
 
 - **Usage alerts:** A notification when the active account reaches an alert level of its 5-hour session or its weekly limit (80% and 100% by default, 50% optional), with a button to switch to another account. Each alert shows once per limit window.
-- **Sign-in expiry alert:** A warning a day before an account's sign-in expires, with "Sign in again".
+- **Sign-in expiry alert:** A warning a day before an account's sign-in expires, with "Sign in again". For the last 2 days the account's card also says when it expires, in place of the email; point at it and it turns into a **Sign in again** button.
 - **Smart alerts:** A notification when a session or weekly limit that ran out resets, and (if you turn it on) a warning when an account burns through its week much faster than usual.
 - **Pinned account reminder:** When a project opens with another account than the one pinned to it, a notification offers "Switch" or "Not now". It only asks while the pinned account is signed in and has limit left.
 

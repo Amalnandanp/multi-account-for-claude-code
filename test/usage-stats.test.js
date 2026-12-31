@@ -80,9 +80,41 @@ const sum = (b, i) => b.rows.reduce((a, r) => a + r[i], 0);
     const b = await stats.board({ id: 'E', sources: [{ folder: path.join(TMP, 'e') }], now });
     assert.deepStrictEqual(b.names.project, ['shop']);
     assert.strictEqual(sum(b, 11), 4);
+    assert.deepStrictEqual([new Set(b.rows.map((r) => r[13])).size, b.rows.filter((r) => r[14]).length], [1, 1], 'a helper agent belongs to its chat');
+    assert(!JSON.stringify(b.rows).includes('s1'), 'no chat id');
     assert.strictEqual(stats.projectOf('/x/Claude/scratch-workspaces/1/2/scratch-2026'), 'Chats without a project');
     assert.strictEqual(stats.projectOf(os.homedir()), 'Chats without a project');
     assert.strictEqual(stats.projectOf('/x/shop.worktrees/fix-2'), 'shop');
+  });
+  await ok('a folder inside another project counts for the outer one, unless it has its own .git', async () => {
+    const w = path.join(TMP, 'w');
+    const at = (...p) => path.join(w, ...p);
+    for (const d of [['front', 'app', 'src'], ['front', 'tool', '.git'], ['front', '.git'], ['other', 'front']]) fs.mkdirSync(at(...d), { recursive: true });
+    const g = stats.groupProjects([at('front'), at('front', 'app'), at('front', 'app', 'src'), at('front', 'tool'), at('front', '.claude', 'worktrees', 'x', 'app'), at('other', 'front'), '', os.homedir()]);
+    const see = (...p) => { const x = g.get(at(...p)); return [x.project, x.inside]; };
+    assert.deepStrictEqual(see('front'), ['front', '']);
+    assert.deepStrictEqual(see('front', 'app'), ['front', 'app']);
+    assert.deepStrictEqual(see('front', 'app', 'src'), ['front', 'app/src']);
+    assert.deepStrictEqual(see('front', 'tool'), ['tool', '']);
+    assert.deepStrictEqual(see('front', '.claude', 'worktrees', 'x', 'app'), ['front', '']);
+    assert.strictEqual(g.get('').project, '');
+    assert.deepStrictEqual(g.get(os.homedir()), { project: 'Chats without a project', place: '', inside: '' });
+    // Only the inner folder was opened: it stays a project of its own.
+    assert.strictEqual(stats.groupProjects([at('front', 'app')]).get(at('front', 'app')).project, 'app');
+    assert.strictEqual(stats.groupProjects([path.join(os.homedir(), 'shop')]).get(path.join(os.homedir(), 'shop')).place, path.join('~', 'shop'));
+    assert.deepStrictEqual(stats.groupProjects(['C:\\work\\shop', 'C:\\work\\shop\\web\\ui']).get('C:\\work\\shop\\web\\ui'), { project: 'shop', place: 'C:\\work\\shop', inside: 'web/ui' });
+    const dir = path.join(TMP, 'g', 'projects');
+    [at('front'), at('front', 'app'), at('other', 'front')].forEach((cwd, i) => {
+      const d = path.join(dir, cwd.replace(/[^a-zA-Z0-9]/g, '-'));
+      fs.mkdirSync(d, { recursive: true });
+      fs.writeFileSync(path.join(d, 's.jsonl'), line(41 + i, { cwd }));
+    });
+    const b = await stats.board({ id: 'G', sources: [{ folder: path.join(TMP, 'g') }], now });
+    assert.deepStrictEqual(b.names.project, ['front', 'front'], 'the same name in two places stays apart');
+    assert.deepStrictEqual([...b.names.place].sort(), [at('front'), at('other', 'front')].sort());
+    assert.deepStrictEqual(b.rows.map((r) => (r[12] < 0 ? '' : b.names.inside[r[12]])).sort(), ['', '', 'app']);
+    assert.strictEqual(sum(b, 11), 3);
+    assert(!fs.readFileSync(LOG, 'utf8').includes('front'), 'no folder in the log');
   });
   await ok('desktop chats go to the account the app lists them for, whoever is signed in now', async () => {
     const { readOwners } = require('../src/desktop-chats');

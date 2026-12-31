@@ -178,6 +178,18 @@ require('../src/skill-store').get = async (url) => (fetched.push(url), { status:
   app.click({ target: { closest: () => ({ dataset: { action: 'tipShow' } }) } });
   assert.strictEqual(posted.pop().type, 'tipShow');
   console.log('PASS the card: at the very bottom, escaped, hidden without a tip');
+  // The last 2 days of a sign-in: the card says when it ends in the email's place, with the email in its tooltip.
+  const ends = (ms) => draw({ deps: { checked: true, cli: true, authOk: true }, accounts: [{ ...now().accounts[0], signedIn: true, expired: false, duplicateOf: '', pending: '', email: 'me@example.com', endsAt: ms && Date.now() + ms }] });
+  const H = 36e5;
+  for (const [ms, text] of [[47 * H, '2 days'], [25 * H, '1 day'], [5.5 * H, '5 hr'], [1.5 * H, '1 hr'], [19.5 * 6e4, '20 min']]) {
+    const card = ends(ms);
+    assert(card.includes(`<span class="sub-text">Sign-in expires in ${text}</span>`) && !card.includes('>me@example.com<'), text);
+    assert(/<button type="button" class="soon-btn" data-action="signIn" data-id="[^"]+" data-tip="Expires \w{3}, \w{3} \d+, \d+:\d\d [ap]m\nme@example\.com"/.test(card), 'the exact time and the email');
+  }
+  assert(ends(25 * H).includes('<span class="soon-act">Sign in again</span></button>'), 'the line is also the button');
+  assert(!/soon-btn/.test(draw({ deps: { checked: true, cli: false }, accounts: [{ ...now().accounts[0], signedIn: true, pending: '', duplicateOf: '', endsAt: Date.now() + H }] })), 'no button while Claude Code is missing');
+  assert(!/soon-btn/.test(ends(0)) && ends(0).includes('>me@example.com<') && !ends(0).includes('Sign-in expires'), 'before that: the email');
+  console.log('PASS the card says when a sign-in ends for its last 2 days');
   for (const s of context.subscriptions) try { s && s.dispose && s.dispose(); } catch {}
   process.exit(0);
 })().catch((e) => {

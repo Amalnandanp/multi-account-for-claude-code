@@ -74,6 +74,17 @@ body.dashboard.vscode-light:not(.accent-editor) .ub, body.dashboard.vscode-light
 .ub-rank li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; }
 .ub-rank b { font-weight: 600; font-variant-numeric: tabular-nums; }
 .ub-rank .ub-bar { grid-column: 1 / -1; }
+.ub-rank .in { padding-left: 14px; }
+.ub-rank .in > *, .ub-table .in > * { color: var(--muted); }
+/* A name and the arrow that opens it (a project with folders inside). */
+.ub-name, .ub-open { display: flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
+.ub-open > span, .ub-in > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ub-open { padding: 0; border: 0; border-radius: 4px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.ub-open > .i { flex: none; color: var(--muted); transform: rotate(90deg); transition: transform .12s; }
+.ub-open[aria-expanded="true"] > .i { transform: rotate(-90deg); }
+.ub-open:hover > .i { color: var(--ink); }
+.ub-name > .ub-open { flex: none; padding: 4px; margin: 0 -4px; }
+.ub-in { display: flex; padding-left: 29px; }
 .ub-facts { display: grid; }
 .ub-facts > div { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 6px 0; border-top: 1px solid var(--line); }
 .ub-facts dt { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 11px; }
@@ -81,6 +92,10 @@ body.dashboard.vscode-light:not(.accent-editor) .ub, body.dashboard.vscode-light
 .ub-facts small { display: block; color: var(--muted); font-size: 11px; font-weight: 400; }
 .ub-facts.across { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 20px; margin-top: 12px; }
 .ub-facts.across small, .ub-facts dd small { display: inline; }
+/* A group of its own: one line each, without lines between them. */
+.ub-facts.boxed { padding: 5px 10px; border: 1px solid var(--line-strong); border-radius: 6px; }
+.ub-facts.boxed > div { padding: 4px 0; border-top: 0; }
+.ub-facts.boxed dd small { display: inline; }
 .uc + .ub-facts { margin-top: 10px; }
 .ub-share + .ub-facts { margin-top: 12px; }
 .ub-made { display: block; width: 100%; height: 14px; border-radius: 4px; }
@@ -106,9 +121,9 @@ body.dashboard.vscode-light:not(.accent-editor) .ub, body.dashboard.vscode-light
 .ub-table .n { width: 72px; text-align: right; font-variant-numeric: tabular-nums; }
 .ub-table .ch { width: 92px; color: var(--muted); }
 .ub-table .t { width: 22%; }
-.ub-table th button { display: flex; align-items: center; gap: 7px; max-width: 100%; padding: 3px 0; border: 0; border-radius: 4px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.ub-table th button:not(.ub-open) { display: flex; align-items: center; gap: 7px; min-width: 0; max-width: 100%; padding: 3px 0; border: 0; border-radius: 4px; background: none; color: inherit; font: inherit; cursor: pointer; }
 .ub-table th button span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.ub-table th button:hover span { text-decoration: underline; }
+.ub-table th button:hover > span { text-decoration: underline; }
 .ub-table tr.on > * { background: var(--active-card); }
 
 /* chart parts */
@@ -145,6 +160,8 @@ body.dashboard.vscode-light:not(.accent-editor) .ub, body.dashboard.vscode-light
 .ub .arc { fill: none; stroke-linecap: round; } .uc .arc.f-ok { stroke: var(--lilac); } .uc .arc.f-warm { stroke: var(--full-warm); } .uc .arc.f-hot { stroke: var(--full-hot); } .uc .arc.f-max { stroke: var(--full-max); }
 .uc .slice { stroke: var(--card); stroke-width: 2; } .uc .slice:hover { opacity: .8; }
 .uc .cell { fill: var(--lilac); } .uc .h0 { fill: var(--ink); opacity: .05; } .uc .h1 { opacity: .16; } .uc .h2 { opacity: .3; } .uc .h3 { opacity: .46; } .uc .h4 { opacity: .66; } .uc .h5 { opacity: .9; }
+/* A day without data: an empty box, unlike a day without use. */
+.uc .hx { fill: transparent; stroke: var(--line-strong); stroke-dasharray: 2 2; }
 .uc .cell:hover { stroke: var(--ink); stroke-width: 1.5; }
 .ub-bar .track { fill: var(--soft); }
 

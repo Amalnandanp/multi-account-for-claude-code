@@ -149,20 +149,21 @@
       return `<circle class="ring" cx="${cx}" cy="${cy}" r="${R}" stroke-width="7"/>${p ? `<circle class="arc ${full(p)}" cx="${cx}" cy="${cy}" r="${R}" stroke-width="7" stroke-dasharray="${r1((c * p) / 100)} ${r1(c)}" transform="rotate(-90 ${cx} ${cy})"/>` : ''}<text class="mid" x="${cx}" y="${cy + 6}" text-anchor="middle">${esc(used(s.p))}</text>`;
     },
 
-    /** Weekday by hour. { rows: [{ label, v: [24], tip: [24] }] } */
+    /** Weekdays by hour or by week. { rows: [{ label, v: [], tip: [] }], ticks: [[column, text]] }; v null: no box, -1: an empty one (no data). */
     heat(s, w, h) {
       const L = 38, B = 18;
-      const cw = (w - L) / 24, ch = (h - B) / s.rows.length;
+      const cw = (w - L) / s.rows[0].v.length, ch = (h - B) / s.rows.length;
       const max = Math.max(...s.rows.flatMap((r) => r.v), 0);
       let out = '';
       s.rows.forEach((r, i) => {
         out += `<text class="ax" x="${L - 6}" y="${r1(ch * (i + 0.5) + 3)}" text-anchor="end">${esc(r.label)}</text>`;
         r.v.forEach((v, k) => {
-          const q = v ? Math.max(1, Math.ceil(Math.sqrt(v / max) * 5)) : 0;
+          if (v === null) return;
+          const q = v < 0 ? 'x' : v ? Math.max(1, Math.ceil(Math.sqrt(v / max) * 5)) : 0;
           out += `<rect class="cell h${q}" data-ct="${esc(r.tip[k])}" x="${r1(L + cw * k + 1)}" y="${r1(ch * i + 1)}" width="${r1(cw - 2)}" height="${r1(ch - 2)}" rx="2"/>`;
         });
       });
-      for (const k of [0, 6, 12, 18]) out += `<text class="ax" x="${r1(L + cw * k + 1)}" y="${h - 4}">${k % 12 || 12} ${k < 12 ? 'am' : 'pm'}</text>`;
+      for (const [k, name] of s.ticks) out += `<text class="ax" x="${r1(L + cw * k + 1)}" y="${h - 4}">${esc(name)}</text>`;
       return out;
     },
 

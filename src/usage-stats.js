@@ -11,7 +11,7 @@ const os = require('os');
 const path = require('path');
 const readline = require('readline');
 const history = require('./history');
-const { belongs, DESKTOP_ENTRY } = require('./desktop-chats');
+const { belongs, sessionOf, DESKTOP_ENTRY } = require('./desktop-chats');
 
 const { HOUR, DAY, WEEK } = history;
 /** The views go back this far. */
@@ -33,13 +33,50 @@ const text = (v) => (typeof v === 'string' ? v.slice(0, 120) : '');
 const NO_PROJECT = 'Chats without a project';
 const HOME = os.homedir();
 
-/** The name of the project a chat was opened in: its folder's name. A worktree counts as the project it belongs to. */
+/** The desktop app's own folders for chats that were not opened in one, and the home folder itself. */
+const isNoProject = (folder) => /[\\/]scratch-workspaces[\\/]/.test(folder) || path.relative(HOME, folder) === '';
+/** A worktree counts as the project it belongs to. */
+const mainFolder = (folder) => folder.split(/[\\/]\.claude[\\/]worktrees[\\/]/)[0].replace(/\.worktrees[\\/].*$/, '');
+
+/** Where a folder is, as text: ~/work/shop. */
+const placeOf = (folder) => (folder.startsWith(HOME) && /^[\\/]/.test(folder.slice(HOME.length)) ? `~${folder.slice(HOME.length)}` : folder);
+
+/** The name of the project a chat was opened in: its folder's name. */
 function projectOf(folder) {
   if (typeof folder !== 'string' || !folder) return '';
-  // The desktop app's own folders for chats that were not opened in one, and the home folder itself.
-  if (/[\\/]scratch-workspaces[\\/]/.test(folder) || path.relative(HOME, folder) === '') return NO_PROJECT;
-  const main = folder.split(/[\\/]\.claude[\\/]worktrees[\\/]/)[0].replace(/\.worktrees[\\/].*$/, '');
-  return main.split(/[\\/]/).filter(Boolean).pop() || '';
+  if (isNoProject(folder)) return NO_PROJECT;
+  return mainFolder(folder).split(/[\\/]/).filter(Boolean).pop() || '';
+}
+
+/**
+ * Chats opened in a folder inside another project's folder count for the outer project: a Map from each opened folder
+ * to { project, place, inside }: `place` is where the outer folder is (~ for the home folder), `inside` the way from the
+ * outer folder to it ('' for the outer folder itself).
+ * A folder with a .git of its own, or below one, is a project of its own.
+ */
+function groupProjects(folders, hasGit = (dir) => fs.existsSync(path.join(dir, '.git'))) {
+  const opened = new Set(folders.filter((f) => f && !isNoProject(f)).map(mainFolder));
+  const outer = (folder) => {
+    let top = folder;
+    for (let p = folder; p && !hasGit(p); ) {
+      const up = p.replace(/[\\/][^\\/]*$/, '');
+      if (up === p) break;
+      p = up;
+      if (opened.has(p)) top = p;
+    }
+    return top;
+  };
+  const out = new Map();
+  for (const f of new Set(folders)) {
+    if (!f || isNoProject(f)) {
+      out.set(f, { project: projectOf(f), place: '', inside: '' });
+      continue;
+    }
+    const main = mainFolder(f);
+    const top = outer(main);
+    out.set(f, { project: projectOf(top), place: placeOf(top), inside: main.slice(top.length).replace(/^[\\/]+/, '').replace(/\\/g, '/') });
+  }
+  return out;
 }
 
 /**
@@ -95,7 +132,7 @@ function replyOf(line) {
     model: history.modelName(m.model),
     app: appOf(entry),
     cwd: typeof o.cwd === 'string' ? o.cwd : '',
-    project: '',
+    folder: '',
     skill: text(o.attributionSkill),
     effort: text(o.effort),
     c,
@@ -115,7 +152,10 @@ function readFile(file) {
       const start = [...opened.values()].find(Boolean) || (all[0] ? all[0].cwd : '');
       for (const r of all) {
         const from = opened.get(r.cwd) || start;
-        r.project = projectOf(from);
+        r.folder = from;
+        r.chat = sessionOf(file);
+        // Helper agents Claude starts have files of their own, in the chat's folder.
+        r.helper = /[\\/]subagents[\\/]/.test(file);
         // Only a desktop app chat needs its folder later, to tell whose it is.
         r.cwd = r.entry === DESKTOP_ENTRY ? from : '';
       }
@@ -250,16 +290,28 @@ function forget(id) {
 
 /**
  * The rows the views add up, one per hour and combination:
- * [hour, model, app, project, skill, effort, input, write, read, output, thinking, replies]; the names are indexes into
- * `names` (-1: not known, for hours that are only in the log).
+ * [hour, model, app, project, skill, effort, input, write, read, output, thinking, replies, inside, chat, helper]; the
+ * names are indexes into `names` (-1: not known, for hours that are only in the log). `inside` is the folder in the
+ * project the chat was opened in (-1: the project's own folder), `chat` a number per chat (-1: not known; its id is left
+ * out) and `helper` 1 for a helper agent. `names.place` has the location of each project in `names.project`; projects
+ * with the same name in two places stay apart.
  */
 function factsOf(replies, saved, from) {
-  const names = { model: [], app: [], project: [], skill: [], effort: [] };
+  const names = { model: [], app: [], project: [], skill: [], effort: [], inside: [], place: [] };
+  const groups = groupProjects(replies.map((r) => r.folder));
   const idx = (dim, v) => {
     if (!v) return -1;
     const i = names[dim].indexOf(v);
     return i >= 0 ? i : names[dim].push(v) - 1;
   };
+  const projectIdx = (name, place) => {
+    if (!name) return -1;
+    const i = names.project.findIndex((x, k) => x === name && names.place[k] === place);
+    if (i >= 0) return i;
+    names.place.push(place);
+    return names.project.push(name) - 1;
+  };
+  const chats = new Map();
   const rows = new Map();
   const live = {};
   for (const r of replies) {
@@ -267,9 +319,13 @@ function factsOf(replies, saved, from) {
     const lk = `${h}|${r.model}|${r.app}`;
     // An hour of the desktop app that was saved for another account.
     if (!saved[lk]) continue;
-    const head = [h, idx('model', r.model), idx('app', r.app), idx('project', r.project), idx('skill', r.skill), idx('effort', r.effort)];
-    const k = head.join('|');
-    const row = rows.get(k) || [...head, 0, 0, 0, 0, 0, 0];
+    const { project, place, inside } = groups.get(r.folder);
+    const within = idx('inside', inside);
+    const head = [h, idx('model', r.model), idx('app', r.app), projectIdx(project, place), idx('skill', r.skill), idx('effort', r.effort)];
+    if (!chats.has(r.chat)) chats.set(r.chat, chats.size);
+    const tail = [within, chats.get(r.chat), r.helper ? 1 : 0];
+    const k = [...head, ...tail].join('|');
+    const row = rows.get(k) || [...head, 0, 0, 0, 0, 0, 0, ...tail];
     const sum = live[lk] || (live[lk] = [0, 0, 0, 0, 0, 0]);
     [...r.c, 1].forEach((v, i) => {
       row[6 + i] += v;
@@ -282,7 +338,7 @@ function factsOf(replies, saved, from) {
     const [h, model, app] = k.split('|');
     if (Number(h) < from) continue;
     const rest = row.map((v, i) => Math.max(0, v - (live[k] ? live[k][i] : 0)));
-    if (rest.some(Boolean)) out.push([Number(h), idx('model', model), idx('app', app), -1, -1, -1, ...rest]);
+    if (rest.some(Boolean)) out.push([Number(h), idx('model', model), idx('app', app), -1, -1, -1, ...rest, -1, -1, 0]);
   }
   return { names, rows: out.sort((a, b) => a[0] - b[0]) };
 }
@@ -358,4 +414,4 @@ function createUsageSection({ host, now = () => Date.now() }) {
   };
 }
 
-module.exports = { openedIn, board, createUsageSection, readReplies, mergeLog, factsOf, weeksOf, replyOf, projectOf, forget, setFile, LOOK_BACK };
+module.exports = { openedIn, board, createUsageSection, readReplies, mergeLog, factsOf, weeksOf, replyOf, projectOf, groupProjects, forget, setFile, LOOK_BACK };
