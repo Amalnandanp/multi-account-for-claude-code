@@ -601,6 +601,7 @@ else if(a[1]==='list')process.stdout.write(${JSON.stringify(LIST)});
 `
   );
   fs.chmodSync(FAKE, 0o755);
+  fs.writeFileSync(path.join(HOME, '.claude.json'), JSON.stringify({ oauthAccount: { emailAddress: 'a@example.com', accountUuid: 'u' } }));
   fs.writeFileSync(path.join(HOME, '.claude-multi-account.json'), JSON.stringify({ version: 1, accounts: [{ id: 'a', label: 'A', configDir: '' }, { id: 'b', label: 'B', configDir: dirB }] }));
   const noop = new Proxy(function () {}, { get: (_t, k) => (k === 'then' ? undefined : noop), apply: () => noop });
   const commands = new Map();
@@ -635,7 +636,7 @@ else if(a[1]==='list')process.stdout.write(${JSON.stringify(LIST)});
     return r === 'vscode' ? stub : load.call(this, r, ...a);
   };
   require('../src/extension').activate({ globalState: memento(), workspaceState: memento(), extensionUri: { fsPath: ROOT }, subscriptions: [], environmentVariableCollection: { replace() {}, delete() {} } });
-  commands.get('claudeMultiAccount.openDashboard')('connectors');
+  await commands.get('claudeMultiAccount.openDashboard')('connectors');
   const answerOf = async () => {
     for (let i = 0; i < 400; i++) {
       const m = [...panel.sent].reverse().find((x) => x.type === 'section');

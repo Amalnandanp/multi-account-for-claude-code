@@ -88,6 +88,8 @@ function toRow(p, { claudeIcon = '', busy = '', known = null } = {}) {
  *   accountPlugins(acc)     { plugins, unread } from src/skills.js, for the open workspace
  *   project()               the open project { label, base }, or null
  *   trusted(), webOn(), openUrl(url), openGitHub(url), claudeIcon?() (data: URI)
+ *   claudeSync?             { state(acc) -> { at, busy, tried } or null, run(acc) }: the download from claude.ai
+ *   watch?(acc, onChange)   watches the account's plugin folders; returns { dispose() }
  *   changed?()              draws the section again
  *   pluginsChanged?()       a plugin was installed, removed, updated or turned on or off
  * }
@@ -116,6 +118,21 @@ function createPluginsSection({ host, plugins, store, now = Date.now }) {
   const knownOf = (acc, p) => `${idOf(acc)}\n${keyOf(p)}\n${p.version || ''}`;
   const redraw = (dash, force) => (dash && typeof dash.load === 'function' ? dash.load('plugins', force) : undefined);
   const note = (acc, tone, text) => notes.set(acc.id, { id: ++noteSeq, tone, text });
+
+  /** One watcher, for the account shown: plugins that Claude Code downloads or installs meanwhile appear by themselves. */
+  let watcher = null;
+  let watched = '';
+  function watchFor(acc) {
+    if (!host.watch || watched === idOf(acc)) return;
+    stopWatching();
+    watched = idOf(acc);
+    watcher = host.watch(acc, () => host.changed && host.changed());
+  }
+  function stopWatching() {
+    if (watcher) watcher.dispose();
+    watcher = null;
+    watched = '';
+  }
 
   /** The built-in ones: asked in the background, so the rest shows at once. */
   function builtInOf(acc, force) {
@@ -267,7 +284,12 @@ function createPluginsSection({ host, plugins, store, now = Date.now }) {
     reveal,
     async load(acc, { force } = {}) {
       if (force) notes.delete(acc.id); // Refresh: the last action's note has been read
-      const [own, icon] = await Promise.all([host.accountPlugins(acc), host.claudeIcon ? Promise.resolve(host.claudeIcon()).catch(() => '') : '']);
+      watchFor(acc);
+      const [own, icon, sync] = await Promise.all([
+        host.accountPlugins(acc),
+        host.claudeIcon ? Promise.resolve(host.claudeIcon()).catch(() => '') : '',
+        host.claudeSync ? host.claudeSync.state(acc).catch(() => null) : null,
+      ]);
       const extra = builtInOf(acc, force);
       const list = [...own.plugins, ...extra.list.map((p) => ({ ...p, builtin: true, scope: 'user', label: p.title }))];
       shown.set(acc.id, new Map(list.map((p) => [keyOf(p), p])));
@@ -277,6 +299,7 @@ function createPluginsSection({ host, plugins, store, now = Date.now }) {
       const project = host.project();
       const data = {
         checking: asking.has(base),
+        sync,
         failed: extra.failed,
         unread: own.unread,
         groups: GROUPS.map(([id, title, tip]) => ({ id, title, tip, rows: rows.filter((r) => r.group === id).map(({ pluginId, ...r }) => r) })).filter((g) => g.rows.length),
@@ -292,6 +315,13 @@ function createPluginsSection({ host, plugins, store, now = Date.now }) {
       switch (m.type) {
         case 'plugins:manage':
           return host.openUrl(MANAGE_URL);
+        case 'plugins:sync': {
+          if (!host.claudeSync) return;
+          const run = host.claudeSync.run(acc);
+          await redraw(dash); // says it is downloading
+          await run;
+          return redraw(dash);
+        }
         case 'plugins:note-close':
           notes.delete(acc.id);
           return;
@@ -334,6 +364,7 @@ function createPluginsSection({ host, plugins, store, now = Date.now }) {
     },
     /** The dashboard tab closed. */
     onClose() {
+      stopWatching();
       builtIns.clear();
       known.clear();
       notes.clear();

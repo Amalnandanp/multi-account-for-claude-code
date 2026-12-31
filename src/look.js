@@ -8,6 +8,8 @@ const vscode = require('vscode');
 const SAVED_KEY = 'look.accents';
 const MAX_THEMES = 20;
 const COLOURS = ['accountHub', 'editor'];
+/** Used until the person picks a theme: Match editor. */
+const DEFAULT_COLOURS = 'editor';
 const MODES = ['editor', 'light', 'dark'];
 const PARTS = ['accent', 'line', 'fg', 'text', 'fill'];
 
@@ -18,7 +20,7 @@ function current() {
   const c = config();
   const colours = c.get('appearance.colours');
   const mode = c.get('appearance.mode');
-  return { colours: COLOURS.includes(colours) ? colours : COLOURS[0], mode: MODES.includes(mode) ? mode : MODES[0] };
+  return { colours: COLOURS.includes(colours) ? colours : DEFAULT_COLOURS, mode: MODES.includes(mode) ? mode : MODES[0] };
 }
 
 /** Names the theme in use: the picked themes and whether a light or dark one shows (VS Code may switch between two). */

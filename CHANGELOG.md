@@ -2,6 +2,27 @@
 
 All notable changes to Account Hub for Claude Code (formerly Account Hub for Claude, and Account Switcher for Claude). Each release groups its changes under **New features**, **Design and usability**, **Fixes**, **Security and privacy** and **Under the hood**.
 
+## 2.25.0 — 2026-12-31
+
+### Design and usability
+- With no account signed in, only **Accounts** shows, for signing in. **Usage**, **Settings** and the dashboard come back once you sign in, and the status bar says **Account Hub · Sign in**. When the last account signs out, an open dashboard tab closes.
+- When you remove every account, adding one works as after a first install: it uses Claude Code's own folder.
+- In a wide side panel, the **Add account** button on the first screen stays at a medium width instead of stretching across. In a narrow one it still shrinks to fit.
+- While Claude Code is asked whether an account is signed in, the status bar and the card say **Checking…** instead of "Not signed in".
+- If Claude Code hasn't downloaded an account's claude.ai skills and plugins to this computer yet, **Skills** and **Plugins** say so. **Get them now** downloads them.
+- The theme is **Match editor** unless you have picked one. The other theme, Account Hub's own colours, is now called **Account Hub** instead of **Default**. Pick it in the side panel's **Settings**.
+- The folder of a newly added account is named after the extension, such as `.claude-account-hub-2`. Folders you already have keep their names. The question before you remove an account no longer shows the folder's name; point at the checkbox to see it.
+
+### Fixes
+- Skills and plugins that Claude Code downloads from claude.ai while the dashboard is open now appear by themselves. Before, the page could stay empty for up to 5 minutes.
+- With an empty account list, the status bar no longer says **Unknown account**, and a click opens **Accounts** instead of the account picker.
+- When a skills folder can't be read, **Skills** says so and offers **Try again**, instead of "No skills yet".
+- The dashboard's tab says that it is opening, instead of staying blank until its page is ready.
+- **Plugins** shows that it is loading until Claude Code has answered, instead of an empty page.
+
+### Under the hood
+- With no account signed in, starting the editor runs Claude Code once for each account in the list, to check the sign-in, and nothing else in the background.
+
 ## 2.24.0 — 2026-12-31
 
 ### New features

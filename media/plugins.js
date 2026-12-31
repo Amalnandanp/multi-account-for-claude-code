@@ -275,10 +275,14 @@
     if (!v.data) return `<div class="dash-empty" aria-busy="true"><span class="spin">${icon('spinner')}</span><p>Reading plugins…</p></div>`;
     const d = v.data;
     const messages = `${note(d.note, v)}${d.unread ? `<div class="cn-says">${callout(v, "Some of this account's plugin files couldn't be read, so the list may not be complete. Use /plugin in Claude Code to see everything.")}</div>` : ''}`;
+    const s = d.sync;
+    const sync = !s || s.at || (s.tried && !s.busy) ? '' : s.busy ? `<p class="dc-wait" role="status"><span class="spin">${icon('spinner', 'xs')}</span>Downloading your claude.ai plugins…</p>` : `<p class="dc-wait">Your claude.ai plugins aren't on this computer yet. <button type="button" class="link" data-act="plugins-sync">Get them now</button></p>`;
     // Another section asked to show one: once, then the page is the person's.
     const open = d.found && d.found.open;
     if (open && open.n !== ui.opened) Object.assign(ui, { opened: open.n, tab: 'discover', find: d.found.q, found: open.id });
     if (ui.tab === 'discover') return discover(d, v, messages);
+    // Nothing to show before Claude Code has answered: still loading, not empty.
+    if (!d.groups.length && d.checking) return `<div class="sk cn pg">${tabs()}<div class="dash-empty" aria-busy="true"><span class="spin">${icon('spinner')}</span><p>Reading plugins…</p></div></div>`;
     // A filter whose last plugin is gone would leave an empty list behind.
     if (ui.source !== 'all' && !d.groups.some((g) => g.id === ui.source)) ui.source = 'all';
     // The built-in group starts closed, but open when it is all there is.
@@ -293,7 +297,7 @@
       <div class="sk sk-on-all cn pg" data-scroll="plugins-page">
         ${tabs()}
         ${toolbar(d, v)}
-        ${messages}
+        ${messages}${sync}
         <div class="sk-split${r ? '' : ' no-details'}">
           <div class="sk-list">${list(d, groups, v)}</div>
           <div class="sk-side" data-scroll="plugins-side">${r ? details(r, v) : ''}</div>
@@ -388,6 +392,8 @@
     if (!el || !view) return;
     const id = el.dataset.id || '';
     switch (el.dataset.act) {
+      case 'plugins-sync':
+        return view.post({ type: 'plugins:sync' });
       case 'plugins-manage':
         return view.post({ type: 'plugins:manage' });
       case 'plugins-set': {

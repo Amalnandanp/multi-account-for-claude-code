@@ -48,7 +48,7 @@ const OLD = 1766000000000;
   const sync = () => section.refresh(work, dash);
   await dash.load();
   const before = d;
-  assert.deepStrictEqual(d.sync, { at: OLD });
+  assert.deepStrictEqual(d.sync, { at: OLD, busy: false, tried: false });
 
   loads.length = 0;
   act = () => {
@@ -120,7 +120,7 @@ const OLD = 1766000000000;
   const draw = (data) => sandbox.window.DashboardSections.skills.render({ data, account: { id: 'work', label: 'Work' }, error: '', post: (m) => posted.push(m.type), esc: (v) => String(v == null ? '' : v), icon: () => '' });
   assert(/claude\.ai synced Dec \d+, 2025, \d+:\d\d [ap]m /.test(`${draw(before)} `.replace(/<\/span>/g, ' ')) && !/Sync now|skills-sync/.test(draw(before)));
   assert(draw({ ...before, sync: { at: Date.now() } }).includes('claude.ai synced today, '));
-  assert(draw({ ...before, sync: { at: 0 } }).includes('claude.ai not synced yet'));
+  assert(draw({ ...before, sync: { at: 0, tried: true } }).includes('claude.ai not synced yet'));
   const { refreshTip } = sandbox.window.DashboardSections.skills;
   assert(refreshTip(before).includes("downloads this account's claude.ai skills") && refreshTip(d) === '', 'the button says what it does');
   console.log('PASS the list shows the last sync, with one Refresh button');

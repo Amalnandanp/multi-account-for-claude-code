@@ -12,10 +12,10 @@ const look = require('../src/look');
 
 // ---------- the extension's side ----------
 const memento = () => { const d = new Map(); return { get: (k) => d.get(k), update: (k, v) => d.set(k, v) }; };
-assert.deepStrictEqual(look.current(), { colours: 'accountHub', mode: 'editor' });
+assert.deepStrictEqual(look.current(), { colours: 'editor', mode: 'editor' });
 settings['claudeMultiAccount.appearance.colours'] = '"><script>';
 settings['claudeMultiAccount.appearance.mode'] = 'neon';
-assert.deepStrictEqual(look.current(), { colours: 'accountHub', mode: 'editor' }, 'unknown values count as the default');
+assert.deepStrictEqual(look.current(), { colours: 'editor', mode: 'editor' }, 'unknown values count as the default');
 
 const blue = { accent: '#0078d4', line: '#0078d4', fg: '#ffffff', text: '#4daafc', fill: '#1b3247' };
 const red = { ...blue, accent: '#d02020' };
