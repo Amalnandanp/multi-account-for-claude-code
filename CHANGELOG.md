@@ -10,6 +10,9 @@ All notable changes to Account Hub for Claude Code (formerly Account Hub for Cla
   - **Rules**: what Claude may always do, must ask about, or may never do. The open project's rules show here too.
   - **Hooks**: the commands Claude Code runs by itself, and when.
   - **Agents**: the helpers Claude can hand a job to, with their model and tools.
+- **Copy to other accounts**: copy your rules, or your `CLAUDE.md`, from one account to the others. Rules are only added, with **Undo**, and never make another account less strict about a rule it already has. An account's own `CLAUDE.md` is never replaced.
+- **Create with Claude** and **Shorten with Claude**: when a `CLAUDE.md` is missing or too long, a click opens a Claude chat with the request filled in. Claude shows you its suggestion before it changes a file.
+- Two new **Claude tips**: check your old instructions, and clean up old allow rules.
 - **Risky rules are marked.** A rule under **Always allowed** that lets nearly anything run says **Too wide**, and one that also covers a step that is hard to undo, such as a force push, says **Can do harm**. Each mark has the reason, and you can remove the rule, pick **Ask each time**, or **Keep it**. Only common risks are checked.
 
 ### Design and usability

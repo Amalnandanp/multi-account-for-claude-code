@@ -3280,8 +3280,10 @@ function activate(context) {
     host: {
       home: HOME,
       projectFolder: () => openFolders()[0] || '',
+      accounts: () => dashboard.accounts(),
       state: context.globalState,
       openFile: (file) => vscode.commands.executeCommand('vscode.open', vscode.Uri.file(file)),
+      openChat: openClaudeChat,
       changed: () => {
         if (dashboard.section === 'rules') dashboard.load('rules');
       },

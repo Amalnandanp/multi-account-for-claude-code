@@ -15,27 +15,33 @@ const READ_FAIL = {
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 function createSettingsEdits({ fileOf }) {
-  /** account id -> { id, tone, text, undo? } */
+  /** account id -> { id, tone, text, undo? }; undo: [{ file, keys, before, after }], one for each file the change wrote. */
   const notes = new Map();
   let noteId = 0;
   const say = (acc, tone, text, undo) => notes.set(acc.id, { id: ++noteId, tone, text, undo });
 
-  /** Changes the file with edit(value) and keeps what it replaced, so it can be put back. `keys`: the top-level keys it may touch. */
+  /** Changes one account's file with edit(value). Returns what it replaced, for undo, or null when nothing changed. */
+  async function write(acc, keys, edit) {
+    const file = fileOf(acc);
+    let step = null;
+    const r = await updateSettingsFile(file, (value) => {
+      const next = edit(value);
+      if (!next) return value;
+      step = { file, keys, before: keys.map((k) => value[k]), after: keys.map((k) => next[k]) };
+      return next;
+    });
+    return r.changed ? step : null;
+  }
+  const whyNot = (e, other) => FAIL[e instanceof SettingsFileError ? e.reason : e.message] || other;
+
+  /** The same with a note that says it was done and has Undo. `keys`: the top-level keys it may touch. */
   async function change(acc, keys, edit, done) {
-    let before;
-    let after;
     try {
-      const r = await updateSettingsFile(fileOf(acc), (value) => {
-        const next = edit(value);
-        if (!next) return value;
-        before = keys.map((k) => value[k]);
-        after = keys.map((k) => next[k]);
-        return next;
-      });
-      if (r.changed) say(acc, 'ok', done, { keys, before, after });
-      return r.changed;
+      const step = await write(acc, keys, edit);
+      if (step) say(acc, 'ok', done, [step]);
+      return !!step;
     } catch (e) {
-      say(acc, 'error', FAIL[e instanceof SettingsFileError ? e.reason : e.message] || "The change couldn't be saved.");
+      say(acc, 'error', whyNot(e, "The change couldn't be saved."));
       return false;
     }
   }
@@ -43,24 +49,31 @@ function createSettingsEdits({ fileOf }) {
   async function undo(acc, id) {
     const n = notes.get(acc.id);
     if (!n || !n.undo || n.id !== id) return;
-    const { keys, before, after } = n.undo;
-    let moved = false;
-    try {
-      await updateSettingsFile(fileOf(acc), (value) => {
-        moved = !same(keys.map((k) => value[k]), after);
-        if (moved) return value;
-        const next = { ...value };
-        keys.forEach((k, i) => (before[i] === undefined ? delete next[k] : (next[k] = before[i])));
-        return next;
-      });
-      say(acc, moved ? 'error' : 'ok', moved ? 'This setting changed again since, so it was left as it is.' : 'Undone.');
-    } catch (e) {
-      say(acc, 'error', FAIL[e.reason] || "The change couldn't be undone.");
+    let left = 0;
+    let failed = '';
+    for (const { file, keys, before, after } of n.undo) {
+      try {
+        let moved = false;
+        await updateSettingsFile(file, (value) => {
+          moved = !same(keys.map((k) => value[k]), after);
+          if (moved) return value;
+          const next = { ...value };
+          keys.forEach((k, i) => (before[i] === undefined ? delete next[k] : (next[k] = before[i])));
+          return next;
+        });
+        if (moved) left++;
+      } catch (e) {
+        failed = whyNot(e, "The change couldn't be undone.");
+      }
     }
+    const some = n.undo.length > 1 ? 'Some of it changed again since and was left as it is.' : 'This setting changed again since, so it was left as it is.';
+    say(acc, failed || left ? 'error' : 'ok', failed || (left ? some : 'Undone.'));
   }
 
   return {
     say,
+    write,
+    whyNot,
     change,
     undo,
     /** The note as the page gets it, or null. */

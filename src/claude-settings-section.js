@@ -311,7 +311,7 @@ function createClaudeSettingsSection({ host, guide, watchMs = 2000, now = Date.n
     }
     const text = failed ? `${s.title} is on for ${acc.label}, but the effort couldn't be set: Claude Code didn't say which model it is for. Pick it below.` : done;
     if (same(first, after)) say(acc, failed ? 'error' : 'ok', text);
-    else say(acc, failed ? 'error' : 'ok', text, { keys: KEYS, before: first, after });
+    else say(acc, failed ? 'error' : 'ok', text, [{ file: fileOf(acc), keys: KEYS, before: first, after }]);
   }
 
   /** Which choices belong to a setup: row.recommended is the choice's id. */

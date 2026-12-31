@@ -5,7 +5,7 @@
 const fs = require('fs'), path = require('path'), os = require('os'), vm = require('vm'), assert = require('assert');
 const { riskOf } = require('../src/rule-risks');
 const pf = require('../src/project-files');
-const { createRulesSection } = require('../src/rules-section');
+const { createRulesSection, createPrompt, shortenPrompt } = require('../src/rules-section');
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'rules-')));
 const put = (rel, data) => {
   const f = path.join(tmp, rel);
@@ -130,6 +130,68 @@ const put = (rel, data) => {
   const broken = last;
   console.log('PASS the section: rules change with Undo, marks can be closed, project files are only read');
 
+  // ---------- copying, creating and shortening ----------
+  {
+    const J = (rel) => JSON.parse(fs.readFileSync(path.join(tmp, rel), 'utf8'));
+    put('one/CLAUDE.md', `Mine\n@more.md\n${lines(250)}`);
+    put('one/settings.json', { permissions: { allow: ['Bash(npm test)', 'Bash(ls *)'], ask: ['Bash(git push *)', 'WebSearch'], deny: ['Read(.env)', 'Bash(rm *)'] } });
+    put('two/settings.json', { theme: 'dark', permissions: { allow: ['Read(.env)', 'Bash(git push *)'], deny: ['WebSearch', 'Bash(npm test)'] } });
+    put('three/CLAUDE.md', 'theirs');
+    put('three/settings.json', '{ broken');
+    fs.symlinkSync(path.join(tmp, 'one'), path.join(tmp, 'same'));
+    const list = ['one', 'two', 'three', 'same', 'gone'].map((id) => ({ id, label: id.toUpperCase(), folder: path.join(tmp, id) }));
+    const one = list[0], chats = [];
+    let open = '', now;
+    const s = createRulesSection({ watchMs: 0, host: { home: tmp, managedDir: null, projectFolder: () => open, accounts: () => list, openFile() {}, openChat: (t) => chats.push(t), changed() {}, state: { get() {}, update() {} } } });
+    const d = { load: async () => (now = await s.load(one)) };
+    const tell = (m) => s.onMessage(m, one, d);
+    await d.load();
+    assert.deepStrictEqual(now.others, [{ id: 'two', label: 'TWO', hasDoc: false }, { id: 'three', label: 'THREE', hasDoc: true }], 'not itself, a linked copy of itself, or a folder that is gone');
+    assert(!JSON.stringify(now).includes(tmp));
+    const was = J('two/settings.json');
+    await tell({ type: 'rules:copy', lists: ['ask', 'deny'], to: ['two'] });
+    assert.deepStrictEqual(J('two/settings.json'), { theme: 'dark', permissions: { allow: ['Read(.env)', 'Bash(git push *)'], deny: ['WebSearch', 'Bash(npm test)', 'Read(.env)', 'Bash(rm *)'], ask: ['Bash(git push *)'] } }, 'only added, and never where a stricter rule is');
+    assert.deepStrictEqual([now.note.text, now.note.undo], ['Copied 3 rules to TWO.', true]);
+    await tell({ type: 'rules:undo', id: now.note.id });
+    assert.deepStrictEqual([J('two/settings.json'), now.note.text], [was, 'Undone.']);
+    await tell({ type: 'rules:copy', lists: ['allow'], to: ['two', 'three'] });
+    assert.deepStrictEqual(J('two/settings.json').permissions.allow, ['Read(.env)', 'Bash(git push *)', 'Bash(ls *)'], 'a rule under Never there is not allowed');
+    assert(now.note.tone === 'error' && /Copied 1 rule to TWO\. THREE: .*isn't valid JSON/.test(now.note.text) && now.note.undo && fs.readFileSync(path.join(tmp, 'three/settings.json'), 'utf8') === '{ broken');
+    await tell({ type: 'rules:undo', id: now.note.id });
+    assert.deepStrictEqual(J('two/settings.json'), was, 'what was written can still be undone');
+    await tell({ type: 'rules:copy', lists: ['deny'], to: ['two'] });
+    await tell({ type: 'rules:copy', lists: ['deny'], to: ['two'] });
+    assert.deepStrictEqual([now.note.text, now.note.undo], ['TWO already has these rules.', false]);
+    const held = fs.readFileSync(path.join(tmp, 'two/settings.json'), 'utf8');
+    for (const m of [{ lists: ['deny'], to: ['one', 'same', 'gone', 'x', path.join(tmp, 'two')] }, { lists: ['nope'], to: ['two'] }, { lists: 'deny', to: ['two'] }, { lists: ['allow'] }]) await tell({ type: 'rules:copy', ...m });
+    assert.strictEqual(fs.readFileSync(path.join(tmp, 'two/settings.json'), 'utf8'), held);
+    assert.deepStrictEqual(J('one/settings.json').permissions.allow, ['Bash(npm test)', 'Bash(ls *)']);
+
+    await tell({ type: 'rules:copy-doc', to: ['two', 'three'] });
+    assert.deepStrictEqual([fs.readFileSync(path.join(tmp, 'two/CLAUDE.md'), 'utf8').slice(0, 4), fs.readFileSync(path.join(tmp, 'three/CLAUDE.md'), 'utf8')], ['Mine', 'theirs'], 'never over a CLAUDE.md that is there');
+    assert(/Copied CLAUDE\.md to TWO\. THREE has its own/.test(now.note.text));
+
+    await tell({ type: 'rules:create', project: false });
+    assert(!chats.length, 'nothing to create when it is there');
+    await tell({ type: 'rules:create', project: true });
+    assert(!chats.length, 'no project');
+    await tell({ type: 'rules:shorten', key: now.settingsKey });
+    await tell({ type: 'rules:shorten', key: 'x' });
+    assert(!chats.length, 'only a long instruction file');
+    await tell({ type: 'rules:shorten', key: now.account.docs[0].key });
+    assert.deepStrictEqual(chats.splice(0), [shortenPrompt('~/one/CLAUDE.md')]);
+    assert(/Don't change any file yet/.test(shortenPrompt('x')) && !/\n.*evil/.test(shortenPrompt('a\nevil').split('\n').slice(1).join('\n')) && /a evil/.test(shortenPrompt('a\nevil')), 'a file name cannot add a line');
+    fs.unlinkSync(path.join(tmp, 'one/CLAUDE.md'));
+    open = path.join(tmp, 'one-project');
+    fs.mkdirSync(open);
+    await d.load();
+    assert.deepStrictEqual([now.account.noDoc, now.project.noDoc], [true, true]);
+    await tell({ type: 'rules:create', project: false });
+    await tell({ type: 'rules:create', project: true });
+    assert.deepStrictEqual(chats, [createPrompt('~/one/CLAUDE.md'), '/init']);
+    console.log('PASS copying only adds, never loosens or replaces; create and shorten only fill in a chat');
+  }
+
   // ---------- the view ----------
   const handlers = {}, posted = [];
   const win = { DashboardSections: {} };
@@ -168,6 +230,33 @@ const put = (rel, data) => {
   click('tab', 'agents');
   html = draw(good);
   assert(/Model: Opus · Tools: Read, Grep/.test(html) && /a rule under Never blocks it/.test(html) && /It has no name/.test(html) && /another agent with this name comes first|blocks it/.test(html));
+  // Copying to other accounts asks first, in a pop-up; without another account there is no button.
+  posted.length = 0;
+  click('tab', 'rules');
+  assert(!/"ri-copy"/.test(draw(good)));
+  const more = { ...good, others: [{ id: 'b', label: 'B <i>', hasDoc: true }, { id: 'c', label: 'C', hasDoc: false }] };
+  more.account = { ...good.account, lists: good.account.lists.map((l) => (l.id === 'deny' ? { ...l, rules: [{ rule: 'Read(.env)', text: 'Read .env' }] } : l)) };
+  assert(/"ri-copy"/.test(draw(more)) && !/<dialog/.test(draw(more)));
+  click('copy');
+  html = draw(more);
+  assert(/<dialog[^>]*data-key="copy-rules"/.test(html) && /B &#60;i&#62;/.test(html) && /data-id="deny" checked/.test(html) && !/data-id="allow" checked/.test(html) && /, 2 to check/.test(html) && /data-act="ri-copy-yes" disabled/.test(html));
+  click('copy-yes');
+  assert(!posted.length);
+  handlers.change({ target: { checked: true, dataset: { act: 'ri-copy-to', id: 'b' } } });
+  click('copy-yes');
+  assert.deepStrictEqual(posted.splice(0), [{ type: 'rules:copy', lists: ['deny'], to: ['b'] }]);
+  assert(!/<dialog/.test(draw(more)));
+  click('tab', 'docs');
+  draw(more);
+  click('copy');
+  html = draw(more);
+  assert(/data-key="copy-docs"/.test(html) && /data-id="b" disabled/.test(html) && /data-id="c" checked/.test(html), 'an account with its own CLAUDE.md cannot be picked');
+  click('copy-no');
+  assert(!posted.length && !/<dialog/.test(draw(more)));
+  const without = { ...more, account: { ...more.account, docs: [], noDoc: true } };
+  assert(/No CLAUDE\.md yet[^]*data-act="ri-create" data-id="account"/.test(draw(without)) && !/"ri-copy"/.test(draw(without)));
+  const longDoc = { ...good.account.docs[1], long: 'lines', key: 'k1' };
+  assert(/data-act="ri-shorten" data-id="k1"/.test(draw({ ...more, account: { ...more.account, docs: [longDoc] } })) && !/data-act="ri-shorten"/.test(draw({ ...more, account: { ...more.account, docs: [{ ...longDoc, org: true }] }, project: null })));
   posted.length = 0;
   click('open', good.settingsKey);
   assert.deepStrictEqual(posted, [{ type: 'rules:open', key: good.settingsKey }]);

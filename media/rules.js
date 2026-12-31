@@ -1,7 +1,8 @@
 // Rules & instructions section of the dashboard, four tabs: Instructions, Rules, Hooks and Agents. Each starts with one
 // sentence about what it is, then the picked account's part and the open project's part side by side. Data comes from
 // src/rules-section.js; buttons send { type: 'rules:open', key }, { type: 'rules:add', list, kind, text },
-// { type: 'rules:remove', list, rule }, { type: 'rules:ask', rule }, { type: 'rules:keep' | 'rules:check', rule, project }
+// { type: 'rules:copy', lists, to }, { type: 'rules:copy-doc', to }, { type: 'rules:create', project },
+// { type: 'rules:shorten', key }, { type: 'rules:remove', list, rule }, { type: 'rules:ask', rule }, { type: 'rules:keep' | 'rules:check', rule, project }
 // or { type: 'rules:undo', id }, never a path.
 (function () {
   'use strict';
@@ -11,7 +12,8 @@
     ['hooks', 'Hooks', 'Commands that Claude Code runs by itself at certain moments. Some can stop an action.', 'terminal'],
     ['agents', 'Agents', 'Helpers that Claude can hand a job to. Each has its own instructions and can use its own model.', 'accounts'],
   ];
-  const START = { adding: null, sent: false, before: 0 };
+  // copy: the pop-up that copies to other accounts, { kind: 'rules' | 'docs', lists, to }.
+  const START = { copy: null, adding: null, sent: false, before: 0 };
   const ui = { ...START, tab: 'docs', account: '', closedNote: 0 };
   const LIST_ABOUT = { allow: 'Claude does these without asking.', ask: 'Claude asks each time.', deny: "Claude can't do these." };
   const KINDS = [
@@ -40,7 +42,7 @@
   /** One line of a card: a name, a sentence, and what is at the right. */
   const row = (key, name, about, right) => `<div class="cs-row ri-row" data-key="${key}"><div class="ri-text"><h4>${name}</h4>${about}</div><div class="cs-control">${right}</div></div>`;
   const about = (text, bad) => (text ? `<p class="${bad ? 'cs-warn' : 'cs-hint'}">${text}</p>` : '');
-  const card = (icon, title, body, v) => `<section class="cs-card" data-key="card"><h3 class="cs-card-head"><span class="cs-ico" aria-hidden="true">${v.icon(icon, '')}</span>${title}</h3>${body}</section>`;
+  const card = (icon, title, body, v, more = '') => `<section class="cs-card" data-key="card"><div class="cs-card-head"><h3><span class="cs-ico" aria-hidden="true">${v.icon(icon, '')}</span>${title}</h3>${more}</div>${body}</section>`;
   const nothing = (title, text) => `<div class="ri-none"><p><b>${title}</b></p><p>${text}</p></div>`;
 
   // ---------- Instructions ----------
@@ -54,11 +56,11 @@
     }[f.kind];
     const more = [f.from ? `In the folder above, ${f.from}.` : '', f.imports ? `Also loads ${plural(f.imports, 'more file')}.` : ''].filter(Boolean).join(' ');
     const long = f.long === 'lines' ? 'Over 200 lines. Claude follows long files less well.' : f.long === 'chars' ? 'Over 40,000 characters. Long files use more of your limit, and Claude follows them less well.' : '';
-    return row(`doc-${i}`, esc(f.name), about(esc(`${what}${more ? ` ${more}` : ''}`)) + about(long, true), `${long ? warn('Long', v) : ''}<span class="cs-hint ri-num">${plural(f.lines, 'line')}</span>${openButton(f.key, f.name, v)}`);
+    return row(`doc-${i}`, esc(f.name), about(esc(`${what}${more ? ` ${more}` : ''}`)) + about(long, true) + (long && !f.org ? `<button type="button" class="link ri-link" data-act="ri-shorten" data-id="${esc(f.key)}" data-tip="Opens a Claude chat with the request filled in. Nothing is sent or changed yet." data-tip-wide>Shorten with Claude</button>` : ''), `${long ? warn('Long', v) : ''}<span class="cs-hint ri-num">${plural(f.lines, 'line')}</span>${openButton(f.key, f.name, v)}`);
   }
   function docs(side, project, v) {
-    if (side.docs.length) return side.docs.map((f, i) => docRow(f, i, project, v)).join('');
-    return nothing('No instructions yet', project ? 'Type /init in a Claude chat to have Claude write a CLAUDE.md for this project.' : 'Put a CLAUDE.md in this account\'s folder for what Claude should know in every project. Each account has its own.');
+    const none = side.noDoc ? row('none', 'No CLAUDE.md yet', about(project ? 'Claude looks through the project, then writes one (/init).' : 'What Claude should know in every project. Claude asks you a few questions, then writes it.'), `<button type="button" class="btn ghost" data-act="ri-create" data-id="${project ? 'project' : 'account'}" data-tip="Opens a Claude chat with the request filled in. Nothing is sent yet.">Create with Claude</button>`) : '';
+    return none + side.docs.map((f, i) => docRow(f, i, project, v)).join('');
   }
 
   // ---------- Rules ----------
@@ -90,6 +92,33 @@
       ${project ? '' : form(l, v)}</section>`);
     const files = project ? `<div class="ri-files">${side.files.map((f) => openButton(f.key, f.name, v, `Open ${v.esc(f.name)}`)).join('')}<p class="cs-hint">To change these, open the file.${side.files.some((f) => !f.own) ? ' Your team may share settings.json.' : ''}</p></div>` : '';
     return `<div class="cs-rules ri-lists">${side.lists.map(list).join('')}${files}</div>`;
+  }
+
+  // ---------- Copying to other accounts ----------
+  /** The button in the account's card head, when there is something to copy and somewhere to copy it to. */
+  function copyButton(d, id) {
+    const some = id === 'rules' ? !d.failed && ruleCount(d.account) : id === 'docs' ? !d.account.noDoc : 0;
+    return some && d.others.length ? '<button type="button" class="link ri-link" data-act="ri-copy">Copy to other accounts</button>' : '';
+  }
+  function copyBox(d, v) {
+    const { esc } = v;
+    const c = ui.copy;
+    if (!c) return '';
+    const docsToo = c.kind === 'docs';
+    const tick = (act, id, on, label, note, off) => `<label class="sk-cf-row${off ? ' off' : ''}"><input type="checkbox" data-act="ri-${act}" data-id="${esc(id)}"${on ? ' checked' : ''}${off ? ' disabled' : ''}><span class="ri-tick">${esc(label)}</span>${note ? `<span class="muted">${note}</span>` : ''}</label>`;
+    const risks = openRisks(d.account);
+    const lists = d.account.lists.map((l) => tick('copy-list', l.id, c.lists.includes(l.id), l.title, `${plural(l.rules.length, 'rule')}${l.id === 'allow' && risks ? `, ${risks} to check` : ''}`, !l.rules.length)).join('');
+    const main = d.account.docs.find((f) => f.kind === 'main' && !f.org);
+    const to = d.others.map((a) => tick('copy-to', a.id, c.to.includes(a.id), a.label, docsToo && a.hasDoc ? 'Has its own CLAUDE.md' : '', docsToo && a.hasDoc)).join('');
+    const ready = c.to.length && (docsToo || c.lists.length);
+    const says = docsToo ? `An account's own CLAUDE.md is never replaced. Later changes aren't copied along.${main && main.imports ? ' Files it loads with @ aren\'t copied.' : ''}` : 'Rules are only added. Nothing is removed there, and a rule that is already stricter there stays as it is.';
+    return `<dialog class="sk-dialog sk-confirm" role="alertdialog" data-own="ask" data-key="copy-${c.kind}" aria-labelledby="ri-copy-t" aria-describedby="ri-copy-d">
+        <h2 id="ri-copy-t">Copy ${esc(v.account.label)}'s ${docsToo ? 'CLAUDE.md' : 'rules'} to other accounts</h2>
+        ${docsToo ? '' : `<div class="ri-pick" role="group" aria-label="Which rules"><h3>Which rules</h3><div class="sk-cf-list">${lists}</div></div>`}
+        <div class="ri-pick" role="group" aria-label="To"><h3>To</h3><div class="sk-cf-list">${to}</div></div>
+        <p id="ri-copy-d" class="muted">${says}</p>
+        <div class="btns sk-dialog-btns"><button type="button" class="btn ghost" data-act="ri-copy-no" data-cancel>Cancel</button><button type="button" class="btn" data-act="ri-copy-yes"${ready ? '' : ' disabled'}>Copy ${docsToo ? 'CLAUDE.md' : 'rules'}</button></div>
+      </dialog>`;
   }
 
   // ---------- Hooks and agents ----------
@@ -145,11 +174,12 @@
         <div role="tabpanel" data-key="${id}" aria-label="${title}">
           <p class="ri-says">${says}</p>${off}
           <div class="cs-cols">
-            <div data-key="account">${head(icon('account', ''), v.account.label, 'Used in every project you open with this account')}${card(ico, title, draw(d.account, false), v)}</div>
+            <div data-key="account">${head(icon('account', ''), v.account.label, 'Used in every project you open with this account')}${card(ico, title, draw(d.account, false), v, copyButton(d, id))}</div>
             <div data-key="project">${d.project ? `${head(icon('folder', ''), d.project.name, 'The open project. Used with any account')}${card(ico, title, draw(d.project, true), v)}` : `${head(icon('folder', ''), 'No project is open', 'The open project\'s part shows here')}<section class="cs-card" data-key="card">${nothing('No project is open', 'Open a folder to see its instructions, rules, hooks and agents.')}</section>`}</div>
           </div>
         </div>
         <p class="cs-foot">${FOOT[id]}</p>
+        ${copyBox(d, v)}
       </div>`;
   }
 
@@ -187,6 +217,27 @@
       case 'tab':
         Object.assign(ui, START, { tab: id });
         return update(at('tab', id));
+      case 'shorten':
+        return view.post({ type: 'rules:shorten', key: id });
+      case 'create':
+        return view.post({ type: 'rules:create', project: id === 'project' });
+      case 'copy': {
+        // The safety rules start ticked; the only account it can go to does too.
+        const d = view.data;
+        const free = d.others.filter((a) => ui.tab !== 'docs' || !a.hasDoc);
+        ui.copy = { kind: ui.tab === 'docs' ? 'docs' : 'rules', lists: d.account.lists.filter((l) => l.id !== 'allow' && l.rules.length).map((l) => l.id), to: free.length === 1 ? [free[0].id] : [] };
+        return update();
+      }
+      case 'copy-no':
+        ui.copy = null;
+        return update();
+      case 'copy-yes': {
+        const c = ui.copy;
+        if (!c || !c.to.length || (c.kind === 'rules' && !c.lists.length)) return;
+        ui.copy = null;
+        view.post(c.kind === 'docs' ? { type: 'rules:copy-doc', to: c.to } : { type: 'rules:copy', lists: c.lists, to: c.to });
+        return update();
+      }
       case 'open':
         return view.post({ type: 'rules:open', key: id });
       case 'add':
@@ -218,6 +269,11 @@
   });
   document.addEventListener('change', (e) => {
     const { act, id } = (e.target && e.target.dataset) || {};
+    if (ui.copy && (act === 'ri-copy-list' || act === 'ri-copy-to')) {
+      const key = act === 'ri-copy-to' ? 'to' : 'lists';
+      ui.copy = { ...ui.copy, [key]: e.target.checked ? [...ui.copy[key], id] : ui.copy[key].filter((x) => x !== id) };
+      return update();
+    }
     if (act !== 'ri-kind' || !ui.adding) return;
     ui.adding = { ...ui.adding, kind: e.target.value };
     update(at('rule', id));
