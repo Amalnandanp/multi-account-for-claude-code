@@ -97,6 +97,7 @@ const draw = (five, sessions, byUse) => {
     limits: [...(five ? [{ kind: 'session', label: 'Current session', percent: 20, shown: 20, reset: NOW + 36e5 }] : []), { kind: 'weekly_all', label: 'Current week (all models)', percent: 40, shown: 40, reset }],
     weeks: [{ start, reset, current: true, peak: 40, line: [[start, 0], [NOW, 40]], forecast: [], hitAt: null, end: null, compare: null, average: 10, most: null, fullSession: null, days }],
   };
+  if (byUse === 'core') return win.UsageCore;
   if (byUse) Object.assign(data, { limits: [], weeks: [], rows: [[NOW - (NOW % 36e5), 0, 0, 0, 0, 0, 10, 0, 100, 50, 0, 1]], names: { model: ['Opus'], app: ['VS Code'], project: ['p'], skill: ['s'], effort: ['high'] }, spend: { used: 12, limit: 50, currency: 'USD' } });
   return win.DashboardSections.usage.render({ data, account: { id: 'x', label: 'X' }, error: '', icon: () => '', esc: String, post() {}, nudge() {} });
 };
@@ -108,4 +109,22 @@ assert(/class="ub-here"><svg/.test(ultra) && ultra.includes('This computer only.
 const none = draw(false, false, true);
 assert(none.includes('This computer only.') && !none.includes('Your limits above'), 'no word about limits on a plan without them');
 assert(!/5-hour|Weekly limit/.test(none) && none.includes('Usage now') && none.includes('Extra usage'), 'billed by use: only what it spent');
+{
+  // When you use Claude, by day: all 90 days are there, empty ones before the data starts.
+  const U = draw(false, false, 'core');
+  const now = new Date(2026, 11, 30, 15).getTime(), start = new Date(2026, 11, 3, 10).getTime();
+  const data = { now, rows: [[start, 0, 0, 0, 0, 0, 10, 0, 0, 5, 0, 1, -1]] };
+  const cells = U.days(data, data.rows, U.slotsOf('90', now).from, 'tokens').rows.flatMap((r) => [...r.v]).filter((v) => v !== null);
+  assert.deepStrictEqual([cells.length, cells.filter((v) => v < 0).length, cells.filter((v) => v === 15).length], [91, 63, 1]);
+  // A project opened counts its own folder; the folders inside have the rest.
+  const p = { names: { project: ['front'], inside: ['app'], place: ['~/front'] } };
+  const used = (v, inside) => [now, 0, 0, 0, 0, 0, v, 0, 0, 0, 0, 1, inside];
+  const open = U.foldersOf(p, [used(96, -1), used(100, 0), used(14, 0)], 0, 'tokens');
+  assert.deepStrictEqual([open.own.v, open.own.name, open.inside.map((x) => `${x.name} ${x.v} ${x.place}`).join()], [96, 'front', 'app 114 ~/front/app']);
+  const chat = (v, id, helper = 0) => [now, 0, 0, 0, 0, 0, v, 0, 0, 0, 0, 1, -1, id, helper];
+  assert.deepStrictEqual({ ...U.chatsOf([chat(50, 0), chat(10, 0, 1), chat(30, 1), chat(10, 2), chat(900, -1)], 2) }, { chats: 3, tokens: 100, top: 90, helpers: 10 });
+  assert.strictEqual(U.foldersOf(p, [used(96, -1)], 0, 'tokens'), null);
+  assert(none.includes('data-act="ub-heat"') && none.includes('Data starts'), 'the days or the hours, and where the data starts');
+  console.log('PASS the days of the time picked are all shown, also those without data');
+}
 console.log('PASS the Usage dashboard leaves out the sessions card on a plan without a 5-hour limit');

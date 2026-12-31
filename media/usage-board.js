@@ -218,17 +218,38 @@
     small: list[0].name.length > 16 ? `${list[0].name.slice(0, 15)}…` : list[0].name,
     parts: list.map((x) => ({ v: x.v, cls: x.cls, tip: `${x.name}\n${x.cls}|${label}|${num(x.v)}\nnone|Share|${share(x.v, sum)}` })),
   });
-  /** Ranked names with a bar each, in one grey: the length says it all. */
-  const ranked = (list, sum, max, open) =>
-    `<ul class="ub-rank">${list
+  /** Pointing at a project's name shows the name with its location under it; other names only when they are cut off. */
+  const tipOf = (x) => (x.place ? `data-tip="${esc(`${x.name}\n${x.place}`)}"` : 'data-tip-trunc');
+  const title = (x) => `<span ${tipOf(x)}>${esc(x.name)}</span>`;
+  /** The arrow after a project's name that opens it to show the folders inside. `before` is on the button too. */
+  const opener = (i, open, name, before = '') => `<button type="button" class="ub-open" data-act="ub-more" data-id="in${i}" aria-expanded="${open}"${before ? '' : ` aria-label="Folders in ${esc(name)}"`}>${before}<svg class="i xs" viewBox="0 0 16 16" fill="none" aria-hidden="true">${window.ICONS['chevron-right'] || ''}</svg></button>`;
+  /**
+   * Ranked names with a bar each, in one grey: the length says it all. inside(x) gives the folders in a project: opened,
+   * the project counts only its own folder, and the folders inside have the rest.
+   */
+  const ranked = (list, max, opened, inside) => {
+    const open = !!opened.rank;
+    const amount = (x) => `<b>${num(x.v)}</b>${U.bar((100 * x.v) / list[0].v, 'amount')}`;
+    const row = (x) => {
+      const sub = inside(x);
+      if (!sub) return `<li>${title(x)}${amount(x)}</li>`;
+      const on = !!opened[`in${x.i}`];
+      return `<li>${opener(x.i, on, x.name, title(x))}${amount(on ? sub.own : x)}</li>${on ? sub.inside.map((s) => `<li class="in">${title(s)}${amount(s)}</li>`).join('') : ''}`;
+    };
+    return `<ul class="ub-rank">${list
       .slice(0, open ? list.length : max)
-      .map((x) => `<li><span data-tip-trunc>${esc(x.name)}</span><b>${num(x.v)}</b>${U.bar((100 * x.v) / list[0].v, 'amount')}</li>`)
+      .map(row)
       .join('')}</ul>${list.length > max ? `<p class="ub-foot">${moreButton('rank', open, `and ${list.length - max} more`)}</p>` : ''}`;
+  };
 
   const DIMS = [['model', 'Model'], ['project', 'Project'], ['app', 'App'], ['skill', 'Skill'], ['effort', 'Effort']];
+  /** Next to the lists of projects: other computers' projects are not in them. */
+  const LOCAL = 'On this computer only';
+  /** How many chats count as the biggest ones. */
+  const BIG = 5;
   const LATE = ['project', 'skill', 'effort'];
   U.section('usage', 'Usage', {
-    range: '30', m: 'tokens', by: 'model', only: null, i: 0, opened: {},
+    range: '30', m: 'tokens', by: 'model', only: null, i: 0, opened: {}, heat: 'days',
     /** ‹ › above the two limit cards. */
     week(id, d) {
       this.i = Math.max(0, Math.min(d.weeks.length - 1, this.i + (id === 'back' ? 1 : -1)));
@@ -290,29 +311,38 @@
         return `<button type="button" class="ub-tile" data-act="ub-m" data-id="${k}" aria-pressed="${k === ui.m}" aria-description="${esc(m.tip)}"><span>${m.label} ${info(m.tip).replace(' tabindex="0" role="note"', ' aria-hidden="true"')}</span><b>${num(v)}</b><small data-tip-trunc>${v ? facts[k] : '–'}</small>${chart(`t-${k}`, 'h20', { kind: 'spark', v: by, cls: k === ui.m ? 'lit' : 'amount' })}</button>`;
       })
       .join('');
+    // One line of the table: x is a name or, under an opened project, a folder inside it (`has` picks its rows).
+    const line = (x, id, has, head, cls) => {
+      const mine = all.filter(has);
+      const was = U.total(allPrev.filter(has), ui.m);
+      const p = was ? Math.round(((x.v - was) / was) * 100) : null;
+      const by = span.slots.map((s) => U.total(mine.filter((r) => r[0] >= s.from && r[0] < s.to), ui.m));
+      return `<tr class="${cls}">
+        <th scope="row">${head}</th>
+        <td class="t">${chart(`r${id}`, 'h20', { kind: 'spark', v: by, cls: x.cls })}</td>
+        <td class="n">${num(x.v)}</td>
+        <td class="s">${U.bar((100 * x.v) / max, x.cls)}</td>
+        <td class="n">${share(x.v, full)}</td>
+        ${!compared ? '' : `<td class="n ch">${p === null ? 'new' : p === 0 ? '0%' : p > 999 ? '↑ 10x or more' : `${p > 0 ? '↑' : '↓'} ${Math.abs(p)}%`}</td>`}</tr>`;
+    };
     const table = list
       .slice(0, 40)
       .map((x) => {
-        const mine = all.filter((r) => r[col] === x.i);
-        const was = U.total(allPrev.filter((r) => r[col] === x.i), ui.m);
-        const p = was ? Math.round(((x.v - was) / was) * 100) : null;
-        const by = span.slots.map((s) => U.total(mine.filter((r) => r[0] >= s.from && r[0] < s.to), ui.m));
-        return `<tr class="${ui.only === x.i ? 'on' : ''}">
-          <th scope="row"><button type="button" data-act="ub-focus" data-id="${x.i}" aria-pressed="${ui.only === x.i}"><i class="key ${x.cls}"></i><span data-tip-trunc>${esc(x.name)}</span></button></th>
-          <td class="t">${chart(`r${x.i}`, 'h20', { kind: 'spark', v: by, cls: x.cls })}</td>
-          <td class="n">${num(x.v)}</td>
-          <td class="s">${U.bar((100 * x.v) / max, x.cls)}</td>
-          <td class="n">${share(x.v, full)}</td>
-          ${!compared ? '' : `<td class="n ch">${p === null ? 'new' : p === 0 ? '0%' : p > 999 ? '↑ 10x or more' : `${p > 0 ? '↑' : '↓'} ${Math.abs(p)}%`}</td>`}</tr>`;
+        const sub = ui.by === 'project' ? U.foldersOf(d, all, x.i, ui.m) : null;
+        const on = !!sub && !!ui.opened[`in${x.i}`];
+        const head = `<div class="ub-name"><button type="button" data-act="ub-focus" data-id="${x.i}" aria-pressed="${ui.only === x.i}" ${x.place ? tipOf(x) : ''}><i class="key ${x.cls}"></i>${x.place ? `<span>${esc(x.name)}</span>` : title(x)}</button>${sub ? opener(x.i, on, x.name) : ''}</div>`;
+        const cls = ui.only === x.i ? 'on' : '';
+        if (!on) return line(x, x.i, (r) => r[col] === x.i, head, cls);
+        return [line({ ...x, v: sub.own.v }, x.i, sub.own.has, head, cls), ...sub.inside.map((s, k) => line({ ...s, cls: x.cls }, `${x.i}-${k}`, s.has, `<div class="ub-in">${title(s)}</div>`, 'in'))].join('');
       })
       .join('');
     const tokens = U.total(rows, 'tokens');
-    // What the tokens were, as one bar.
+    // Where the tokens went, as one bar, and what the chats used.
     const kinds = [['input', 6], ['write', 7], ['think', 10], ['answer', 9]].map(([k, i]) => [k, rows.reduce((a, r) => a + r[i], 0)]);
     const val = Object.fromEntries(kinds);
     val.answer = Math.max(0, val.answer - val.think);
     const made = [
-      { name: 'New text read', cls: 'm0', v: val.input + val.write, tip: 'Your messages, files and tool results, read for the first time (input and cache writes).' },
+      { name: 'Reading your messages and files', cls: 'm0', v: val.input + val.write, tip: 'Your messages, files and command results, read for the first time (input and cache writes). Text read again is in Cache reads.' },
       { name: 'Thinking', cls: 'm1', v: val.think, tip: 'Output Claude used to think before it answered.' },
       { name: 'Answers and code', cls: 'm2', v: val.answer, tip: 'The rest of the output.' },
     ];
@@ -322,11 +352,25 @@
       x += (100 * m.v) / tokens;
       return s;
     }).join('')}</svg>`;
+    const some = U.chatsOf(rows, BIG);
+    const few = some.chats <= BIG;
+    const month = 'Known while Claude Code keeps the chat files, about 30 days.';
+    const chatFacts = !some.chats ? '' : figures([
+      fact('Average chat', `${num(some.tokens / some.chats)} <small>of ${some.chats} chat${some.chats === 1 ? '' : 's'}</small>`, `Tokens of one chat in this time. ${month}`),
+      few ? fact('Biggest chat', share(U.chatsOf(rows, 1).top, some.tokens), `Its share of the tokens of all chats. ${month}`)
+        : fact(`${BIG} biggest chats`, share(some.top, some.tokens), `Their share of the tokens of all chats. When it is high, a new chat for each task can save tokens. ${month}`),
+      fact("Claude's helpers", share(some.helpers, some.tokens), `The share used by helper agents, which Claude starts for side tasks. ${month}`),
+    ]);
     const dimName = DIMS.find(([k]) => k === ui.by)[1];
     // While the page is split by project, the small list shows the apps instead of the same projects again.
     const second = ui.by === 'project' ? 'app' : 'project';
     const secondList = U.byName(d, rows.filter((r) => r[U.DIM[second]] >= 0), second, ui.m);
     const suffix = name ? `: ${esc(name)}` : '';
+    // A longer time than there is data for looks the same as a shorter one: say where the data starts.
+    const begins = d.rows.length && span.from < U.dayStart(d.rows[0][0]) ? `Data starts ${U.md(d.rows[0][0])}` : '';
+    // Up to 7 days, weekday by hour shows every day already. Longer: each day of the time picked, or the hours added up.
+    const long = ui.range === '30' || ui.range === '90';
+    const byDay = long && ui.heat === 'days';
     const change = U.change(sum, U.total(prev, ui.m), span.prevName);
     return `
       ${limits(d, Math.min(ui.i, Math.max(0, d.weeks.length - 1)), chart)}
@@ -340,14 +384,14 @@
           `<span class="ub-grow"></span>${ui.only === null ? '' : '<button type="button" class="link" data-act="ub-focus" data-id="">Show all</button>'}${U.chips('ub-dim', DIMS, ui.by, 'Split by')}`)}
         ${U.card('', `By ${dimName.toLowerCase()}`, full ? chart('donut', 'h150', donut(list, full, M.label)) + shareList(list, full, ui.by === 'model' ? list.length : 5, !!ui.opened.share) : nothing('Nothing to split.'))}
       </div>
-      ${full ? U.card('', `${dimName === 'Effort' ? 'Effort levels' : `${dimName}s`} compared`, `<div class="ub-scroll" tabindex="0" role="group" aria-label="${dimName}, compared"><table class="ub-table"><thead><tr><th>${dimName}</th><th class="t">Trend</th><th class="n">${M.label}</th><th class="s"></th><th class="n">Share</th>${compared ? '<th class="n ch">Change</th>' : ''}</tr></thead><tbody>${table}</tbody></table></div>`, `<span class="ub-hint">Select a name to see only that one${late ? ` · known since ${U.md(known[0])}` : ''}</span>${late ? info('Claude Code deletes old session files. Projects, skills and effort are known from this day; earlier use shows as Not known.') : ''}`) : ''}
+      ${full ? U.card('', `${dimName === 'Effort' ? 'Effort levels' : `${dimName}s`} compared`, `<div class="ub-scroll" tabindex="0" role="group" aria-label="${dimName}, compared"><table class="ub-table"><thead><tr><th>${dimName}</th><th class="t">Trend</th><th class="n">${M.label}</th><th class="s"></th><th class="n">Share</th>${compared ? '<th class="n ch">Change</th>' : ''}</tr></thead><tbody>${table}</tbody></table></div>`, `<span class="ub-hint">${ui.by === 'project' ? `${LOCAL} · ` : ''}Select a name to see only that one${late ? ` · known since ${U.md(known[0])}` : ''}</span>${late ? info('Claude Code deletes old session files. Projects, skills and effort are known from this day; earlier use shows as Not known.') : ''}`) : ''}
       ${sum ? `<div class="ub-row half">
-        ${U.card('', `When you use Claude${suffix}`, chart('heat', 'h170 grow', { kind: 'heat', name: `${M.label} by weekday and hour`, rows: U.heat(rows, ui.m) }))}
+        ${U.card('', `When you use Claude${suffix}`, chart('heat', 'h170 grow', byDay ? { kind: 'heat', name: `${M.label} on each day ${span.name}`, ...U.days(d, rows, span.from, ui.m) } : { kind: 'heat', name: `${M.label} by weekday and hour`, rows: U.heat(rows, ui.m), ticks: [0, 6, 12, 18].map((h) => [h, U.hourName(h)]) }), `${begins ? `<span class="ub-hint">${begins}</span>` : ''}${long ? `<span class="ub-grow"></span>${U.chips('ub-heat', [['days', 'Days'], ['hours', 'Hours']], ui.heat, 'Show by')}` : ''}`)}
         ${U.card('', `Running total${suffix}`, `${U.legend([{ name: ui.range === 'today' ? 'Today' : `Last ${ui.range} days`, cls: 'ink' }, ...(run.before.some(Boolean) ? [{ name: ui.range === 'today' ? 'Yesterday' : `The ${ui.range} days before`, cls: 'prev' }] : [])])}${chart('race', 'h150 grow', { kind: 'race', name: `Running total of ${M.label}`, slots: span.slots, ...run, tip: (i) => [span.slots[i].title, i < run.now.length ? `ink|So far|${num(run.now[i])}` : '', run.before.some(Boolean) ? `prev|Before|${num(run.before[i])}` : ''].filter(Boolean).join('\n') })}`)}
       </div>
       <div class="ub-row half">
-        ${U.card('', `${second === 'app' ? 'Apps' : 'Projects'}${suffix}`, secondList.length ? ranked(secondList, sum, 5, !!ui.opened.rank) : nothing('Known for about the last 30 days only.'))}
-        ${tokens ? U.card('', `What the tokens were${suffix}`, `${madeBar}<ul class="ub-share">${made.map((m) => `<li><i class="key ${m.cls}"></i><span>${m.name}</span>${info(m.tip)}<small>${num(m.v)}</small><b>${share(m.v, tokens)}</b></li>`).join('')}</ul>`) : ''}
+        ${U.card('', `${second === 'app' ? 'Apps' : 'Projects'}${suffix}`, secondList.length ? ranked(secondList, 5, ui.opened, (x) => (second === 'project' ? U.foldersOf(d, rows, x.i, ui.m) : null)) : nothing('Known for about the last 30 days only.'), second === 'project' ? `<span class="ub-hint">${LOCAL}</span>` : '')}
+        ${tokens ? U.card('', `Where your tokens went${suffix}`, `${madeBar}<ul class="ub-share">${made.map((m) => `<li><i class="key ${m.cls}"></i><span>${m.name}</span>${info(m.tip)}<small>${num(m.v)}</small><b>${share(m.v, tokens)}</b></li>`).join('')}</ul>${chatFacts}`) : ''}
       </div>` : ''}`;
   });
 })();

@@ -6,6 +6,8 @@
   const { num, pct, esc } = C;
   const HOUR = 3600000, DAY = 24 * HOUR, WEEK = 7 * DAY;
   const COL = { input: 6, write: 7, read: 8, output: 9, thinking: 10, replies: 11 };
+  /** The columns with the folder inside the project, the chat and whether a helper agent wrote it. */
+  const INSIDE = 12, CHAT = 13, HELPER = 14;
   const DIM = { model: 1, app: 2, project: 3, skill: 4, effort: 5 };
   /** Tokens = input + cache writes + output, as in the Models view. Cache reads are counted on their own. */
   const MEASURES = {
@@ -84,8 +86,35 @@
     for (const r of rows) sums.set(r[DIM[dim]], (sums.get(r[DIM[dim]]) || 0) + MEASURES[m].of(r));
     return [...sums]
       .filter(([, v]) => v > 0)
-      .map(([i, v]) => ({ i, name: i < 0 ? { project: 'Not known', skill: 'No skill', effort: 'Not set' }[dim] || 'Not known' : data.names[dim][i], v, cls: colours.get(i) || 'cx' }))
+      .map(([i, v]) => ({ i, name: i < 0 ? { project: 'Not known', skill: 'No skill', effort: 'Not set' }[dim] || 'Not known' : data.names[dim][i], place: (dim === 'project' && i >= 0 && data.names.place && data.names.place[i]) || '', v, cls: colours.get(i) || 'cx' }))
       .sort((a, b) => b.v - a.v);
+  }
+  /**
+   * Project `i` opened: { own, inside }, or null when no chat was opened in a folder inside it. `own` is what was used in
+   * the project's own folder, `inside` the folders in it, biggest first; each { name, place, v, has(row) }.
+   */
+  function foldersOf(data, rows, i, m) {
+    if (i < 0) return null;
+    const sums = new Map([[-1, 0]]);
+    for (const r of rows) if (r[DIM.project] === i) sums.set(r[INSIDE], (sums.get(r[INSIDE]) || 0) + MEASURES[m].of(r));
+    const top = (data.names.place && data.names.place[i]) || '';
+    const part = (k) => ({ name: data.names[k < 0 ? 'project' : 'inside'][k < 0 ? i : k], place: k < 0 || !top ? top : top.includes('\\') ? `${top}\\${data.names.inside[k].replace(/\//g, '\\')}` : `${top}/${data.names.inside[k]}`, v: sums.get(k), has: (r) => r[DIM.project] === i && r[INSIDE] === k });
+    const inside = [...sums.keys()].filter((k) => k >= 0 && sums.get(k) > 0).map(part).sort((a, b) => b.v - a.v);
+    return inside.length ? { own: part(-1), inside } : null;
+  }
+  /** Tokens by chat: { chats, tokens, top: what the biggest `n` used, helpers }. Hours without their chats left are not in it. */
+  function chatsOf(rows, n) {
+    const sums = new Map();
+    let helpers = 0;
+    for (const r of rows) {
+      if (!(r[CHAT] >= 0)) continue;
+      const v = MEASURES.tokens.of(r);
+      sums.set(r[CHAT], (sums.get(r[CHAT]) || 0) + v);
+      if (r[HELPER]) helpers += v;
+    }
+    const all = [...sums.values()].filter((v) => v > 0).sort((a, b) => b - a);
+    const add = (list) => list.reduce((a, v) => a + v, 0);
+    return { chats: all.length, tokens: add(all), top: add(all.slice(0, n)), helpers };
   }
   /** Stacked columns for a range: the coloured names of a dimension, the rest as Other. */
   function stack(data, span, rows, dim, m) {
@@ -115,6 +144,23 @@
     }
     const names = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
     return grid.map((v, i) => ({ label: names[i], v, tip: v.map((x, h) => `${names[i]} ${hourName(h)} to ${hourName(h + 1)}\n${x ? `none|${MEASURES[m].label}|${num(x)}` : 'Nothing used'}`) }));
+  }
+  /** Every day from `from` to today, a column per week (Monday first): days before the data starts are -1, days outside null. */
+  function days(data, rows, from, m) {
+    const today = dayStart(data.now);
+    const begins = data.rows.length ? dayStart(data.rows[0][0]) : today;
+    const sums = new Map();
+    for (const r of rows) sums.set(dayStart(r[0]), (sums.get(dayStart(r[0])) || 0) + MEASURES[m].of(r));
+    const first = addDays(from, -((new Date(from).getDay() + 6) % 7));
+    const weeks = [];
+    for (let t = first; t <= today; t = addDays(t, 7)) weeks.push(t);
+    const grid = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((label, i) => {
+      const at = weeks.map((t) => addDays(t, i));
+      const v = at.map((t) => (t < from || t > today ? null : t < begins ? -1 : sums.get(t) || 0));
+      return { label, v, tip: at.map((t, k) => `${wd(t)}, ${md(t)}\n${v[k] < 0 ? 'No data from this day' : v[k] ? `none|${MEASURES[m].label}|${num(v[k])}` : 'Nothing used'}`) };
+    });
+    const every = weeks.length > 7 ? 2 : 1;
+    return { rows: grid, ticks: weeks.map((t, k) => [k, md(Math.max(t, from))]).filter(([k]) => k % every === 0) };
   }
   /** "↑ 24% vs the 7 days before", or '' without anything to compare with. */
   function change(now, before, name) {
@@ -231,5 +277,5 @@
     };
   }
 
-  window.UsageCore = { HOUR, DAY, WEEK, MEASURES, RANGES, COL, DIM, dayStart, addDays, clock, hourName, wd, md, when, ahead, left, slotsOf, pick, before, total, coloursOf, byName, stack, heat, change, running, isWeekly, isFive, livePct, legend, chips, bar, card, section };
+  window.UsageCore = { HOUR, DAY, WEEK, MEASURES, RANGES, COL, DIM, dayStart, addDays, clock, hourName, wd, md, when, ahead, left, slotsOf, pick, before, total, coloursOf, byName, foldersOf, chatsOf, stack, heat, days, change, running, isWeekly, isFive, livePct, legend, chips, bar, card, section };
 })();
