@@ -247,6 +247,19 @@ button, input, select { font: inherit; color: inherit; }
 .sub-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sub.warn { color: var(--error); }
 .sub.soon { color: var(--full-warm); }
+/* The expiry line is also a button: pointing at it fades the text into Sign in again, in the same spot. */
+.soon-btn { position: relative; display: grid; justify-self: start; max-width: 100%; min-width: 0; padding: 0; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
+.soon-btn > .sub { transition: opacity .3s ease .1s; }
+.soon-act {
+  position: absolute; inset: -3px 0; display: flex; align-items: center; justify-content: center;
+  border: 1px solid var(--full-warm); border-radius: 4px; color: var(--full-warm);
+  font-size: 10px; font-weight: 600; white-space: nowrap; overflow: hidden;
+  opacity: 0; transform: scale(.96); transition: opacity .3s ease .1s, transform .3s ease .1s, background-color .15s;
+}
+.soon-btn:hover > .sub, .soon-btn:focus-visible > .sub { opacity: 0; }
+.soon-btn:hover > .soon-act, .soon-btn:focus-visible > .soon-act { opacity: 1; transform: none; background: color-mix(in srgb, var(--full-warm) 14%, transparent); }
+.soon-btn:active > .soon-act { background: color-mix(in srgb, var(--full-warm) 26%, transparent); }
+@media (prefers-reduced-motion: reduce) { .soon-btn > .sub, .soon-act { transition: none; } }
 
 /* Plan badge: outline, one colour per theme. */
 .badge {

@@ -239,7 +239,11 @@
       const text = `Sign-in expires in ${timeLeft(a.endsAt - Date.now())}`;
       const day = new Date(a.endsAt).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
       const tip = `Expires ${day}, ${clock(a.endsAt)}\n${a.email}`;
-      return `<div class="sub soon" data-tip="${esc(tip)}" aria-label="${esc(`${text}. ${tip.replace('\n', '. Email: ')}`)}">${icon('alert', 'sm')}<span class="sub-text">${esc(text)}</span></div>`;
+      const about = `${text}. ${tip.replace('\n', '. Email: ')}`;
+      const now = `${icon('alert', 'sm')}<span class="sub-text">${esc(text)}</span>`;
+      if (!cliReady() || a.pending) return `<div class="sub soon" data-tip="${esc(tip)}" aria-label="${esc(about)}">${now}</div>`;
+      // Pointing at the line (or focusing it) turns it into a button in the same place; both layers share one spot, so nothing moves.
+      return `<button type="button" class="soon-btn" data-action="signIn" data-id="${esc(a.id)}" data-tip="${esc(tip)}" aria-label="${esc(`Sign in again. ${about}`)}"><span class="sub soon">${now}</span><span class="soon-act">Sign in again</span></button>`;
     }
     return line('mail', a.email, `Email: ${a.email}`, '', true);
   }

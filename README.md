@@ -162,7 +162,7 @@ Click **Open Dashboard** under your accounts to open Account Hub in an editor ta
 ![The dashboard's Extension settings with the Switching and Alerts cards, a Try it button beside each alert, surrounded by handwritten example alerts, each pointing at the setting that controls it: a 50% nudge, 80% of the 5-hour limit, the weekly limit reached, a pinned-project reminder, the 5-hour limit reached and a sign-in that expires tomorrow.](images/readme/feature-alerts.webp)
 
 - **Usage alerts:** A notification when the active account reaches an alert level of its 5-hour session or its weekly limit (80% and 100% by default, 50% optional), with a button to switch to another account. Each alert shows once per limit window.
-- **Sign-in expiry alert:** A warning a day before an account's sign-in expires, with "Sign in again". For the last 2 days the account's card also says when it expires, in place of the email.
+- **Sign-in expiry alert:** A warning a day before an account's sign-in expires, with "Sign in again". For the last 2 days the account's card also says when it expires, in place of the email; point at it and it turns into a **Sign in again** button.
 - **Smart alerts:** A notification when a session or weekly limit that ran out resets, and (if you turn it on) a warning when an account burns through its week much faster than usual.
 - **Pinned account reminder:** When a project opens with another account than the one pinned to it, a notification offers "Switch" or "Not now". It only asks while the pinned account is signed in and has limit left.
 
