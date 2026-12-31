@@ -221,14 +221,27 @@
     return `<div class="sub-row"><div class="subs">${details(a)}${extra}</div>${pill(a)}</div>`;
   }
 
+  /** "2 days", "1 day", "5 hr", "20 min" (short, so it fits a narrow side panel): what is left of a sign-in. */
+  function timeLeft(ms) {
+    const h = ms / 36e5;
+    if (h >= 24) return h >= 36 ? '2 days' : '1 day';
+    return h >= 1 ? `${Math.floor(h)} hr` : `${Math.max(1, Math.ceil(ms / 6e4))} min`;
+  }
+
   function details(a) {
     // Email and organization show their full text in a tooltip only when it is cut off.
     const line = (name, text, label, cls = '', trunc = false) =>
       `<div class="sub ${cls}" aria-label="${esc(label)}">${icon(name, 'sm')}<span class="sub-text"${trunc ? ' data-tip-trunc' : ''}>${esc(text)}</span></div>`;
     if (a.duplicateOf) return line('alert', `Same email as ${a.duplicateOf}`, `${a.email} is already connected as ${a.duplicateOf}`, 'warn');
     if (!a.signedIn) return line('account', 'Not signed in', 'This account is not signed in', 'warn');
-    const parts = [line('mail', a.email, `Email: ${a.email}`, '', true)];
-    return parts.join('');
+    if (a.endsAt > Date.now()) {
+      // The last 2 days: when the sign-in ends takes the email's place; the tooltip has the exact time and the email.
+      const text = `Sign-in expires in ${timeLeft(a.endsAt - Date.now())}`;
+      const day = new Date(a.endsAt).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+      const tip = `Expires ${day}, ${clock(a.endsAt)}\n${a.email}`;
+      return `<div class="sub soon" data-tip="${esc(tip)}" aria-label="${esc(`${text}. ${tip.replace('\n', '. Email: ')}`)}">${icon('alert', 'sm')}<span class="sub-text">${esc(text)}</span></div>`;
+    }
+    return line('mail', a.email, `Email: ${a.email}`, '', true);
   }
 
 

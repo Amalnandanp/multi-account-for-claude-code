@@ -8,6 +8,7 @@ All notable changes to Account Hub for Claude Code (formerly Account Hub for Cla
 - The **Usage** dashboard shows how big your chats are: the tokens of an **Average chat**, the share of your **5 biggest chats** and the share of **Claude's helpers**, the agents Claude starts for side tasks. They are in **Where your tokens went**, the new name of the card **What the tokens were**.
 
 ### Design and usability
+- For the last 2 days before a sign-in expires, the account's card says so in place of the email, such as "Sign-in expires in 1 day". Point at it to see the exact time and the email.
 - In the **Usage** dashboard, a folder inside another project is no longer listed as a project of its own: it counts for the outer project. Click the arrow after that project's name to see the folders inside it. The project then shows only what was used in its own folder. A folder with its own Git repository stays a separate project.
 - Point at a project's name to see its location, so projects with similar names are easy to tell apart. A note by the list says that it has the projects on this computer only.
 - **When you use Claude** can also show every day of the last 30 or 90 days: pick **Days** next to **Hours**. Days without data are empty boxes, and the card says when the data starts.

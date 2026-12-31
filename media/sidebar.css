@@ -246,6 +246,7 @@ button, input, select { font: inherit; color: inherit; }
 .sub .i { opacity: .9; }
 .sub-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sub.warn { color: var(--error); }
+.sub.soon { color: var(--full-warm); }
 
 /* Plan badge: outline, one colour per theme. */
 .badge {

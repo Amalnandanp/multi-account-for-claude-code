@@ -2004,6 +2004,8 @@ const dayKey = (t) => {
 const expiryDue = (expiresAt, warnedFor, now = Date.now()) =>
   Number.isFinite(expiresAt) && expiresAt > now && expiresAt - now <= DAY_MS && warnedFor !== expiresAt;
 
+/** The card says when the sign-in ends for its last 2 days; the notification comes on the last one. */
+const EXPIRY_SOON_MS = 2 * DAY_MS;
 const EXPIRY_CHECK_MS = 6 * HOUR_MS;
 /** While a sign-in reads as run out, look again this often: it ends once Claude Code shows a later end date. */
 const EXPIRED_RECHECK_MS = 10 * 60000;
@@ -2039,25 +2041,24 @@ const ranOut = (st) => !!st && (st.loggedIn === false || (st.expiresAt > 0 && st
 
 /**
  * True when the CLI should be asked about this account now. With a saved end date nothing is asked while
- * it is more than a day away: only once when the last day starts (for the warning, or to pick up a renewed
- * date) and again when the time passes. Accounts with no date (API keys, older Claude Code) keep the 6-hour round.
+ * it is more than 2 days away: only once when the last 2 days start (for the card) and once when the last day
+ * starts (for the warning), each also to pick up a renewed date, and again when the time passes. Accounts with no date (API keys, older Claude Code) keep the 6-hour round.
  */
 function expiryCheckDue(st, now = Date.now()) {
   if (!st) return true; // a new account, or a new install
   if (ranOut(st)) return now - st.checkedAt >= EXPIRED_RECHECK_MS;
   if (!(st.expiresAt > 0)) return now - st.checkedAt >= EXPIRY_CHECK_MS;
   if (st.expiresAt <= now) return true; // passed since the last answer: confirm now
-  return st.expiresAt - now <= DAY_MS && st.checkedAt < st.expiresAt - DAY_MS;
+  return [EXPIRY_SOON_MS, DAY_MS].some((ms) => st.expiresAt - now <= ms && st.checkedAt < st.expiresAt - ms);
 }
 
-/** The next time expiryCheckDue() turns true because of a saved end date: the start of its last day, or the end. */
+/** The next time expiryCheckDue() turns true because of a saved end date: the start of its last 2 days or last day, or the end. */
 function nextExpiryCheckAt(st, now = Date.now()) {
   if (!st || ranOut(st) || !(st.expiresAt > now)) return Infinity;
-  const dayBefore = st.expiresAt - DAY_MS;
-  return st.checkedAt < dayBefore && dayBefore > now ? dayBefore : st.expiresAt;
+  return [EXPIRY_SOON_MS, DAY_MS].map((ms) => st.expiresAt - ms).find((t) => st.checkedAt < t && t > now) || st.expiresAt;
 }
 
-/** Sets a timer for the next saved end date (or its last day), so the overlay shows the moment a sign-in runs out. */
+/** Sets a timer for the next saved end date (or its last 2 days or last day), so the overlay shows the moment a sign-in runs out. */
 function scheduleExpiryCheck(now = Date.now()) {
   clearTimeout(expiryTimer);
   const next = Math.min(...[...loginState.values()].map((st) => nextExpiryCheckAt(st, now)));
@@ -2082,6 +2083,11 @@ function signedInWith(s) {
   if (s.authMethod === 'api_key' && s.apiKeySource === 'ANTHROPIC_API_KEY') return { value: 'API key', note: 'From ANTHROPIC_API_KEY' };
   if (s.authMethod === 'third_party' && PROVIDERS[s.apiProvider]) return { value: PROVIDERS[s.apiProvider], note: '' };
   return undefined;
+}
+
+/** When the sign-in ends, for the card: only during its last 2 days, else 0. */
+function endsSoon(st, now = Date.now()) {
+  return st && !ranOut(st) && st.expiresAt > now && st.expiresAt - now <= EXPIRY_SOON_MS ? st.expiresAt : 0;
 }
 
 /** Signed in according to .claude.json, but the sign-in has run out (see ranOut()). */
@@ -2221,6 +2227,7 @@ class AccountsViewProvider {
           notice: notices.get(a.id) || null,
           again: !!(p && p.again),
           expired: !p && isExpired(a, info),
+          endsAt: info.signedIn && !dup && !p ? endsSoon(loginState.get(a.id)) : 0,
           signedInWith: info.signedIn && !dup && !p && !isExpired(a, info) ? (loginState.get(a.id) || {}).signedInWith || null : null,
           usage: dup ? null : cardUsage(a, info),
           noLimits: dup || !info.signedIn ? '' : noLimitsNote(a, info),
