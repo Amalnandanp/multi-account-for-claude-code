@@ -92,7 +92,7 @@
       const gap = side.badDoc
         ? [{ id: `${s}:bad`, key: `${s}:bad`, side: s, name: 'CLAUDE.md', sub: "This file is there, but it can't be read on this computer.", button: openButton(side.badDoc, 'CLAUDE.md', v) }]
         : side.noDoc
-          ? [{ id: `${s}:none`, key: `${s}:none`, side: s, name: 'No CLAUDE.md yet', sub: project ? 'Claude looks through the project, then writes one (/init).' : 'What Claude should know in every project. Claude asks you a few questions, then writes it.', button: `<button type="button" class="btn ghost" data-act="ri-create" data-id="${project ? 'project' : 'account'}" data-tip="Opens a Claude chat with the request filled in. Nothing is sent yet.">Create with Claude</button>` }]
+          ? [{ id: `${s}:none`, key: `${s}:none`, side: s, name: 'No CLAUDE.md yet', sub: project ? 'Claude looks through the project, then writes one (/init).' : 'What Claude should know in every project. Claude asks you a few questions, then writes it.', button: `<button type="button" class="btn line" data-act="ri-create" data-id="${project ? 'project' : 'account'}" data-tip="Opens a Claude chat with the request filled in. Nothing is sent yet.">${v.icon('sparkle', 'xs')}Create with Claude</button>` }]
           : [];
       return gap.concat(side.docs.map((f, i) => {
         const what = {
@@ -102,9 +102,9 @@
           agents: { yes: 'Claude reads this, because there is no CLAUDE.md.', through: 'Claude reads this through another file here.', no: 'For other coding tools. Claude normally skips it when there is a CLAUDE.md.' }[f.read],
         }[f.kind];
         const long = f.long === 'lines' ? 'Over 200 lines. Claude follows long files less well.' : f.long === 'chars' ? 'Over 40,000 characters. Long files use more of your limit, and Claude follows them less well.' : '';
-        const shorten = long && !f.org ? `<button type="button" class="btn" data-act="ri-shorten" data-id="${esc(f.key)}" data-tip="Opens a Claude chat with the request filled in. Nothing is sent or changed yet." data-tip-wide>Shorten with Claude</button>` : '';
+        const shorten = long && !f.org ? `<button type="button" class="btn" data-act="ri-shorten" data-id="${esc(f.key)}" data-tip="Opens a Claude chat with the request filled in. Nothing is sent or changed yet." data-tip-wide>${v.icon('sparkle', 'xs')}Shorten with Claude</button>` : '';
         // Claude Code's own check, /doctor prompt-audit, for this one file.
-        const audit = d.audit && f.canCheck ? `<button type="button" class="btn ghost" data-act="ri-audit" data-id="${esc(f.key)}" aria-label="Check with Claude: ${esc(f.name)}" data-tip="Opens a Claude chat with /doctor prompt-audit filled in for this file. It looks for old instructions, missing files and contradictions. Nothing is sent or changed yet." data-tip-wide>Check with Claude</button>` : '';
+        const audit = d.audit && f.canCheck ? `<button type="button" class="btn line" data-act="ri-audit" data-id="${esc(f.key)}" aria-label="Check with Claude: ${esc(f.name)}" data-tip="Opens a Claude chat with /doctor prompt-audit filled in for this file. It looks for old instructions, missing files and contradictions. Nothing is sent or changed yet." data-tip-wide>${v.icon('sparkle', 'xs')}Check with Claude</button>` : '';
         return {
           id: `${s}:docs:${i}`, key: f.key, side: s, org: f.org, name: f.name, sub: '', check: !!long && !f.org,
           col: '',
@@ -332,7 +332,7 @@
   /** Ideas for a new hook or agent, for the side it is for. Not where a new hook wouldn't run, or the file can't be changed. */
   function ideas(kind, d, v) {
     const s = whereTo(d);
-    const list = kind === 'hook' && s === 'a' && d.failed ? '<p class="cs-hint">The settings file can\'t be read, so nothing can be added to it.</p>' : IDEAS[kind].filter((x) => x[3].includes(s)).map(([id, name, text]) => row(`idea-${id}`, name, about(text), `<button type="button" class="btn ghost" data-act="ri-${kind}" data-id="${s}:${id}" aria-label="Create with Claude: ${name}" data-tip="Opens a Claude chat with the request filled in. Nothing is sent or changed yet." data-tip-wide>Create with Claude</button>`)).join('');
+    const list = kind === 'hook' && s === 'a' && d.failed ? '<p class="cs-hint">The settings file can\'t be read, so nothing can be added to it.</p>' : IDEAS[kind].filter((x) => x[3].includes(s)).map(([id, name, text]) => row(`idea-${id}`, name, about(text), `<button type="button" class="btn line" data-act="ri-${kind}" data-id="${s}:${id}" aria-label="Create with Claude: ${name}" data-tip="Opens a Claude chat with the request filled in. Nothing is sent or changed yet." data-tip-wide>${v.icon('sparkle', 'xs')}Create with Claude</button>`)).join('');
     return wherePick(d, v) + list;
   }
   const kindOf = () => (ui.tab === 'hooks' ? 'hook' : 'agent');
