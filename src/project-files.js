@@ -84,6 +84,23 @@ async function accountInstructions(folder, { home, managed }) {
   return [org, main, ...(await ruleFiles(path.join(folder, 'rules'), home))].filter(Boolean).map(({ uses, ...e }) => e);
 }
 
+/** The real files a text file leads to through @path, itself included; Claude Code follows four steps. */
+async function reached(files, home) {
+  const seen = new Set();
+  let now = files;
+  for (let step = 0; step <= 4 && now.length; step++) {
+    const next = [];
+    for (const f of now) {
+      const real = await fsp.realpath(f).catch(() => '');
+      if (!real || seen.has(real)) continue;
+      seen.add(real);
+      if (step < 4) next.push(...(await imported(f, (await readFile(f)) || '', home)));
+    }
+    now = next;
+  }
+  return seen;
+}
+
 /** The open folder and every folder above it, nearest first, without the top of the disk. */
 function above(folder) {
   const out = [];
@@ -113,11 +130,12 @@ async function projectInstructions(folder, { home }) {
     if (dir !== path.resolve(home)) await add(files, '.claude/CLAUDE.md', 'main');
     await add(files, 'CLAUDE.local.md', 'local');
     await add(agents, 'AGENTS.md', 'agents');
+    if (dir !== path.resolve(home)) await add(agents, '.claude/AGENTS.md', 'agents');
     if (dir !== path.resolve(home)) files.push(...(await ruleFiles(path.join(dir, '.claude', 'rules'), home, from)));
   }
   const own = files.some((f) => f.kind !== 'extra');
-  const through = new Set(files.flatMap((f) => f.uses));
-  for (const a of agents) a.read = through.has(a.file) ? 'through' : own ? 'no' : 'yes';
+  const through = await reached(files.map((f) => f.file), home);
+  for (const a of agents) a.read = through.has(await fsp.realpath(a.file).catch(() => a.file)) ? 'through' : own ? 'no' : 'yes';
   const near = (l) => l.filter((f) => !f.from);
   const far = (l) => l.filter((f) => f.from);
   return [...near(files), ...near(agents), ...far(files), ...far(agents)].map(({ uses, ...e }) => e);
@@ -132,6 +150,11 @@ const EVENTS = {
   UserPromptSubmit: 'When you send a message',
   UserPromptExpansion: 'When you run a /command',
   PreToolUse: 'Before Claude uses a tool',
+  PreSkillShellCommand: 'Before a skill runs a command',
+  PostToolBatch: 'After Claude used several tools at once',
+  Elicitation: 'When a connector asks you something',
+  ElicitationResult: 'After you answer a connector',
+  TeammateIdle: 'When a teammate has nothing to do',
   PermissionRequest: 'When Claude asks for permission',
   PermissionDenied: 'When auto mode says no',
   PostToolUse: 'After Claude used a tool',
@@ -155,7 +178,7 @@ const EVENTS = {
   PostModelSwitch: 'After the model changed',
 };
 /** Events whose hooks can stop what is about to happen. */
-const CAN_STOP = new Set(['PreToolUse', 'UserPromptSubmit', 'PreCompact', 'ConfigChange', 'TaskCreated', 'TaskCompleted', 'PreModelSwitch']);
+const CAN_STOP = new Set(['PreToolUse', 'PermissionRequest', 'PreSkillShellCommand', 'PostToolBatch', 'UserPromptSubmit', 'UserPromptExpansion', 'PreCompact', 'ConfigChange', 'TaskCreated', 'TaskCompleted', 'PreModelSwitch', 'Elicitation', 'ElicitationResult', 'WorktreeCreate', 'WorktreeRemove']);
 const isObject = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
 const line = (x, max = 200) => {
   const t = typeof x === 'string' ? x.replace(/[\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim() : '';
@@ -176,15 +199,27 @@ function hookRuns(h) {
   const args = Array.isArray(h.args) ? h.args.filter((a) => typeof a === 'string') : [];
   return `Runs: ${line([h.command, ...args].filter(Boolean).join(' ').replace(/["']?\$\{?CLAUDE_PROJECT_DIR\}?["']?\//g, ''))}`;
 }
-/** The hooks in one settings object, in the order they are written. */
+/** The settings without one hook, named by its place as `hooksOf` gives it (`at`), or null when something else is there. */
+function withoutHook(settings, { event, group, index, hook }) {
+  const g = isObject(settings.hooks) && Array.isArray(settings.hooks[event]) ? settings.hooks[event][group] : null;
+  if (!isObject(g) || !Array.isArray(g.hooks) || JSON.stringify([g.matcher, g.hooks[index]]) !== hook) return null;
+  const left = g.hooks.filter((_, i) => i !== index);
+  const groups = settings.hooks[event].map((x, i) => (i === group ? { ...g, hooks: left } : x)).filter((x, i) => i !== group || left.length);
+  const hooks = { ...settings.hooks, [event]: groups };
+  if (!groups.length) delete hooks[event];
+  const next = { ...settings, hooks };
+  if (!Object.keys(hooks).length) delete next.hooks;
+  return next;
+}
+/** The hooks in one settings object, in the order they are written; `at` is its place, for withoutHook(). */
 function hooksOf(settings) {
   const out = [];
   const all = isObject(settings) && isObject(settings.hooks) ? settings.hooks : {};
   for (const [event, groups] of Object.entries(all)) {
-    for (const g of Array.isArray(groups) ? groups : []) {
+    for (const [group, g] of (Array.isArray(groups) ? groups : []).entries()) {
       if (!isObject(g)) continue;
       const only = line(g.matcher, 80);
-      for (const h of Array.isArray(g.hooks) ? g.hooks : []) if (isObject(h)) out.push({ when: Object.prototype.hasOwnProperty.call(EVENTS, event) ? EVENTS[event] : line(event, 60), only: only === '*' ? '' : only, runs: hookRuns(h), canStop: CAN_STOP.has(event) });
+      for (const [index, h] of (Array.isArray(g.hooks) ? g.hooks : []).entries()) if (isObject(h)) out.push({ when: Object.prototype.hasOwnProperty.call(EVENTS, event) ? EVENTS[event] : line(event, 60), only: only === '*' ? '' : only, runs: hookRuns(h), canStop: CAN_STOP.has(event), at: { event, group, index, hook: JSON.stringify([g.matcher, h]) } });
     }
   }
   return out;
@@ -203,7 +238,7 @@ async function agentsIn(dir, more) {
     if (!error && !Object.keys(raw).length) continue;
     const name = line(fields.name, 256);
     const skipped = error ? "Claude Code can't read its header, so it isn't used." : !name ? "It has no name, so Claude Code doesn't use it." : !fields.description ? "It has no description, so Claude Code doesn't use it." : '';
-    out.push({ file, name: name || path.basename(file), about: line(fields.description, 300), model: line(fields.model, 60), tools: toolList(raw.tools), skipped, ...more });
+    out.push({ file, name: name || path.basename(file), about: line(fields.description, 300), model: line(fields.model, 60), tools: toolList(raw.tools), without: toolList(raw.disallowedTools), skipped, ...more });
   }
   return out;
 }
@@ -219,4 +254,4 @@ function markSame(lists) {
   }
 }
 
-module.exports = { LONG, accountInstructions, projectInstructions, hooksOf, agentsIn, markSame, above };
+module.exports = { LONG, accountInstructions, projectInstructions, hooksOf, withoutHook, agentsIn, markSame, above };

@@ -8,8 +8,8 @@ All notable changes to Account Hub for Claude Code (formerly Account Hub for Cla
 - **Rules & instructions**: a new page in the dashboard for what tells Claude how to work. Your account is on the left and the open project on the right, in four tabs:
   - **Instructions**: the `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and extra files Claude reads, how long each one is, and a mark on files that are too long. **Open** shows the file in the editor.
   - **Rules**: what Claude may always do, must ask about, or may never do. The open project's rules show here too, and you can add, move and remove rules on both sides. New project rules are saved in `.claude/settings.local.json`, for you only.
-  - **Hooks**: the commands Claude Code runs by itself, and when. Ideas to start with, such as a notification when Claude needs you, have a **Create with Claude** button that opens a chat with the request filled in.
-  - **Agents**: the helpers Claude can hand a job to, with their model and tools. New ones start from an idea, such as reviewing your changes, with **Create with Claude**.
+  - **Hooks**: the commands Claude Code runs by itself, and when. Ideas to start with, such as a notification when Claude needs you, have a **Create with Claude** button that opens a chat with the request filled in. You can remove a hook, with **Undo**.
+  - **Agents**: the helpers Claude can hand a job to, with their model and tools. New ones start from an idea, such as reviewing your changes, with **Create with Claude**. You can turn an agent off and on, or delete it, which moves its file to the Trash.
 - **Copy to other accounts**: copy your rules, or your `CLAUDE.md`, from one account to the others. Rules are only added, with **Undo**, and never make another account less strict about a rule it already has. An account's own `CLAUDE.md` is never replaced.
 - **Check with Claude**: opens a Claude chat with Claude Code's own check, `/doctor prompt-audit`, filled in. It looks for old instructions, files that don't exist and contradictions, in the project or in your account's `CLAUDE.md`.
 - **Create with Claude** and **Shorten with Claude**: when a `CLAUDE.md` is missing or too long, a click opens a Claude chat with the request filled in. Claude shows you its suggestion before it changes a file.
@@ -20,7 +20,7 @@ All notable changes to Account Hub for Claude Code (formerly Account Hub for Cla
 - The permission rules moved from **Claude settings** to **Rules & instructions**. **Claude settings** says how many there are and links to them.
 
 ### Security and privacy
-- A rule in a project's `settings.json`, which a team may share, is changed only after a question. A project's other files are only opened. A hook that sends to a website shows only the website's name, because the address can hold a key.
+- A rule or hook in a project's `settings.json`, which a team may share, is changed only after a question, and so is deleting an agent. A hook that sends to a website shows only the website's name, because the address can hold a key.
 
 ## 2.25.0 — 2026-12-31
 

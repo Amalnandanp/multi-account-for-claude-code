@@ -1085,9 +1085,11 @@ button.cs-setup-btn { cursor: pointer; }
 .ri-mark { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 0 7px; border: 1px solid color-mix(in srgb, currentColor 60%, transparent); border-radius: 8px; color: var(--muted); font-size: 10px; font-weight: 500; line-height: 15px; white-space: nowrap; }
 .ri-mark.harm { color: var(--full-warm); }
 .ri-mark.wide { color: var(--full-max); }
-.ri-dot { width: 6px; height: 6px; margin-left: 5px; border-radius: 50%; background: var(--full-warm); }
 .ri-files { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .ri-more { padding: 8px 14px; }
+.ri-ideas-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px 2px; border-top: 1px solid var(--line); }
+.ri-ideas-head h4 { margin: 0; color: var(--muted); font-size: 11px; font-weight: 600; }
+.ri-tocheck { margin-left: 6px; color: var(--full-warm); font-size: 11px; font-weight: 400; }
 .ri-none { padding: 14px; color: var(--muted); font-size: 12px; line-height: 18px; }
 .ri-none p { margin: 0; }
 .ri-none b { color: var(--ink); font-weight: 500; }

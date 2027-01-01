@@ -13,6 +13,9 @@
 //   rules:copy-doc { to }           copies the account's CLAUDE.md to accounts that have none; never over one
 //   rules:create { project }        a chat that writes the missing CLAUDE.md (/init for a project)
 //   rules:hook { project, idea }    a chat that makes a hook from HOOK_IDEAS
+//   rules:hook-remove { id }        takes a hook out of its settings file, with Undo
+//   rules:agent-off, rules:agent-on { key }   a rule Agent(name) under Never, or that rule taken out again
+//   rules:agent-remove { key }      an agent's file to the Trash
 //   rules:agent { project, idea }   a chat that makes an agent from AGENT_IDEAS
 //   rules:audit { project }         a chat with Claude Code's own check of instruction files, /doctor prompt-audit
 //   rules:shorten { key }           a chat that shortens a long file; both only fill in the request, nothing is sent
@@ -23,7 +26,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { readSettingsFile } = require('./skill-overrides');
-const { managedDir, projectChain } = require('./skills');
+const { managedDir, projectChain, repoRoot } = require('./skills');
 const { READ_FAIL, createSettingsEdits } = require('./settings-edits');
 const { riskOf } = require('./rule-risks');
 const { tilde } = require('./skills-section');
@@ -34,6 +37,8 @@ const LIST_NAMES = { allow: 'Always allowed', ask: 'Always ask', deny: 'Never' }
 const BAD_RULE = { site: 'Write a website such as github.com.', own: 'Write a rule such as WebSearch or Bash(npm run *).' };
 const KEPT = 'rules.kept';
 const MAX_WATCHED = 60;
+/** Names that can be written as Agent(name); Agent(model:…) means something else. */
+const AGENT_NAME = /^[\w-]+$/;
 /** How strict a list is: a copied rule never goes to an account that has it in the same list or a stricter one. */
 const STRICT = cs.LISTS;
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -134,6 +139,10 @@ function createRulesSection({ host, watchMs = 2000 }) {
   let files = new Map();
   /** The keys of the long files Shorten with Claude is offered for. */
   let long = new Set();
+  /** id -> { file, name, at }: the hooks in the page that can be removed. */
+  let hooksAt = new Map();
+  /** key -> { file, name, project }: the agents in the page that can be changed. */
+  let agentsAt = new Map();
   let watched = [];
 
   const quiet = async (file) => (await readSettingsFile(file).catch(() => null) || { value: {} }).value;
@@ -168,14 +177,30 @@ function createRulesSection({ host, watchMs = 2000 }) {
   }
   const picked = async (acc, to) => (Array.isArray(to) ? (await others(acc)).filter((a) => to.includes(a.id)) : []);
 
+  /** Where the repository keeps the person's own settings: its top folder, for a worktree the main checkout's. Never the home folder. */
+  async function topOf(folder) {
+    const root = await repoRoot(folder);
+    if (!root) return folder;
+    let top = root;
+    const link = await fs.promises.readFile(path.join(root, '.git'), 'utf8').catch(() => '');
+    const at = /^gitdir: (.+?)\r?\n?$/.exec(link);
+    if (at) {
+      // A worktree: both sides have to name each other, as Git writes them.
+      const dir = path.resolve(root, at[1]);
+      const read = (name) => fs.promises.readFile(path.join(dir, name), 'utf8').then((t) => path.resolve(dir, t.trim()), () => '');
+      const [common, back] = await Promise.all([read('commondir'), read('gitdir')]);
+      if (common && path.basename(common) === '.git' && path.dirname(dir) === path.join(common, 'worktrees') && back && (await realOf(back)) === (await realOf(path.join(root, '.git')))) top = path.dirname(common);
+    }
+    return (await realOf(top)) === (await realOf(host.home)) ? folder : top;
+  }
+
   /** The open project: { folder, name, places } with its settings files, or null (also when it is the account's own folder). */
   async function projectOf(acc) {
     const folder = host.projectFolder();
     if (!folder || path.resolve(folder, '.claude') === path.resolve(acc.folder) || path.resolve(folder) === path.resolve(host.home)) return null;
     const chain = await projectChain(folder, host.home);
-    const root = chain[chain.length - 1] || folder;
-    // "Don't ask again" saves at the top of the repository, which can be above the open folder.
-    const own = [...new Set([folder, root].map((d) => path.join(d, '.claude', 'settings.local.json')))];
+    // Claude Code reads the file of the open folder and the one at the top of the repository, where "don't ask again" saves.
+    const own = [...new Set([folder, await topOf(folder)].map((d) => path.join(d, '.claude', 'settings.local.json')))];
     return { folder, name: path.basename(folder), chain, own, shared: path.join(folder, '.claude', 'settings.json') };
   }
 
@@ -201,13 +226,20 @@ function createRulesSection({ host, watchMs = 2000 }) {
   }
 
   function hookRows(value, file, more) {
-    return pf.hooksOf(value).map((h) => ({ ...h, key: keyOf(file), ...more }));
+    return pf.hooksOf(value).map(({ at, ...h }) => {
+      const id = hash(`${file}\n${JSON.stringify(at)}`);
+      if (!more.org) hooksAt.set(id, { file, at, when: h.when, name: more.name });
+      const { name, ...rest } = more;
+      return { ...h, id, key: keyOf(file), ...rest };
+    });
   }
 
   /** Everything the page shows. */
   async function read(acc) {
     files = new Map();
     long = new Set();
+    hooksAt = new Map();
+    agentsAt = new Map();
     const settingsFile = fileOf(acc);
     const project = await projectOf(acc);
     const homes = { home: host.home, managed };
@@ -228,7 +260,7 @@ function createRulesSection({ host, watchMs = 2000 }) {
     // The organization's agents win, then the project's (the nearest folder first), then the account's.
     pf.markSame([orgAgents, ...theirAgents, agents]);
     // The project's settings: the file only for this person first, since it wins.
-    const theirs = project ? await Promise.all([...project.own.map(async (file) => ({ file, own: true, value: await quiet(file) })), quiet(project.shared).then((v) => ({ file: project.shared, own: false, value: v }))]) : [];
+    const theirs = project ? await Promise.all([...project.own, project.shared].map((file) => readSettingsFile(file).then(({ value: v }) => ({ value: v }), (e) => ({ value: {}, bad: e.reason === 'not-json' ? "isn't valid JSON, so Claude Code can't read it either." : "can't be read on this computer." })).then((r) => ({ file, own: file !== project.shared, ...r })))) : [];
     // Rules in the file a team may share: the page asks before it changes one.
     const shared = theirs.filter((t) => !t.own).flatMap((t) => cs.LISTS.flatMap((id) => cs.rulesOf(t.value, id)));
     const denied = [org, value, ...theirs.map((t) => t.value)].flatMap((v) => cs.rulesOf(v, 'deny'));
@@ -237,31 +269,47 @@ function createRulesSection({ host, watchMs = 2000 }) {
       if (e.long && !e.org) long.add(key);
       return { ...e, key };
     };
-    const agent = ({ file, ...a }) => ({ ...a, key: keyOf(file), off: denied.some((r) => /^(Agent|Task)$/.test(r.trim()) || r.trim() === `Agent(${a.name})`) });
+    // Turned off here: the rule is in a file this page may change without asking.
+    const mine = (own) => (own ? theirs.filter((t) => t.own).map((t) => t.value) : [value]).flatMap((v) => cs.rulesOf(v, 'deny'));
+    const agent = (own) => ({ file, ...a }) => {
+      const key = keyOf(file);
+      const can = !a.org && !a.skipped && AGENT_NAME.test(a.name);
+      if (!a.org) agentsAt.set(key, { file, name: a.name, project: own, can });
+      return { ...a, key, canOff: can, canOn: can && mine(own).includes(`Agent(${a.name})`), ...agentState(a) };
+    };
+    const agentState = (a) => ({ off: denied.some((r) => /^(Agent|Task)$/.test(r.trim()) || r.trim() === `Agent(${a.name})`) });
     const off = [org, ...theirs.map((t) => t.value), value].map((v) => v.disableAllHooks).find((x) => typeof x === 'boolean');
     watch([settingsFile, path.join(acc.folder, 'CLAUDE.md'), path.join(acc.folder, 'rules'), agentDirs.account, ...agentDirs.project, ...(project ? [path.join(project.folder, 'CLAUDE.md'), path.join(project.folder, 'CLAUDE.local.md'), path.join(project.folder, 'AGENTS.md'), path.join(project.folder, '.claude', 'rules')] : []), ...theirs.map((t) => t.file), ...files.values(), ...docs.map((d) => d.file), ...theirDocs.map((d) => d.file), ...agents.map((a) => a.file), ...theirAgents.flat().map((a) => a.file)]);
     const orgHooksOnly = org.allowManagedHooksOnly === true;
     return {
       failed,
+      orgHooksRun: off === true && org.disableAllHooks !== true && pf.hooksOf(org).length > 0,
+      orgRulesOnly: org.allowManagedPermissionRulesOnly === true,
+      excludes: [org, value, ...theirs.map((t) => t.value)].some((v) => Array.isArray(v.claudeMdExcludes) && v.claudeMdExcludes.length),
+      homeOpen: !project && !!host.projectFolder() && path.resolve(host.projectFolder()) === path.resolve(host.home),
+      helperModel: !!(value.env && value.env.CLAUDE_CODE_SUBAGENT_MODEL),
+      canTrash: typeof host.trash === 'function',
       hooksOff: orgHooksOnly ? 'org' : off === true ? 'off' : '',
       settingsKey: keyOf(settingsFile),
       audit: canAudit(host.claudeVersion && host.claudeVersion()),
       others: (await others(acc)).map(({ folder, ...a }) => a),
       account: {
         docs: docs.map(doc),
-        noDoc: !docs.some((d) => d.kind === 'main' && !d.org),
-        lists: cs.LISTS.map((id) => ({ id, title: LIST_NAMES[id], rules: toRules(value, id, scopeOf(acc)) })),
-        hooks: [...hookRows(org, path.join(managed || '', 'managed-settings.json'), { org: true }), ...hookRows(value, settingsFile)],
-        agents: [...orgAgents, ...agents].map(agent),
+        noDoc: !docs.some((d) => d.kind === 'main' && !d.org) && !(await isThere(path.join(acc.folder, 'CLAUDE.md'))),
+        badDoc: !docs.some((d) => d.kind === 'main' && !d.org) && (await isThere(path.join(acc.folder, 'CLAUDE.md'))) ? keyOf(path.join(acc.folder, 'CLAUDE.md')) : '',
+        lists: cs.LISTS.map((id) => ({ id, title: LIST_NAMES[id], rules: [...cs.rulesOf(org, id).map((rule) => ({ rule, text: cs.ruleText(rule), org: true })), ...toRules(value, id, scopeOf(acc))] })),
+        hooks: [...hookRows(org, path.join(managed || '', 'managed-settings.json'), { org: true }), ...hookRows(value, settingsFile, { name: acc.label })],
+        agents: [...orgAgents, ...agents].map(agent(false)),
       },
       project: project && {
         name: project.name,
         docs: theirDocs.map(doc),
         noDoc: !theirDocs.some((d) => d.kind === 'main' || d.kind === 'agents'),
         lists: cs.LISTS.map((id) => ({ id, title: LIST_NAMES[id], rules: theirs.flatMap((t) => toRules(t.value, id, scopeOf(acc, project)).map((r) => ({ ...r, ...(shared.includes(r.rule) && { shared: true }) }))).filter((r, i, all) => all.findIndex((x) => x.rule === r.rule) === i) })),
+        bad: theirs.filter((t) => t.bad).map((t) => ({ key: keyOf(t.file), name: path.basename(t.file), why: t.bad })),
         files: theirs.filter((t) => cs.LISTS.some((id) => cs.rulesOf(t.value, id).length)).map((t) => ({ key: keyOf(t.file), name: path.basename(t.file), own: t.own })),
-        hooks: theirs.flatMap((t) => hookRows(t.value, t.file, { own: t.own })),
-        agents: theirAgents.flat().map(agent),
+        hooks: theirs.flatMap((t) => hookRows(t.value, t.file, { own: t.own, name: project.name })),
+        agents: theirAgents.flat().map(agent(true)),
       },
     };
   }
@@ -276,7 +324,7 @@ function createRulesSection({ host, watchMs = 2000 }) {
       }
       if (steps.length) say(acc, 'ok', done, steps);
     } catch (e) {
-      say(acc, 'error', `The project's settings: ${edits.whyNot(e, "the change couldn't be saved.")}`, steps.length ? steps : undefined);
+      say(acc, 'error', `${steps.length ? "Only part of it was changed. In another of the project's settings files: " : "The project's settings: "}${edits.whyNot(e, "the change couldn't be saved.").replace(', so nothing was changed', '')}`, steps.length ? steps : undefined);
     }
   }
   /** Changes a rule in the account's file, or in every file of the project that has it. */
@@ -286,24 +334,65 @@ function createRulesSection({ host, watchMs = 2000 }) {
     return project ? changeProject(acc, [...project.own, project.shared], edit, done(project.name)) : undefined;
   }
 
+  /** What to add to the note when the same rule is also in a stricter list, which wins. */
+  async function stricter(acc, list, rule) {
+    const project = await projectOf(acc);
+    const all = await Promise.all([fileOf(acc), ...(project ? [...project.own, project.shared] : []), ...(managed ? [path.join(managed, 'managed-settings.json')] : [])].map(quiet));
+    const over = [...STRICT].reverse().find((l) => STRICT.indexOf(l) > STRICT.indexOf(list) && all.some((v) => cs.rulesOf(v, l).includes(rule)));
+    return over ? ` It is also under ${LIST_NAMES[over]}, and that one wins.` : '';
+  }
+
+  async function removeHook(acc, m) {
+    const h = hooksAt.get(m.id);
+    if (!h) return;
+    try {
+      const step = await edits.writeFile(h.file, ['hooks'], (v) => pf.withoutHook(v, h.at));
+      if (step) say(acc, 'ok', `Removed a hook for ${h.name}: ${h.when}.`, [step]);
+      else say(acc, 'error', 'This hook changed in the meantime, so it was left as it is.');
+    } catch (e) {
+      say(acc, 'error', edits.whyNot(e, "The hook couldn't be removed."));
+    }
+  }
+  async function switchAgent(acc, m, on) {
+    const a = agentsAt.get(m.key);
+    if (!a || !a.can) return;
+    const rule = `Agent(${a.name})`;
+    const edit = (v) => cs.changeRule(v, 'deny', rule, !on);
+    const done = `${a.name} is ${on ? 'on' : 'off'}${on ? '' : `: added ${rule} under ${LIST_NAMES.deny}`}. New chats use this.`;
+    if (!a.project) return change(acc, ['permissions'], edit, done);
+    const project = await projectOf(acc);
+    return project ? changeProject(acc, on ? project.own : [project.own[project.own.length - 1]], edit, done) : undefined;
+  }
+  async function removeAgent(acc, m) {
+    const a = agentsAt.get(m.key);
+    if (!a || typeof host.trash !== 'function') return;
+    try {
+      await host.trash(a.file);
+      say(acc, 'ok', `${a.name} is in the Trash.`);
+    } catch {
+      say(acc, 'error', `${a.name} couldn't be moved to the Trash.`);
+    }
+  }
+
   async function add(acc, m) {
     if (!cs.LISTS.includes(m.list) || !cs.RULE_KINDS.includes(m.kind)) return;
     const rule = cs.makeRule(m.kind, m.text);
     if (!rule) return void say(acc, 'error', `That rule wasn't added. ${BAD_RULE[m.kind] || 'Write what it is about on one line.'}`);
+    const over = await stricter(acc, m.list, rule);
     if (m.project === true) {
       const project = await projectOf(acc);
       if (!project) return;
       const has = (await Promise.all([...project.own, project.shared].map(quiet))).some((v) => cs.rulesOf(v, m.list).includes(rule));
       if (has) return void say(acc, 'ok', `${LIST_NAMES[m.list]} already has that rule.`);
       // The top of the repository, where "don't ask again" saves too.
-      return changeProject(acc, [project.own[project.own.length - 1]], (v) => cs.changeRule(v, m.list, rule, true), `Added to ${LIST_NAMES[m.list]} for ${project.name}: ${cs.ruleText(rule)}.`);
+      return changeProject(acc, [project.own[project.own.length - 1]], (v) => cs.changeRule(v, m.list, rule, true), `Added to ${LIST_NAMES[m.list]} for ${project.name}: ${cs.ruleText(rule)}.${over}`);
     }
     let there = false;
     await change(acc, ['permissions'], (v) => {
       const next = cs.changeRule(v, m.list, rule, true);
       there = !next;
       return next;
-    }, `Added to ${LIST_NAMES[m.list]} for ${acc.label}: ${cs.ruleText(rule)}.`);
+    }, `Added to ${LIST_NAMES[m.list]} for ${acc.label}: ${cs.ruleText(rule)}.${over}`);
     if (there) say(acc, 'ok', `${LIST_NAMES[m.list]} already has that rule.`);
   }
 
@@ -437,6 +526,16 @@ function createRulesSection({ host, watchMs = 2000 }) {
           break;
         case 'rules:create':
           return create(acc, m.project === true);
+        case 'rules:hook-remove':
+          await removeHook(acc, m);
+          break;
+        case 'rules:agent-off':
+        case 'rules:agent-on':
+          await switchAgent(acc, m, m.type === 'rules:agent-on');
+          break;
+        case 'rules:agent-remove':
+          await removeAgent(acc, m);
+          break;
         case 'rules:hook':
           return hook(acc, m);
         case 'rules:agent':

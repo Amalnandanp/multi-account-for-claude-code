@@ -147,16 +147,16 @@ What tells Claude how to work, with your account on one side and the open projec
 
 - **Instructions:** The `CLAUDE.md` and other files Claude reads, with a mark on files that are too long.
 - **Rules:** Permission rules in plain words: **Always allowed**, **Always ask** and **Never**. Rules that allow more than you may want are marked **Too wide** or **Can do harm**, with the reason. Only common risks are checked.
-- **Hooks and agents:** The commands Claude Code runs by itself, and the helpers Claude can hand a job to. Start a new one from an idea, such as a notification when Claude needs you or an agent that reviews your changes, and Claude makes it with you in a chat.
+- **Hooks and agents:** The commands Claude Code runs by itself, and the helpers Claude can hand a job to. Start a new one from an idea, such as a notification when Claude needs you or an agent that reviews your changes, and Claude makes it with you in a chat. Remove a hook, or turn off or delete an agent, with a click.
 - **Copy to other accounts:** Copy your rules or your `CLAUDE.md` to your other accounts. Rules are only added, and an account's own `CLAUDE.md` is never replaced.
 - **Check with Claude:** Open a Claude chat with Claude Code's own check, `/doctor prompt-audit`, filled in. It looks for old instructions, missing files and contradictions.
 - **Create or shorten with Claude:** When a `CLAUDE.md` is missing or too long, open a Claude chat with the request filled in. Claude asks before it changes a file.
 
-You change the rules of your account and of the project on the page. New project rules are saved for you only. A rule your team may share is changed only after a question.
+You change the rules of your account and of the project on the page. New project rules are saved for you only. A rule or hook your team may share is changed only after a question.
 
 **Claude settings**
 
-![The dashboard's Claude settings section on its Everyday tab. Quick setup lists Default, Everyday coding, Plan then build, Hard problems, Design and writing and Save my limit, with Plan, then build picked. Beside it is what that sets: main model Sonnet 5.6, planner Opus 5.6, helpers same as main, effort Default (Medium). Below, Start new chats in is set to Plan and Output style to Concise. Next to it, the permission rules in plain words, such as Run npm test under Always allowed, and the Memory and long chats settings. Handwritten notes: pick what you're working on; see and change what it sets; start every chat in Plan or Auto; say what Claude may do, in plain words; every setting in one place.](images/readme/feature-claude-settings.webp)
+![The dashboard's Claude settings section on its Everyday tab. Quick setup lists Default, Everyday coding, Plan then build, Hard problems, Design and writing and Save my limit, with Plan, then build picked. Beside it is what that sets: main model Sonnet 5.6, planner Opus 5.6, helpers same as main, effort Default (Medium). Below, Start new chats in is set to Plan and Output style to Concise. Next to it, the account's rules on the Rules & instructions page in plain words, such as Run npm test under Always allowed, and the Memory and long chats settings. Handwritten notes: pick what you're working on; see and change what it sets; start every chat in Plan or Auto; say what Claude may do, in plain words; every setting in one place.](images/readme/feature-claude-settings.webp)
 
 - **Quick setup:** Pick what you are working on, such as **Everyday coding** or **Plan, then build**, and see which models and effort that sets. Change any of it, or keep your own choices with **Create your setup**.
 - **Start new chats in:** Choose the mode new chats begin with: **Manual**, **Accept edits**, **Plan** or **Auto**. It works in the Claude Code panel and in a terminal, and follows the account you switch to.

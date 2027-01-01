@@ -50,12 +50,30 @@ const put = (rel, data) => {
   put('home/solo/CLAUDE.md', 'y'.repeat(40001));
   assert.strictEqual((await pf.projectInstructions(path.join(home, 'solo'), { home }))[0].long, 'chars');
   const hooks = pf.hooksOf({ hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: '"$CLAUDE_PROJECT_DIR"/check.sh' }, 5] }, null], Stop: [{ hooks: [{ type: 'http', url: 'https://example.com/x?key=secret' }] }], NewOne: [{ matcher: '*', hooks: [{ type: 'prompt', prompt: 'Is it\ndone?' }] }], Bad: 'x' } });
-  assert.deepStrictEqual(hooks, [
+  assert.deepStrictEqual(hooks.map(({ at, ...h }) => h), [
     { when: 'Before Claude uses a tool', only: 'Bash', runs: 'Runs: check.sh', canStop: true },
     { when: 'When Claude finishes', only: '', runs: 'Sends it to example.com', canStop: false },
     { when: 'NewOne', only: '', runs: 'Asks a model: Is it done?', canStop: false },
   ], 'a key in an address is never shown');
   assert.deepStrictEqual([pf.hooksOf({}), pf.hooksOf({ hooks: [] }), pf.hooksOf(null)], [[], [], []]);
+  {
+    const two = { theme: 'x', hooks: { Stop: [{ hooks: [{ command: 'a' }, { command: 'b' }] }], Setup: [{ matcher: 'm', hooks: [{ command: 'c' }] }] } };
+    const at = pf.hooksOf(two).map((h) => h.at);
+    const less = pf.withoutHook(two, at[2]);
+    assert.deepStrictEqual(less, { theme: 'x', hooks: { Stop: two.hooks.Stop } }, 'an empty group and event go too');
+    assert.deepStrictEqual(pf.withoutHook(pf.withoutHook(less, at[1]), at[0]), { theme: 'x' });
+    assert.deepStrictEqual([pf.withoutHook(less, at[2]), pf.withoutHook({ hooks: { Stop: [{ hooks: [{ command: 'z' }] }] } }, at[0]), pf.withoutHook({}, at[0])], [null, null, null], 'another hook in its place is never removed');
+  }
+  put('home/deep/CLAUDE.md', '@one.md');
+  put('home/deep/one.md', '@AGENTS.md');
+  put('home/deep/AGENTS.md', 'x');
+  put('home/deep/.claude/AGENTS.md', 'x');
+  assert.deepStrictEqual((await pf.projectInstructions(path.join(home, 'deep'), { home })).filter((d) => d.kind === 'agents').map((d) => [d.name, d.read]), [['AGENTS.md', 'through'], ['.claude/AGENTS.md', 'no']], 'read through a second file');
+  put('home/linked/AGENTS.md', 'x');
+  fs.symlinkSync('AGENTS.md', path.join(home, 'linked', 'CLAUDE.md'));
+  assert.strictEqual((await pf.projectInstructions(path.join(home, 'linked'), { home })).find((d) => d.kind === 'agents').read, 'through', 'a CLAUDE.md that is a link to it');
+  const { ruleText } = require('../src/claude-settings');
+  assert.deepStrictEqual(['Edit(/src/**)', 'Edit(//src/**)', 'Edit(src/**)'].map(ruleText), ['Edit(/src/**)', 'Edit /src/**', 'Edit src/**'], 'a place next to the settings file is not a full path');
   put('acc/agents/a/reviewer.md', '---\nname: reviewer\ndescription: Checks code\nmodel: opus\ntools: Read, Grep\n---\nGo\n');
   put('acc/agents/noname.md', '---\ndescription: x\n---\n');
   put('acc/agents/README.md', '# About these\n');
@@ -70,8 +88,9 @@ const put = (rel, data) => {
   put('home/work/shop/.claude/settings.json', { permissions: { allow: ['Bash(npm run build)'] }, disableAllHooks: true });
   const acc = { id: 'w', label: 'Work', folder: path.join(tmp, 'acc') };
   const mem = new Map(), opened = [];
-  let folder = project, last;
-  const section = createRulesSection({ watchMs: 0, host: { home, managedDir: managed, projectFolder: () => folder, openFile: (f) => opened.push(f), changed() {}, state: { get: (k) => mem.get(k), update: async (k, v) => void mem.set(k, v) } } });
+  let folder = project, last, bin = false;
+  const trashed = [];
+  const section = createRulesSection({ watchMs: 0, host: { home, managedDir: managed, get trash() { return bin ? async (f) => void trashed.push(f) : undefined; }, projectFolder: () => folder, openFile: (f) => opened.push(f), changed() {}, state: { get: (k) => mem.get(k), update: async (k, v) => void mem.set(k, v) } } });
   const dash = { load: async () => (last = await section.load(acc)) };
   const say = (m) => section.onMessage(m, acc, dash);
   const saved = () => JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -145,6 +164,81 @@ const put = (rel, data) => {
     await say({ type: 'rules:add', project: true, list: 'deny', kind: 'read', text: '.env' });
     assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(folder, '.claude/settings.local.json'), 'utf8')), { permissions: { deny: ['Read(.env)'] } }, 'a project without rules can get its first one');
   }
+  // ---------- which file a project's own rules are in ----------
+  {
+    const addTo = async (dir) => {
+      folder = dir;
+      await say({ type: 'rules:add', project: true, list: 'deny', kind: 'read', text: 'secret' });
+    };
+    const has = (dir) => fs.existsSync(path.join(dir, '.claude/settings.local.json')) && /secret/.test(fs.readFileSync(path.join(dir, '.claude/settings.local.json'), 'utf8'));
+    const main = path.join(home, 'main'), tree = path.join(home, 'tree'), fake = path.join(home, 'fake');
+    put('home/main/.git/worktrees/tree/commondir', '../..\n');
+    put('home/main/.git/worktrees/tree/gitdir', `${tree}/.git\n`);
+    put('home/tree/.git', `gitdir: ${main}/.git/worktrees/tree\n`);
+    put('home/fake/.git', `gitdir: ${main}/.git/worktrees/tree\n`);
+    await addTo(tree);
+    assert.deepStrictEqual([has(main), has(tree)], [true, false], "a worktree saves in the main checkout's file");
+    assert(last.project.lists[2].rules.some((r) => r.rule === 'Read(secret)'), 'and shows what is there');
+    await addTo(fake);
+    assert.deepStrictEqual([has(fake), last.project.lists[2].rules.length], [true, 1], 'a folder that only claims to be one keeps its own');
+    put('home/.git/HEAD', '');
+    const inner = path.join(home, 'plain', 'app');
+    fs.mkdirSync(inner, { recursive: true });
+    await addTo(inner);
+    assert.deepStrictEqual([has(inner), has(path.join(home, 'plain')), has(home)], [true, false, false], 'a repository in the home folder does not count');
+    fs.rmSync(path.join(home, '.git'), { recursive: true });
+  }
+  // ---------- hooks and agents ----------
+  {
+    folder = project;
+    const was = fs.readFileSync(file, 'utf8');
+    await dash.load();
+    const { id } = last.account.hooks[0];
+    await say({ type: 'rules:hook-remove', id: 'x' });
+    assert.strictEqual(fs.readFileSync(file, 'utf8'), was);
+    await say({ type: 'rules:hook-remove', id });
+    assert.deepStrictEqual([saved().hooks, last.account.hooks.length, last.note.text], [undefined, 0, 'Removed a hook for Work: When Claude finishes.']);
+    await say({ type: 'rules:undo', id: last.note.id });
+    assert.deepStrictEqual(saved(), JSON.parse(was));
+    fs.writeFileSync(file, was.replace('say done', 'say other'));
+    await section.onMessage({ type: 'rules:hook-remove', id }, acc, dash);
+    assert(last.note.tone === 'error' && saved().hooks.Stop.length === 1, 'not the hook that was shown');
+    fs.writeFileSync(file, was);
+
+    await dash.load();
+    const theirs = last.project.agents[0], ours = last.account.agents.find((a) => a.name === 'reviewer');
+    assert.deepStrictEqual([theirs.canOn, ours.canOn, ours.canOff], [true, false, true]);
+    await say({ type: 'rules:agent-on', key: theirs.key });
+    assert.deepStrictEqual([JSON.parse(fs.readFileSync(local, 'utf8')).permissions.deny, last.project.agents[0].off], [undefined, false]);
+    await say({ type: 'rules:agent-off', key: theirs.key });
+    assert.deepStrictEqual(JSON.parse(fs.readFileSync(local, 'utf8')).permissions.deny, ['Agent(reviewer)']);
+    await say({ type: 'rules:agent-off', key: last.account.agents.find((a) => a.skipped).key });
+    await say({ type: 'rules:agent-remove', key: ours.key });
+    assert.deepStrictEqual([fs.readFileSync(file, 'utf8'), trashed], [was, []], 'an unused agent has no switch; nothing is deleted without a Trash');
+    bin = true;
+    await say({ type: 'rules:agent-remove', key: 'x' });
+    await say({ type: 'rules:agent-remove', key: ours.key });
+    assert.deepStrictEqual([trashed, last.note.text], [[path.join(tmp, 'acc/agents/a/reviewer.md')], 'reviewer is in the Trash.']);
+    await say({ type: 'rules:add', list: 'allow', project: true, kind: 'own', text: 'Agent(reviewer)' });
+    assert(/It is also under Never, and that one wins\.$/.test(last.note.text));
+    await say({ type: 'rules:undo', id: last.note.id });
+
+    const team = path.join(project, '.claude/settings.json'), held = fs.readFileSync(team, 'utf8');
+    fs.writeFileSync(team, '{ broken');
+    await say({ type: 'rules:remove', project: true, list: 'allow', rule: 'Bash(npm run build)' });
+    assert(/^Only part of it was changed/.test(last.note.text) && !/nothing was changed/.test(last.note.text) && last.note.undo);
+    assert.deepStrictEqual(last.project.bad.map((b) => b.name), ['settings.json']);
+    await say({ type: 'rules:open', key: last.project.bad[0].key });
+    assert.strictEqual(opened.pop(), team, 'a project file that can\'t be read can be opened');
+    await say({ type: 'rules:undo', id: last.note.id });
+    fs.writeFileSync(team, held);
+    put('managed/managed-settings.json', { allowManagedPermissionRulesOnly: true, permissions: { deny: ['WebSearch'] }, hooks: { Stop: [{ hooks: [{ command: 'log' }] }] } });
+    await dash.load();
+    assert.deepStrictEqual([last.orgRulesOnly, last.orgHooksRun, last.account.lists[2].rules[0]], [true, true, { rule: 'WebSearch', text: 'Search the web', org: true }]);
+    await say({ type: 'rules:hook-remove', id: last.account.hooks[0].id });
+    assert(last.account.hooks.length === 2, "the organization's hook can't be removed");
+    fs.rmSync(path.join(managed, 'managed-settings.json'));
+  }
   folder = '';
   await dash.load();
   const alone = last;
@@ -153,7 +247,7 @@ const put = (rel, data) => {
   assert.deepStrictEqual(mem.get('rules.kept'), {}, 'nothing to keep without a project');
   folder = home;
   await dash.load();
-  assert.strictEqual(last.project, null, 'the home folder is not a project');
+  assert.deepStrictEqual([last.project, last.homeOpen], [null, true], 'the home folder is not a project');
   fs.writeFileSync(file, '{ broken');
   await dash.load();
   assert(/isn't valid JSON/.test(last.failed) && last.account.docs.length === 3, 'the other tabs still work');
@@ -263,7 +357,7 @@ const put = (rel, data) => {
   let html = draw(good);
   assert(/Work &#60;b&#62;/.test(html) && !/<b>Work|\sstyle=|\son[a-z]+=/.test(html));
   assert(/It guides Claude, but it blocks nothing/.test(html) && /CLAUDE\.local\.md/.test(html) && /Extra file, read when Claude works on src\/api\/\*\*/.test(html) && />200 lines</.test(html));
-  assert(/2 rules to check|3 rules to check/.test(html), 'the Rules tab says there is something to check');
+  assert(/[23] to check<\/span>/.test(html), 'the Rules tab says there is something to check');
   click('tab', 'rules');
   html = draw(good);
   assert(/Too wide/.test(html) && /Can do harm/.test(html) && html.match(/data-act="ri-ask"/g).length === 1 && html.match(/data-act="ri-remove"/g).length === 6 && html.match(/data-act="ri-add"/g).length === 6, 'Ask each time only for a harmful rule; both sides can be changed');
@@ -325,7 +419,31 @@ const put = (rel, data) => {
   }
   html = draw(good);
   assert(/When Claude finishes/.test(html) && /Runs: say done/.test(html) && /turned off in a settings file/.test(html) && /This project runs nothing/.test(html));
+  const theirHook = { ...good, project: { ...good.project, hooks: [{ id: 'h2', when: 'When Claude finishes', only: '', runs: 'x', key: 'k', own: false }] } };
+  posted.length = 0;
+  html = draw(theirHook);
+  click('hook-remove', good.account.hooks[0].id);
+  assert.deepStrictEqual(posted.splice(0), [{ type: 'rules:hook-remove', id: good.account.hooks[0].id }]);
+  click('hook-remove', 'h2');
+  assert(!posted.length && /data-key="team"/.test(draw(theirHook)), 'a hook a team may share asks first');
+  click('team-yes');
+  assert.deepStrictEqual(posted.splice(0), [{ type: 'rules:hook-remove', id: 'h2' }]);
+  assert(/isn&#39;t valid JSON/.test(draw(broken)) && !/No hooks yet/.test(draw(broken)), 'hooks that can\'t be read are not "none"');
   click('tab', 'agents');
+  {
+    const bin = { ...good, canTrash: true };
+    const { key } = good.project.agents[0];
+    html = draw(bin);
+    assert(/data-act="ri-agent-on"/.test(html) && !/ri-agent-remove/.test(draw(good)));
+    click('agent-remove', key);
+    assert(!posted.length && /data-key="gone"[^]*Delete reviewer\?/.test(draw(bin)));
+    click('gone-no');
+    assert(!/<dialog/.test(draw(bin)));
+    click('agent-remove', key);
+    click('gone-yes');
+    click('agent-on', key);
+    assert.deepStrictEqual(posted.splice(0), [{ type: 'rules:agent-remove', key }, { type: 'rules:agent-on', key }]);
+  }
   html = draw(good);
   assert(/Model: Opus · Tools: Read, Grep/.test(html) && /a rule under Never blocks it/.test(html) && /It has no name/.test(html) && /another agent with this name comes first|blocks it/.test(html));
   // Copying to other accounts asks first, in a pop-up; without another account there is no button.

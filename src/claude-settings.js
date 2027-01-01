@@ -340,6 +340,8 @@ function ruleText(rule) {
     const [, tool, what] = m;
     const all = what === undefined || what === '*' || what === '';
     if (tool === 'Bash' || tool === 'PowerShell') return all ? 'Run any command' : /^[a-z_]+:/.test(what) && !what.endsWith(':*') && !/\s/.test(what.split(':')[0]) ? rule : `Run ${what.replace(/:\*$/, ' *')}`;
+    // One slash in front is a place next to the settings file, not a full path: shown as written.
+    if ((tool === 'Read' || tool === 'Edit') && /^\/(?!\/)/.test(what || '')) return rule;
     if (tool === 'Read' || tool === 'Edit') return all ? `${tool} any file` : `${tool} ${what.replace(/^\/\//, '/')}`;
     if (tool === 'Write' && all) return 'Write any file';
     if (tool === 'WebSearch') return 'Search the web';

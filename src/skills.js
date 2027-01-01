@@ -1180,6 +1180,7 @@ module.exports = {
   denyMatches,
   effectiveState,
   projectChain,
+  repoRoot,
   markClashes,
   scan,
   summarize,
