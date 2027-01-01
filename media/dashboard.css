@@ -1097,8 +1097,6 @@ button.cs-setup-btn { cursor: pointer; }
 .ri .sk-note-bar { padding: 0 24px; }
 .ri .sk-toolbar .btn { white-space: nowrap; }
 .ri-warm, .sk-chip.on .ri-warm { color: var(--full-warm); }
-.sk-table.ri-table th:first-child { width: auto; }
-.sk-table.ri-table th:last-child { width: 160px; text-align: left; }
 .sk-table.ri-table th.sk-group-head { width: auto; padding: 0; }
 .ri-group { display: flex; align-items: center; background: color-mix(in srgb, var(--soft) 45%, transparent); }
 .ri-group:hover { background: var(--active-card); }
@@ -1107,12 +1105,12 @@ button.cs-setup-btn { cursor: pointer; }
 .ri-table .sk-group-btn { padding: 6px 24px; }
 .ri-group-about { min-width: 0; overflow: hidden; color: var(--muted); font-size: 11px; font-weight: 400; white-space: nowrap; text-overflow: ellipsis; }
 .ri-table .sk-c-name, .ri-table .sk-row td.sk-c-name { padding: 6px 10px 6px 24px; }
-.ri-table .sk-row td.sk-c-name { padding-left: 46px; }
+.ri-table .sk-row td.sk-c-name { padding-right: 24px; padding-left: 46px; text-align: left; }
 .ri-table .sk-name { font-family: inherit; }
 .ri-cell { display: flex; align-items: center; gap: 10px; min-height: 20px; }
 .ri-cell .btn { position: relative; z-index: 1; flex: none; white-space: nowrap; }
-.ri-table td.ri-col, .ri-table .sk-row td.ri-col { color: var(--muted); font-size: 11px; text-align: left; }
-.ri-kind { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); white-space: nowrap; }
+.ri-end { display: flex; flex: none; align-items: center; gap: 10px; margin-left: auto; color: var(--muted); font-size: 11px; }
+.ri-kind { display: inline-flex; align-items: center; gap: 6px; width: 139px; color: var(--ink); white-space: nowrap; }
 .ri-kind::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: color-mix(in srgb, var(--ok-bg) 55%, var(--ok-fg)); }
 .ri-kind.ask::before { background: var(--full-warm); }
 .ri-kind.deny::before { background: var(--full-max); }
@@ -1161,16 +1159,14 @@ div.cs-card-head h3 { display: flex; flex: 1; align-items: center; gap: 8px; min
   .ri .sk-tabs .ri-tocheck { display: none; }
   .ri-tab:has(.sk-tab:not(.on)) .info { display: none; }
   .ri .sk-filters { margin-left: 0; }
-  .sk-table.ri-table th:last-child { width: 96px; }
-  .ri-table:has(.ri-kind) th:last-child { width: 150px; }
   .ri-table .sk-group-btn { padding: 6px 16px; }
   .ri-group-about { display: none; }
   .ri-group > .btn { margin-right: 16px; }
   .ri-table .sk-c-name, .ri-table .sk-row td.sk-c-name { padding-left: 16px; }
-  .ri-table .sk-row td.sk-c-name { padding-left: 36px; }
+  .ri-table .sk-row td.sk-c-name { padding-right: 16px; padding-left: 36px; }
   .ri-table .ri-missing td { padding: 8px 16px; }
   .ri-cell { flex-wrap: wrap; gap: 4px 8px; }
-  .ri-cell .ri-text { flex-basis: 140px; }
+  .ri-cell .ri-text { flex-basis: 110px; }
 }
 
 /* ---------- Extension settings (media/settings-pages.js), in the cards and rows of Claude settings ---------- */
