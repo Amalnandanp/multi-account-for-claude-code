@@ -1,5 +1,5 @@
-// Rules & instructions section of the dashboard, four tabs: Instructions, Permissions (id `rules`), Hooks and Agents. Each starts with one
-// sentence about what it is, then a list in two groups that open and close, the picked account's entries and the open project's,
+// Rules & instructions section of the dashboard, four tabs: Instructions, Permissions (id `rules`), Hooks and Agents. Each (its
+// tooltip says what it is) has a list in two groups that open and close, the picked account's entries and the open project's,
 // a filter for either, and the details of the one that is picked. Laid out with the Skills section's styles. Data comes from src/rules-section.js;
 // buttons send { type: 'rules:open', key }, { type: 'rules:add', list, kind, text },
 // { type: 'rules:copy', lists, to }, { type: 'rules:copy-doc', to }, { type: 'rules:create', project },
@@ -69,7 +69,7 @@
 
   function tabs(d) {
     const risks = toCheck(d.account) + toCheck(d.project);
-    const one = ([id, label]) => `<button type="button" class="sk-tab${ui.tab === id ? ' on' : ''}" role="tab" data-act="ri-tab" data-id="${id}" aria-selected="${ui.tab === id}">${label}${count(d, id) ? `<span class="sk-tab-count">${count(d, id)}</span>` : ''}${id === 'rules' && risks ? `<span class="ri-tocheck">${risks} to check</span>` : ''}</button>`;
+    const one = ([id, label, says]) => `<button type="button" class="sk-tab${ui.tab === id ? ' on' : ''}" role="tab" data-act="ri-tab" data-id="${id}" aria-selected="${ui.tab === id}" data-tip="${says}" data-tip-wide>${label}${count(d, id) ? `<span class="sk-tab-count">${count(d, id)}</span>` : ''}${id === 'rules' && risks ? `<span class="ri-tocheck">${risks} to check</span>` : ''}</button>`;
     return `<div class="sk-tabs" role="tablist" aria-label="Rules and instructions views">${TABS.map(one).join('')}</div>`;
   }
   const openButton = (key, name, v, label) => `<button type="button" class="btn ghost" data-act="ri-open" data-id="${v.esc(key)}" aria-label="Open ${v.esc(name)}">${label || 'Open'}</button>`;
@@ -81,7 +81,7 @@
 
   // ---------- The entries of a tab ----------
   // Each is { id: what a click sends, key: what it is, side, name, sub, mark, org, team, check } with what its details show:
-  // `col` is the second column's html. { text, says (callouts), facts: [[name, html]], btns: [html] }. One with `button` is a file that is missing: nothing to pick.
+  // `col` is the second column's html. { text, says (callouts), facts: [[name, html]], btns: [html], quick: buttons in the row itself }. One with `button` is a file that is missing: nothing to pick.
   const sidesOf = (d) => [['a', d.account, false], ['p', d.project, true]].filter(([, side]) => side);
   const usedIn = (d, project, v) => v.esc(project ? `${d.project.name}, with any account` : `Every project, with the account ${v.account.label}`);
   function docItems(d, v) {
@@ -108,7 +108,8 @@
           text: what,
           says: callout(long, v, 'warn'),
           facts: [['Length', plural(f.lines, 'line')], ['Used in', f.org ? 'Every project' : usedIn(d, project, v)], ['Folder', f.from ? esc(`${f.from} (above the open folder)`) : ''], ['Also loads', f.imports ? plural(f.imports, 'more file') : '']],
-          btns: [shorten, openButton(f.key, f.name, v), f.org ? '' : auditButton(d, project)],
+          btns: [],
+          quick: shorten + openButton(f.key, f.name, v),
         };
       }));
     });
@@ -373,7 +374,7 @@
     const state = ui.tab === 'hooks' || ui.tab === 'agents';
     const marks = `${state ? '' : x.mark || ''}${x.org ? markOf('Organization', '', v) : x.team ? markOf('Team', '', v) : ''}`;
     return `<tr class="sk-row${on ? ' on' : ''}" data-key="${esc(x.key)}" aria-selected="${on}">
-        <td class="sk-c-name"><div class="ri-cell"><div class="ri-text"><button type="button" class="sk-name" data-act="ri-pick" data-id="${esc(x.id)}" aria-current="${on}">${esc(x.name)}</button>${x.sub ? `<span class="sk-desc">${esc(x.sub)}</span>` : ''}</div>${marks}</div></td>
+        <td class="sk-c-name"><div class="ri-cell"><div class="ri-text"><button type="button" class="sk-name" data-act="ri-pick" data-id="${esc(x.id)}" aria-current="${on}">${esc(x.name)}</button>${x.sub ? `<span class="sk-desc">${esc(x.sub)}</span>` : ''}</div>${marks}${x.quick || ''}</div></td>
         <td class="ri-col">${x.col || x.mark}</td></tr>`;
   }
   /** By tab, for a side that has nothing: what is missing, what that means (account, project), and the button. */
@@ -395,7 +396,7 @@
       const open = isOpen(s);
       const [none, forAccount, forProject, add] = NONE[tab];
       const empty = rows.length || bad ? '' : missing(`none-${s}`, none, project ? forProject : forAccount, add && canAdd(d) ? `<button type="button" class="btn ghost" data-act="ri-${tab === 'rules' ? 'add' : 'ideas'}" data-id="${s}">${icon('add', 'xs')}${add}</button>` : '');
-      return `<tbody data-key="g-${s}"><tr><th class="sk-group-head" scope="rowgroup" colspan="2"><button type="button" class="sk-group-btn" data-act="ri-group" data-id="${s}" aria-expanded="${open}"><span>${icon('chevron-right', 'xs')}</span><span class="ri-group-i">${icon(project ? 'folder' : 'account', 'xs')}</span><span>${esc(project ? d.project.name : v.account.label)}</span><span class="sk-chip-n">${rows.filter((x) => !x.button).length}</span><span class="ri-group-about">${project ? 'This project only, with any account' : 'Your account, in every project'}</span></button></th></tr>${open ? (bad ? wide(bad) : '') + rows.map((x) => item(x, v)).join('') + empty : ''}</tbody>`;
+      return `<tbody data-key="g-${s}"><tr><th class="sk-group-head" scope="rowgroup" colspan="2"><div class="ri-group"><button type="button" class="sk-group-btn" data-act="ri-group" data-id="${s}" aria-expanded="${open}"><span>${icon('chevron-right', 'xs')}</span><span class="ri-group-i">${icon(project ? 'folder' : 'account', 'xs')}</span><span>${esc(project ? d.project.name : v.account.label)}</span><span class="sk-chip-n">${rows.filter((x) => !x.button).length}</span><span class="ri-group-about">${project ? 'This project only, with any account' : 'Your account, in every project'}</span></button>${tab === 'docs' ? auditButton(d, project) : ''}</div></th></tr>${open ? (bad ? wide(bad) : '') + rows.map((x) => item(x, v)).join('') + empty : ''}</tbody>`;
     };
     const head = { docs: ['File', 'Read in'], rules: ['Rule', 'List'], hooks: ['Hook', 'State'], agents: ['Agent', 'State'] }[tab];
     const table = `<table class="sk-table ri-table"><thead><tr><th scope="col">${head[0]}</th><th scope="col">${head[1]}</th></tr></thead>${sidesOf(d).map(group).join('')}</table>`;
@@ -435,8 +436,9 @@
       if (!ui.refused) ui.adding = null;
       ui.sent = false;
     }
-    const [id, title, says] = TABS.find(([t]) => t === ui.tab);
+    const [id, title] = TABS.find(([t]) => t === ui.tab);
     const off = id === 'hooks' && d.hooksOff ? `<p class="ri-off cs-warn">${d.hooksOff === 'org' ? 'Your organization allows only its own hooks, so the others here don\'t run.' : `Hooks are turned off in a settings file (disableAllHooks), so these don\'t run.${d.orgHooksRun ? ' Your organization\'s still run.' : ''}`}</p>` : id === 'rules' && d.orgRulesOnly ? '<p class="ri-off cs-warn">Your organization allows only its own rules, so the others here may not count.</p>' : '';
+    const top = off + (id === 'rules' ? starts(d, v) : '');
     const all = itemsOf(d, v);
     // A filter whose last entry is gone would leave an empty list behind.
     if ((ui.from === 'check' && !all.some((x) => x.check)) || (!d.project && ui.from !== 'check')) ui.from = 'all';
@@ -447,7 +449,7 @@
       <div class="sk sk-on-all cs ri" data-scroll="ri-page">
         ${tabs(d)}
         ${note(ui.refused && ui.adding ? null : d.note, v)}
-        <div class="ri-top" data-key="top-${id}"><p class="ri-says">${says}</p>${off}${id === 'rules' ? starts(d, v) : ''}</div>
+        ${top ? `<div class="ri-top" data-key="top-${id}">${top}</div>` : ''}
         ${toolbar(d, all, v)}
         <div class="sk-split${picked ? '' : ' no-details'}" role="tabpanel" data-key="${id}" aria-label="${title}">
           <div class="sk-list"><div class="sk-table-wrap" data-scroll="ri-list">${list(d, items, v)}${foot(d, id, v)}</div></div>

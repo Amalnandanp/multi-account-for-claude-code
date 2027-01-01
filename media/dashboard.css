@@ -1093,7 +1093,6 @@ button.cs-setup-btn { cursor: pointer; }
 .ri { --side: max(300px, 24vw); }
 .ri .no-details > .sk-side { display: none; }
 .ri-top { display: grid; gap: 4px; padding: 0 24px; }
-.ri-says { margin: 0; color: var(--muted); font-size: 12px; line-height: 18px; }
 .ri .ri-off { margin: 0; }
 .ri .sk-note-bar { padding: 0 24px; }
 .ri .sk-toolbar .btn { white-space: nowrap; }
@@ -1101,6 +1100,10 @@ button.cs-setup-btn { cursor: pointer; }
 .sk-table.ri-table th:first-child { width: auto; }
 .sk-table.ri-table th:last-child { width: 160px; text-align: left; }
 .sk-table.ri-table th.sk-group-head { width: auto; padding: 0; }
+.ri-group { display: flex; align-items: center; background: color-mix(in srgb, var(--soft) 45%, transparent); }
+.ri-group:hover { background: var(--active-card); }
+.ri-group .sk-group-btn { flex: 1; min-width: 0; background: none; }
+.ri-group > .btn { flex: none; margin: 4px 24px 4px 0; padding-top: 2px; padding-bottom: 2px; white-space: nowrap; }
 .ri-table .sk-group-btn { padding: 6px 24px; }
 .ri-group-about { min-width: 0; overflow: hidden; color: var(--muted); font-size: 11px; font-weight: 400; white-space: nowrap; text-overflow: ellipsis; }
 .ri-table .sk-c-name, .ri-table .sk-row td.sk-c-name { padding: 6px 10px 6px 24px; }
@@ -1154,6 +1157,7 @@ div.cs-card-head h3 { display: flex; flex: 1; align-items: center; gap: 8px; min
   .sk-table.ri-table th:last-child { width: 96px; }
   .ri-table .sk-group-btn { padding: 6px 16px; }
   .ri-group-about { display: none; }
+  .ri-group > .btn { margin-right: 16px; }
   .ri-table .sk-c-name, .ri-table .sk-row td.sk-c-name { padding-left: 16px; }
   .ri-table .sk-row td.sk-c-name { padding-left: 36px; }
   .ri-table .ri-missing td { padding: 8px 16px; }

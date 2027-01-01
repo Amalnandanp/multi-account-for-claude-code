@@ -498,7 +498,7 @@ const put = (rel, data) => {
   const names = (data) => [...draw(data).matchAll(/data-act="ri-pick"[^>]*>([^<]*)</g)].map((m) => m[1]);
   let html = draw(good);
   assert(/Work &#60;b&#62;/.test(html) && !/<b>Work|\sstyle=|\son[a-z]+=/.test(html));
-  assert(/It guides Claude, but it blocks nothing/.test(html) && /CLAUDE\.local\.md/.test(html) && /Some files/.test(html) && /no-details/.test(html));
+  assert(/role="tab"[^>]*data-tip="[^"]*blocks nothing/.test(html) && !/>[^<]*blocks nothing/.test(html) && /data-act="ri-open"/.test(html) && /CLAUDE\.local\.md/.test(html) && /Some files/.test(html) && /no-details/.test(html));
   assert(/[23] to check<\/span>/.test(html), 'the Permissions tab says there is something to check');
   click('tab', 'rules');
   html = draw(good);
@@ -730,7 +730,7 @@ const put = (rel, data) => {
   const without = { ...more, account: { ...more.account, docs: [], noDoc: true } };
   assert(/No CLAUDE\.md yet[^]*data-act="ri-create" data-id="account"/.test(draw(without)) && !/"ri-copy"/.test(draw(without)));
   const longDoc = { ...good.account.docs[1], long: 'lines', key: 'k1' };
-  assert(/data-act="ri-shorten" data-id="k1"/.test(open({ ...more, account: { ...more.account, docs: [longDoc] }, project: null }, longDoc.name)) && !/data-act="ri-shorten"/.test(draw({ ...more, account: { ...more.account, docs: [{ ...longDoc, org: true }] }, project: null })));
+  assert(/data-act="ri-shorten" data-id="k1"/.test(draw({ ...more, account: { ...more.account, docs: [longDoc] }, project: null })) && !/data-act="ri-shorten"/.test(draw({ ...more, account: { ...more.account, docs: [{ ...longDoc, org: true }] }, project: null })));
   posted.length = 0;
   click('open', good.settingsKey);
   assert.deepStrictEqual(posted, [{ type: 'rules:open', key: good.settingsKey }]);
