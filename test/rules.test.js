@@ -487,13 +487,43 @@ const put = (rel, data) => {
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
   const draw = (data) => win.DashboardSections.rules.render({ data, error: '', account: { id: 'w', label: 'Work <b>' }, post: (m) => posted.push(JSON.parse(JSON.stringify(m))), esc, icon: () => '', sync() {} });
   const click = (act, id) => handlers.click({ target: { closest: () => ({ dataset: { act: `ri-${act}`, id } }) } });
+  /** Draws with the entry of that name picked, so its details show. */
+  const open = (data, name) => {
+    const rows = [...draw(data).matchAll(/data-act="ri-pick" data-id="([^"]+)" aria-current="(\w+)">([^<]*)</g)];
+    const x = rows.find((m) => m[3] === name);
+    assert(x, `${name} is in the list`);
+    if (x[2] === 'false') click('pick', x[1]);
+    return draw(data);
+  };
+  const names = (data) => [...draw(data).matchAll(/data-act="ri-pick"[^>]*>([^<]*)</g)].map((m) => m[1]);
   let html = draw(good);
   assert(/Work &#60;b&#62;/.test(html) && !/<b>Work|\sstyle=|\son[a-z]+=/.test(html));
-  assert(/It guides Claude, but it blocks nothing/.test(html) && /CLAUDE\.local\.md/.test(html) && /Extra file, read when Claude works on src\/api\/\*\*/.test(html) && />200 lines</.test(html));
-  assert(/[23] to check<\/span>/.test(html), 'the Rules tab says there is something to check');
+  assert(/It guides Claude, but it blocks nothing/.test(html) && /CLAUDE\.local\.md/.test(html) && /Extra file, read when Claude works on src\/api\/\*\*/.test(html) && /no-details/.test(html));
+  assert(/[23] to check<\/span>/.test(html), 'the Permissions tab says there is something to check');
   click('tab', 'rules');
   html = draw(good);
-  assert(/Too wide/.test(html) && /Can do harm/.test(html) && html.match(/data-act="ri-ask"/g).length === 3 && html.match(/data-act="ri-remove"/g).length === 8 && html.match(/data-act="ri-add"/g).length === 6, 'both sides can be changed');
+  assert(/Too wide/.test(html) && /Can do harm/.test(html) && /no-details/.test(html) && !/data-act="ri-remove"/.test(html));
+  {
+    // The filter: both sides in one list, either one, or what needs a look.
+    const both = names(good), chips = [...html.matchAll(/data-act="ri-from" data-id="(\w+)"[^>]*>[^<]*<span[^>]*>(\d+)</g)].map((m) => [m[1], Number(m[2])]);
+    assert.deepStrictEqual(chips.map(([x]) => x), ['all', 'a', 'p', 'check']);
+    for (const [from, n] of chips) {
+      click('from', from);
+      assert.strictEqual(names(good).length, n, from);
+    }
+    click('from', 'p');
+    assert(names(good).includes('Run npm run build') && !names(good).includes('Run npm test') && both.length > names(good).length);
+    assert(!/data-act="ri-from" data-id="p"/.test(draw(alone)) && /No project is open/.test(draw(alone)), 'without a project there is nothing to filter');
+    click('from', 'all');
+    html = open(good, 'Run git push *');
+    assert(/class="sk-split"/.test(html) && /<dt>Used in<\/dt><dd>Every project, with the account Work/.test(html) && /<code>Bash\(git push \*\)<\/code>/.test(html) && /data-act="ri-ask" data-id="a:allow:1"/.test(html));
+    click('group', 'allow');
+    assert(!names(good).includes('Run git push *') && /no-details/.test(draw(good)), 'a folded list hides its rules and their details');
+    click('group', 'allow');
+    open(good, 'Run git push *');
+    click('pick', 'a:allow:1');
+    assert(/no-details/.test(draw(good)), 'a second click closes the details');
+  }
   click('ask', 'a:allow:1');
   click('keep', 'p:allow:0');
   click('remove', 'a:allow:0');
@@ -512,30 +542,32 @@ const put = (rel, data) => {
   click('remove', 'p:allow:1');
   click('team-yes');
   assert.deepStrictEqual(posted.splice(0), [{ type: 'rules:remove', project: true, list: 'allow', rule: 'Bash(npm run build)' }]);
+  assert(/after you trust this folder/.test(open(good, 'Run npm run build')));
   {
-    // A side without rules shows some to start with; they stay while picking, without the ones that are there.
-    const none = { ...good, account: { ...good.account, lists: good.account.lists.map((l) => ({ ...l, rules: [] })) } };
+    // An empty list shows rules to start with; they stay while picking, without the ones that are there.
+    const bare = (side) => ({ ...side, lists: side.lists.map((l) => ({ ...l, rules: [] })) });
+    const none = { ...good, failed: '', account: bare(good.account), project: bare(good.project) };
     const offered = (d) => [...draw(d).matchAll(/data-act="ri-first" data-id="([^"]+)"/g)].map((m) => m[1]);
     assert.deepStrictEqual([offered(good), offered(none)], [[], ['a:0', 'a:1', 'a:2']]);
+    click('where', 'p');
+    assert.deepStrictEqual(offered(none), ['p:0', 'p:1', 'p:3']);
     click('first', 'a:0');
     assert.deepStrictEqual(posted.splice(0), [{ type: 'rules:add', project: false, list: 'deny', kind: 'read', text: '.env' }]);
     none.account.lists[2] = { ...none.account.lists[2], rules: [{ rule: 'Read(.env)', text: 'Read .env' }] };
     assert.deepStrictEqual(offered(none), ['a:1', 'a:2']);
-    click('first-no', 'a');
+    click('first-no');
     assert.deepStrictEqual(offered(none), []);
-    assert(/one-a/.test(draw(good)) && /data-act="ri-side" data-id="p" aria-pressed="false"/.test(draw(good)));
-    click('side', 'p');
-    assert(/one-p/.test(draw(good)));
-    click('side', 'a');
-    assert(/data-act="ri-protect" data-id="a"/.test(draw(none)));
+    assert(/data-act="ri-protect" data-id="a"/.test(open(none, 'Read .env')));
+    click('protect', 'a');
+    assert(/data-key="ideas"[^]*Add a hook[^]*data-act="ri-hook" data-id="a:protect"/.test(draw(none)), 'the link opens the ideas for a hook');
+    click('tab', 'rules');
   }
   {
     // A rule that does nothing, and a question before something leaves Never.
     const with2 = (rules, more) => ({ ...good, ...more, account: { ...good.account, lists: good.account.lists.map((l) => (l.id === 'deny' ? { ...l, rules } : l)) } });
     const dead = with2([{ rule: 'Write(a)', text: 'Write(a)', instead: 'Edit(a)' }, { rule: 'Read(.env)', text: 'Read .env' }]);
-    html = draw(dead);
-    assert(/Has no effect/.test(html) && /protects nothing/.test(html) && />Use Edit\(a\)</.test(html) && /can still get to them/.test(html) && !/can still get to them/.test(draw(good)));
-    draw(dead);
+    html = open(dead, 'Write(a)');
+    assert(/Has no effect/.test(html) && /protects nothing/.test(html) && />Use Edit\(a\)</.test(html) && !/can still get to these/.test(html) && /can still get to these/.test(open(dead, 'Read .env')));
     click('fix', 'a:deny:0');
     click('remove', 'a:deny:0');
     assert(/This rule has no effect/.test(draw(dead)));
@@ -550,58 +582,65 @@ const put = (rel, data) => {
     assert(/start in the default mode\./.test(draw(good)) && /data-act="nav" data-id="claude"/.test(draw(good)));
     assert(/ri-off cs-warn[^]*Bypass permissions/.test(draw({ ...good, start: { mode: 'bypassPermissions', by: 'account', panel: '' } })));
     assert(/panel starts in Bypass permissions/.test(draw({ ...good, start: { mode: 'plan', by: 'account', panel: 'bypassPermissions' } })) && /start in &#60;i&#62;/.test(draw({ ...good, start: { mode: '<i>', by: '', panel: '' } })));
-    assert(/after you trust this folder/.test(draw(good)) && /so your team can get these rules too/.test(draw({ ...good, project: { ...good.project, git: 'tracked' } })));
+    assert(/so your team can get these rules too/.test(draw({ ...good, project: { ...good.project, git: 'tracked' } })));
   }
-  const bareProject = { ...good, project: { ...good.project, files: [], lists: good.project.lists.map((l) => ({ ...l, rules: [] })) } };
-  assert(draw(bareProject).match(/data-act="ri-add" data-id="p:/g).length === 3, 'a project without rules can get some');
-  click('add', 'p:ask');
-  handlers.input({ target: { value: 'npm publish', dataset: { act: 'ri-rule', id: 'p:ask' } } });
-  assert(draw(good).match(/class="cs-form"/g).length === 1);
-  click('add-yes', 'p:ask');
+  const type = (text) => handlers.input({ target: { value: text, dataset: { act: 'ri-rule', id: 'rule' } } });
+  click('add');
+  click('where', 'p');
+  click('list', 'ask');
+  type('npm publish');
+  html = draw(good);
+  assert(/<dialog[^>]*data-key="add"[^]*Saved in settings\.local\.json, for you only/.test(html) && /data-act="ri-list" data-id="ask" aria-pressed="true"/.test(html));
+  click('add-yes');
   assert.deepStrictEqual(posted.splice(0), [{ type: 'rules:add', project: true, list: 'ask', kind: 'command', text: 'npm publish' }]);
-  click('add-no', 'p:ask');
+  click('add-no');
   const keptOne = JSON.parse(JSON.stringify(good));
   keptOne.account.lists[0].rules[2].kept = true;
-  assert(/Kept by you<\/span><button[^>]*data-act="ri-check"/.test(draw(keptOne)));
-  click('add', 'a:deny');
-  handlers.input({ target: { value: 'rm -rf *', dataset: { act: 'ri-rule', id: 'a:deny' } } });
-  click('add-yes', 'a:deny');
+  html = open(keptOne, keptOne.account.lists[0].rules[2].text);
+  assert(/Kept by you/.test(html) && /data-act="ri-check" data-id="a:allow:2"/.test(html));
+  click('add');
+  click('list', 'deny');
+  type('rm -rf *');
+  click('add-yes');
   assert.deepStrictEqual(posted.splice(0), [{ type: 'rules:add', project: false, list: 'deny', kind: 'command', text: 'rm -rf *' }]);
-  assert(/value="rm -rf \*"/.test(draw({ ...good, note: { id: 98, tone: 'error', text: 'No' } })), 'a refused rule stays in the form');
-  click('add-yes', 'a:deny');
-  assert(!/class="cs-form"/.test(draw({ ...good, note: { id: 99, tone: 'ok', text: 'Added' } })));
+  assert(/value="rm -rf \*"[^]*role="alert">Nope</.test(draw({ ...good, note: { id: 98, tone: 'error', text: 'Nope' } })), 'a refused rule stays in the form, with the reason');
+  click('add-yes');
+  assert(!/<dialog/.test(draw({ ...good, note: { id: 99, tone: 'ok', text: 'Added' } })));
+  posted.length = 0;
   assert(/isn&#39;t valid JSON/.test(draw(broken)) && /No project is open/.test(draw(alone)));
   click('tab', 'hooks');
   {
     const none = { ...good, hooksOff: '', failed: '', account: { ...good.account, hooks: [] }, project: { ...good.project, hooks: [] } };
     const some = { ...none, account: { ...none.account, hooks: [{ when: 'When Claude finishes', only: '', runs: 'say done', key: 'k' }] } };
     const offered = (d) => [...draw(d).matchAll(/data-act="ri-hook" data-id="([^"]+)"/g)].map((m) => m[1]);
-    assert.deepStrictEqual(offered(none), ['a:notify', 'a:protect', 'a:own', 'p:protect', 'p:format', 'p:own']);
-    assert([...new Set(offered(none).map((x) => x.slice(2)))].every((x) => x in HOOK_IDEAS));
-    assert.deepStrictEqual([offered({ ...none, hooksOff: 'org' }), offered({ ...none, failed: 'x' })], [[], ['p:protect', 'p:format', 'p:own']]);
-    assert(offered(some).length === 3 && /data-act="ri-ideas" data-id="a"/.test(draw(some)), 'next to hooks that are there, one link');
-    click('ideas', 'a');
-    assert(offered(some).length === 6);
+    const sides = (d, f) => ['a', 'p'].flatMap((x) => (click('where', x), f(d)));
+    assert.deepStrictEqual(sides(none, offered), ['a:notify', 'a:protect', 'a:own', 'p:protect', 'p:format', 'p:own']);
+    assert([...new Set(sides(none, offered).map((x) => x.slice(2)))].every((x) => x in HOOK_IDEAS));
+    assert.deepStrictEqual([sides({ ...none, hooksOff: 'org' }, offered), sides({ ...none, failed: 'x' }, offered)], [[], ['p:protect', 'p:format', 'p:own']]);
+    assert(offered(some).length === 0 && /data-act="ri-ideas"/.test(draw(some)) && !/data-act="ri-ideas"/.test(draw({ ...some, hooksOff: 'org' })), 'next to hooks that are there, one button');
+    click('ideas');
+    assert(offered(some).length === 3 && /<dialog[^>]*data-key="ideas"/.test(draw(some)));
     click('hook', 'p:format');
     assert.deepStrictEqual(posted.pop(), { type: 'rules:hook', project: true, idea: 'format' });
-    click('tab', 'hooks');
-    assert(offered(some).length === 3);
+    assert(!/<dialog/.test(draw(some)));
     click('tab', 'agents');
     const agentsOf = (d) => [...draw(d).matchAll(/data-act="ri-agent" data-id="([^"]+)"/g)].map((m) => m[1]);
     const bare = { ...none, account: { ...none.account, agents: [] }, project: { ...none.project, agents: [] } };
-    assert.deepStrictEqual(agentsOf(bare), ['a:review', 'a:bug', 'a:own', 'p:review', 'p:tests', 'p:own']);
+    assert.deepStrictEqual(sides(bare, agentsOf), ['a:review', 'a:bug', 'a:own', 'p:review', 'p:tests', 'p:own']);
     assert(agentsOf(bare).every((x) => x.slice(2) in AGENT_IDEAS));
     click('agent', 'a:bug');
     assert.deepStrictEqual(posted.pop(), { type: 'rules:agent', project: false, idea: 'bug' });
     click('tab', 'hooks');
   }
-  html = draw(good);
-  assert(/When Claude finishes/.test(html) && /Runs: say done/.test(html) && /turned off in a settings file/.test(html) && /This project runs nothing/.test(html));
+  html = open(good, 'When Claude finishes');
+  assert(/<code>say done<\/code>/.test(html) && /turned off in a settings file/.test(html));
   {
     const d = { ...good, others: [{ id: 'b', label: 'B', hasDoc: false }], account: { ...good.account, hooks: [{ id: 'on', key: 'k', when: 'W', runs: 'Runs: x', does: 'Plays a sound', forWhat: '', canOff: true }, { id: 'off', key: 'k', when: 'V', runs: 'y', off: true }] } };
     posted.length = 0;
-    html = draw(d);
-    assert(/Plays a sound\./.test(html) && /data-act="ri-hook-off" data-id="on"/.test(html) && /data-act="ri-hook-on" data-id="off"/.test(html) && !/ri-hook-off" data-id="off"/.test(html));
+    html = open(d, 'W');
+    assert(/Plays a sound\./.test(html) && /data-act="ri-hook-off" data-id="on"/.test(html));
+    html = open(d, 'V');
+    assert(/data-act="ri-hook-on" data-id="off"/.test(html) && !/ri-hook-off/.test(html));
     click('hook-off', 'on');
     click('hook-on', 'off');
     click('copy');
@@ -625,8 +664,10 @@ const put = (rel, data) => {
   {
     const bin = { ...good, canTrash: true };
     const { key } = good.project.agents[0];
+    draw(bin);
+    click('pick', 'p:agents:0');
     html = draw(bin);
-    assert(/data-act="ri-agent-on"/.test(html) && !/ri-agent-remove/.test(draw(good)));
+    assert(/data-act="ri-agent-on"/.test(html) && /ri-agent-remove/.test(html) && !/ri-agent-remove/.test(draw(good)));
     click('agent-remove', key);
     assert(!posted.length && /data-key="gone"[^]*Delete reviewer\?/.test(draw(bin)));
     click('gone-no');
@@ -636,11 +677,13 @@ const put = (rel, data) => {
     click('agent-on', key);
     assert.deepStrictEqual(posted.splice(0), [{ type: 'rules:agent-remove', key }, { type: 'rules:agent-on', key }]);
   }
-  html = draw(good);
-  assert(/Model: Opus · Tools: Read, Grep/.test(html) && /a rule under Never blocks it/.test(html) && /It has no name/.test(html) && /another agent with this name comes first|blocks it/.test(html));
+  {
+    const each = names(good).map((n) => open(good, n)).join('');
+    assert(/<dt>Model<\/dt><dd>Opus<\/dd><dt>Tools<\/dt><dd>Read, Grep/.test(each) && /a rule under Never blocks it/.test(each) && /It has no name/.test(each));
+  }
   {
     const strong = { ...good, account: { ...good.account, agents: [{ ...good.account.agents[0], skipped: '', mode: 'acceptEdits', hasHooks: true, connectors: ['<b>'] }] } };
-    assert(/edits files without asking\. It runs its own hooks\. It uses its own connectors: &#60;b&#62;/.test(draw(strong)) && /auto memory/.test((click('tab', 'docs'), draw(good))));
+    assert(/edits files without asking\. It runs its own hooks\. It uses its own connectors: &#60;b&#62;/.test(open(strong, strong.account.agents[0].name)) && /auto memory/.test((click('tab', 'docs'), draw(good))));
   }
   // Copying to other accounts asks first, in a pop-up; without another account there is no button.
   posted.length = 0;
@@ -665,18 +708,23 @@ const put = (rel, data) => {
   assert(/data-key="copy-docs"/.test(html) && /data-id="b" disabled/.test(html) && /data-id="c" checked/.test(html), 'an account with its own CLAUDE.md cannot be picked');
   click('copy-no');
   assert(!posted.length && !/<dialog/.test(draw(more)));
-  assert(draw(more).match(/data-act="ri-audit"/g).length === 2 && !/"ri-audit"/.test(draw({ ...more, audit: false })));
+  const mains = [...draw(more).matchAll(/data-act="ri-pick" data-id="((\w):docs:\d+)"/g)];
+  for (const side of ['a', 'p']) {
+    const i = (side === 'a' ? more.account : more.project).docs.findIndex((x) => !x.org);
+    click('pick', mains.find((m) => m[1] === `${side}:docs:${i}`)[1]);
+    assert(new RegExp(`data-act="ri-audit" data-id="${side === 'a' ? 'account' : 'project'}"`).test(draw(more)) && !/"ri-audit"/.test(draw({ ...more, audit: false })));
+  }
   click('audit', 'project');
   click('audit', 'account');
   assert.deepStrictEqual(posted.splice(0), [{ type: 'rules:audit', project: true }, { type: 'rules:audit', project: false }]);
   const without = { ...more, account: { ...more.account, docs: [], noDoc: true } };
   assert(/No CLAUDE\.md yet[^]*data-act="ri-create" data-id="account"/.test(draw(without)) && !/"ri-copy"/.test(draw(without)));
   const longDoc = { ...good.account.docs[1], long: 'lines', key: 'k1' };
-  assert(/data-act="ri-shorten" data-id="k1"/.test(draw({ ...more, account: { ...more.account, docs: [longDoc] } })) && !/data-act="ri-shorten"/.test(draw({ ...more, account: { ...more.account, docs: [{ ...longDoc, org: true }] }, project: null })));
+  assert(/data-act="ri-shorten" data-id="k1"/.test(open({ ...more, account: { ...more.account, docs: [longDoc] }, project: null }, longDoc.name)) && !/data-act="ri-shorten"/.test(draw({ ...more, account: { ...more.account, docs: [{ ...longDoc, org: true }] }, project: null })));
   posted.length = 0;
   click('open', good.settingsKey);
   assert.deepStrictEqual(posted, [{ type: 'rules:open', key: good.settingsKey }]);
-  console.log('PASS the view: four tabs, account and project side by side, marks and their buttons');
+  console.log('PASS the view: four tabs, one list with a filter and details, marks and their buttons');
   fs.rmSync(tmp, { recursive: true, force: true });
 })().catch((e) => {
   console.error(e);

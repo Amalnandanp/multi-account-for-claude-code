@@ -5,9 +5,9 @@ All notable changes to Account Hub for Claude Code (formerly Account Hub for Cla
 ## 2.26.0 — 2027-01-01
 
 ### New features
-- **Rules & instructions**: a new page in the dashboard for what tells Claude how to work. Your account is on the left and the open project on the right, in four tabs:
+- **Rules & instructions**: a new page in the dashboard for what tells Claude how to work. Each of its four tabs is one list with your account's entries and the open project's. Filter it by account, project or what to check, and click a row for its details and buttons:
   - **Instructions**: the `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and extra files Claude reads, how long each one is, and a mark on files that are too long. **Open** shows the file in the editor.
-  - **Permissions**: what Claude may always do, must ask about, or may never do. The open project's rules show here too, and you can add and remove rules on both sides. The mode new chats start in shows above them, since it decides about everything without a rule. New project rules are saved in `.claude/settings.local.json`, for you only. An account or project without rules gets a few to start with, added with one click.
+  - **Permissions**: what Claude may always do, must ask about, or may never do. The open project's rules show here too, and **Add a rule** works for both. The mode new chats start in shows above them, since it decides about everything without a rule. New project rules are saved in `.claude/settings.local.json`, for you only. An empty list has a few ideas to start with, added with one click.
   - **Hooks**: the commands Claude Code runs by itself, when, and what they do in plain words. Ideas to start with, such as a notification when Claude needs you, have a **Create with Claude** button that opens a chat with the request filled in. You can turn one hook off and on again, or remove it, with **Undo**.
   - **Agents**: the helpers Claude can hand a job to, with their model and tools, and a note when one edits without asking or has its own hooks or connectors. New ones start from an idea, such as reviewing your changes, with **Create with Claude**. You can turn an agent off and on, or delete it, which moves its file to the Trash.
 - Removing a rule or hook asks first, and **Undo** brings it back.

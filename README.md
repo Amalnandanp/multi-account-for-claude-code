@@ -143,7 +143,7 @@ Click **Open Dashboard** under your accounts to open Account Hub in an editor ta
 
 **Rules & instructions**
 
-What tells Claude how to work, with your account on one side and the open project on the other.
+What tells Claude how to work, from your account and the open project in one list. Filter it by account, project or what to check, and click a row for its details.
 
 - **Instructions:** The `CLAUDE.md` and other files Claude reads, with a mark on files that are too long.
 - **Permissions:** What Claude may do, in plain words: **Always allowed**, **Always ask** and **Never**. Rules that allow more than you may want are marked **Too wide** or **Can do harm**, with the reason, and rules Claude Code ignores say **Has no effect**. Only common risks are checked. The mode new chats start in shows above the rules. A file rule under **Never** stops Claude's own tools, but a script Claude runs can still open the file.
@@ -152,7 +152,7 @@ What tells Claude how to work, with your account on one side and the open projec
 - **Check with Claude:** Open a Claude chat with Claude Code's own check, `/doctor prompt-audit`, filled in. It looks for old instructions, missing files and contradictions.
 - **Create or shorten with Claude:** When a `CLAUDE.md` is missing or too long, open a Claude chat with the request filled in. For your account's file and for shortening, the request tells Claude to ask before it changes a file. For a project it is Claude Code's own `/init`.
 
-You change the rules of your account and of the project on the page. New project rules are saved in `settings.local.json`, for you only, and Git is told to ignore that file on your computer. A rule or hook your team may share is changed only after a question, and so is removing a rule from **Never**.
+You change the rules of your account and of the project on the page. New project rules are saved in `settings.local.json`, for you only, and Git is told to ignore that file on your computer. A rule or hook your team may share is changed only after a question, and removing any rule or hook asks first.
 
 **Claude settings**
 

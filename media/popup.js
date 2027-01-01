@@ -36,13 +36,13 @@
       shown = el;
       return;
     }
-    // Drawn again while it was open: the same button keeps the keyboard. A new question starts at Cancel.
+    // Drawn again while it was open: the same button keeps the keyboard. A new question starts at Cancel, a form at its `data-first`.
     const again = el.dataset.key === key && inside;
     shown = el;
     key = el.dataset.key || '';
     el.removeAttribute('open');
     el.showModal();
-    focus((again && el.querySelector(again)) || el.querySelector('[data-cancel]'));
+    focus((again && el.querySelector(again)) || el.querySelector('[data-first]') || el.querySelector('[data-cancel]'));
   }
 
   document.addEventListener('focusin', (e) => {
