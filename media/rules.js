@@ -1,17 +1,18 @@
-// Rules & instructions section of the dashboard, four tabs: Instructions, Rules, Hooks and Agents. Each starts with one
+// Rules & instructions section of the dashboard, four tabs: Instructions, Permissions (id `rules`), Hooks and Agents. Each starts with one
 // sentence about what it is, then the picked account's part and the open project's part side by side. Data comes from
 // src/rules-section.js; buttons send { type: 'rules:open', key }, { type: 'rules:add', list, kind, text },
 // { type: 'rules:copy', lists, to }, { type: 'rules:copy-doc', to }, { type: 'rules:create', project },
 // { type: 'rules:audit', project },
 // { type: 'rules:hook', project, idea }, { type: 'rules:agent', project, idea },
-// { type: 'rules:hook-remove', id }, { type: 'rules:agent-off' | 'rules:agent-on' | 'rules:agent-remove', key },
+// { type: 'rules:hook-remove' | 'rules:hook-off' | 'rules:hook-on', id }, { type: 'rules:copy-hooks', ids, to }, { type: 'rules:copy-agents', keys, to },
+// { type: 'rules:agent-off' | 'rules:agent-on' | 'rules:agent-remove', key },
 // { type: 'rules:shorten', key }, { type: 'rules:remove', list, rule, project }, { type: 'rules:ask', rule, project }, { type: 'rules:fix', list, rule, project }, { type: 'rules:keep' | 'rules:check', rule, project }
 // or { type: 'rules:undo', id }, never a path.
 (function () {
   'use strict';
   const TABS = [
     ['docs', 'Instructions', 'Text that Claude reads before it starts. It guides Claude, but it blocks nothing.', 'book'],
-    ['rules', 'Rules', 'What Claude may do without asking, must ask about, or may never do. Claude Code enforces these. The account\'s and the project\'s lists count together: Never beats Always ask, and both beat Always allowed.', 'shield'],
+    ['rules', 'Permissions', 'What Claude may do without asking, must ask about, or may never do. Claude Code enforces these. The account\'s and the project\'s lists count together: Never beats Always ask, and both beat Always allowed.', 'shield'],
     ['hooks', 'Hooks', 'Commands that Claude Code runs by itself at certain moments. Some can stop an action.', 'terminal'],
     ['agents', 'Agents', 'Helpers that Claude can hand a job to. Each has its own instructions and can use its own model.', 'accounts'],
   ];
@@ -21,8 +22,8 @@
   // gone: the agent to delete, waiting for a yes, { key, name, project }.
   // adding: the open form, { at: 'a:deny' (the account's or the project's list), kind, text }.
   // copy: the pop-up that copies to other accounts, { kind: 'rules' | 'docs', lists, to }.
-  const START = { ideas: {}, gone: null, team: null, never: null, copy: null, adding: null, sent: false, before: 0 };
-  const ui = { ...START, tab: 'docs', account: '', closedNote: 0 };
+  const START = { ideas: {}, first: {}, gone: null, team: null, never: null, copy: null, adding: null, sent: false, before: 0 };
+  const ui = { ...START, tab: 'docs', side: 'a', account: '', closedNote: 0 };
   const LIST_ABOUT = { allow: 'Claude does these without asking. Only common risks are marked, so a rule without a mark can still be risky.', ask: 'Claude asks each time.', deny: "Claude can't do these." };
   const KINDS = [
     ['command', 'Run a command', 'npm test', 'Only this exact command. End it with a space and * to include anything after it, such as npm test *'],
@@ -35,7 +36,7 @@
   const IDEAS = {
     hook: [
       ['notify', 'Tell me when Claude needs me', 'A notification with a sound when Claude waits for your answer or finishes.', 'a'],
-      ['protect', 'Protect files with secrets', 'Stops Claude before it opens or changes files such as .env.', 'ap'],
+      ['protect', 'Protect files with secrets', 'Checks files and commands before Claude opens or changes files such as .env. A rule under Never in Permissions is simpler, so start there. Add this for more.', 'ap'],
       ['format', 'Tidy up changed files', "Runs the project's own formatter after Claude changes a file.", 'p'],
       ['own', 'Custom hook', 'Describe it in your own words, and Claude makes the hook.', 'ap'],
     ],
@@ -46,6 +47,13 @@
       ['own', 'Custom agent', 'Describe its job in your own words, and Claude makes the agent.', 'ap'],
     ],
   };
+  /** Rules to start with on a side without any: [list, kind, text, name, what it does, which side offers it] */
+  const FIRST = [
+    ['deny', 'read', '.env', 'Keep Claude out of .env files', "They often hold passwords and keys. Claude's own tools can't read them; a script still can.", 'ap'],
+    ['ask', 'command', 'git push *', 'Ask before pushing', 'Claude asks before it sends your work to GitHub or another server.', 'ap'],
+    ['ask', 'command', 'rm *', 'Ask before deleting files', "Files deleted this way don't go to the Trash.", 'a'],
+    ['allow', 'command', 'npm test', 'Run the tests without asking', 'For projects that use npm.', 'p'],
+  ];
   const RISK = { wide: 'Too wide', harm: 'Can do harm' };
   let view = null;
 
@@ -107,10 +115,11 @@
     const open = x.risk && !x.kept;
     const idle = x.instead ? `<span class="ri-mark harm">${icon('alert', 'xs')}Has no effect</span>` : '';
     const mark = open ? `<span class="ri-mark ${x.risk}">${icon('alert', 'xs')}${RISK[x.risk]}</span>` : x.kept ? `<span class="ri-mark kept" data-tip="${esc(x.why)}" data-tip-wide>Kept by you</span><button type="button" class="link" data-act="ri-check" data-id="${id}">Check again</button>` : '';
-    const remove = x.org ? tag('Set by your organization') : `${x.shared ? tag('Team') : ''}<button type="button" class="icon-btn" data-act="ri-remove" data-id="${id}" aria-label="Remove: ${esc(x.text)}" data-tip="Remove this rule">${icon('close', 'xs')}</button>`;
+    const from = x.org ? tag('Set by your organization') : x.shared ? tag('Team') : '';
+    const remove = x.org ? '' : `<button type="button" class="icon-btn" data-act="ri-remove" data-id="${id}" aria-label="Remove: ${esc(x.text)}" data-tip="Remove this rule">${icon('close', 'xs')}</button>`;
     const fix = x.instead ? `<div class="ri-why"><p class="cs-hint">Claude Code checks files with Read and Edit rules only, so this one ${l.id === 'deny' ? 'protects nothing' : 'does nothing'}.</p>${x.org ? '' : `<button type="button" class="link" data-act="ri-fix" data-id="${id}">Use ${esc(x.instead)}</button>`}</div>` : '';
     const why = open ? `<div class="ri-why"><p class="cs-hint">${esc(x.why)}</p>${x.canAsk ? `<button type="button" class="link" data-act="ri-ask" data-id="${id}">Ask each time</button>` : ''}${x.risk === 'wide' ? `<button type="button" class="link" data-act="ri-remove" data-id="${id}">Remove</button>` : ''}<button type="button" class="link" data-act="ri-keep" data-id="${id}">Keep it</button></div>` : '';
-    return `<li data-key="${esc(x.rule)}"${open || x.instead ? ' class="ri-risky"' : ''}><div class="ri-line"><span class="ri-rule"${x.text === x.rule ? '' : ` data-tip="${esc(x.rule)}"`}>${esc(x.text)}</span>${idle}${mark}${remove}</div>${fix}${why}</li>`;
+    return `<li data-key="${esc(x.rule)}"${open || x.instead ? ' class="ri-risky"' : ''}><div class="ri-line"><span class="ri-rule"><span${x.text === x.rule ? '' : ` data-tip="${esc(x.rule)}"`}>${esc(x.text)}</span>${from}</span>${idle}${mark}${remove}</div>${fix}${why}</li>`;
   }
   /** The project's settings files that can't be read: what is in them isn't shown. */
   const badFiles = (side, v) => (side.bad || []).map((f) => `<p class="ri-fail err-text">${v.esc(`${f.name} ${f.why}`)} <button type="button" class="link" data-act="ri-open" data-id="${v.esc(f.key)}">Open ${v.esc(f.name)}</button></p>`).join('');
@@ -147,14 +156,23 @@
     const bad = s.mode === 'bypassPermissions' || (panel && s.panel === 'bypassPermissions');
     return `<p class="ri-off ${bad ? 'cs-warn' : 'cs-hint'}" data-key="start"><b>Everything without a rule:</b> new chats start in ${v.esc(name)}${by}. ${what}${v.esc(panel)} <button type="button" class="link" data-act="nav" data-id="claude">Change in Claude settings</button></p>`;
   }
+  /** Rules to start with, until the side has some; they stay open while picking more than one. */
+  function first(side, project, v) {
+    const s = project ? 'p' : 'a';
+    if (ruleCount(side) && !ui.first[s]) return '';
+    const has = (l, rule) => side.lists.find((x) => x.id === l).rules.some((r) => r.rule === rule);
+    const left = FIRST.map((x, i) => [x, i]).filter(([x]) => x[5].includes(s) && !has(x[0], x[1] === 'read' ? `Read(${x[2]})` : `Bash(${x[2]})`));
+    if (!left.length) return '';
+    return `<div class="ri-first" data-key="first"><div class="ri-ideas-head"><h4>${ruleCount(side) ? 'More ideas' : 'No rules yet. Ideas to start with'}</h4>${ui.first[s] ? `<button type="button" class="link" data-act="ri-first-no" data-id="${s}">Close</button>` : ''}</div>${left.map(([x, i]) => row(`first-${i}`, x[3], about(`${x[4]} Goes under ${{ deny: 'Never', ask: 'Always ask', allow: 'Always allowed' }[x[0]]}.`), `<button type="button" class="btn ghost" data-act="ri-first" data-id="${s}:${i}" aria-label="Add: ${x[3]}">Add</button>`)).join('')}</div>`;
+  }
   function rules(d, side, project, v) {
     if (!project && d.failed) return failed(d, v);
     const list = (l) => `<section class="cs-rules-list" data-key="${l.id}"><h3>${l.title}<span class="cn-n">${l.rules.length}</span></h3><p class="cs-hint">${LIST_ABOUT[l.id]}</p>
       ${l.rules.length ? `<ul>${l.rules.map((x, i) => rule(x, i, l, project, v)).join('')}</ul>` : ''}
-      ${limits(l, project) ? `<p class="cs-hint">${limits(l, project)}</p>` : ''}
+      ${limits(l, project) ? `<p class="cs-hint">${limits(l, project)}${l.id === 'deny' && d.hooksOff !== 'org' ? ` <button type="button" class="link" data-act="ri-protect" data-id="${project ? 'p' : 'a'}">Add a hook that also checks commands</button>` : ''}</p>` : ''}
       ${form(l, project, v)}</section>`;
     const files = project ? `<div class="ri-files">${side.files.map((f) => openButton(f.key, f.name, v, `Open ${v.esc(f.name)}`)).join('')}<p class="cs-hint">New rules are saved in settings.local.json, for you only.${GIT[side.git] || ''}${side.files.some((f) => !f.own) ? ' Your team may share settings.json.' : ''}</p>${side.git === 'tracked' ? '<p class="cs-warn">Git already has this project\'s settings.local.json, so your team can get these rules too.</p>' : ''}</div>` : '';
-    return `${project ? badFiles(side, v) : ''}<div class="cs-rules ri-lists">${side.lists.map(list).join('')}${files}</div>`;
+    return `${project ? badFiles(side, v) : ''}${project && side.bad && side.bad.length ? '' : first(side, project, v)}<div class="cs-rules ri-lists">${side.lists.map(list).join('')}${files}</div>`;
   }
 
   /** Asked before a rule in the file a team may share is changed. */
@@ -195,7 +213,7 @@
   /** The button in the account's card head, when there is something to copy and somewhere to copy it to. */
   const own = (l) => l.rules.filter((r) => !r.org);
   function copyButton(d, id) {
-    const some = id === 'rules' ? !d.failed && d.account.lists.some((l) => own(l).length) : id === 'docs' ? !d.account.noDoc : 0;
+    const some = id === 'hooks' ? !d.failed && d.account.hooks.some((h) => h.canOff) : id === 'agents' ? d.account.agents.some((a) => !a.org && !a.skipped) : id === 'rules' ? !d.failed && d.account.lists.some((l) => own(l).length) : id === 'docs' ? !d.account.noDoc : 0;
     return some && d.others.length ? '<button type="button" class="link ri-link" data-act="ri-copy">Copy to other accounts</button>' : '';
   }
   /** Claude Code's own check of instruction files (/doctor prompt-audit), for the side that has some. */
@@ -210,19 +228,21 @@
     const c = ui.copy;
     if (!c) return '';
     const docsToo = c.kind === 'docs';
+    const what = { docs: 'CLAUDE.md', rules: 'rules', hooks: 'hooks', agents: 'agents' }[c.kind];
     const tick = (act, id, on, label, note, off) => `<label class="sk-cf-row${off ? ' off' : ''}"><input type="checkbox" data-act="ri-${act}" data-id="${esc(id)}"${on ? ' checked' : ''}${off ? ' disabled' : ''}><span class="ri-tick">${esc(label)}</span>${note ? `<span class="muted">${note}</span>` : ''}</label>`;
     const risks = openRisks(d.account);
-    const lists = d.account.lists.map((l) => tick('copy-list', l.id, c.lists.includes(l.id), l.title, `${plural(own(l).length, 'rule')}${l.id === 'allow' && risks ? `, ${risks} to check` : ''}`, !own(l).length)).join('');
+    const items = c.kind === 'hooks' ? d.account.hooks.filter((h) => h.canOff).map((h) => tick('copy-list', h.id, c.lists.includes(h.id), h.when, esc(h.does || h.runs))).join('') : c.kind === 'agents' ? d.account.agents.filter((a) => !a.org && !a.skipped).map((a) => tick('copy-list', a.key, c.lists.includes(a.key), a.name, '')).join('') : '';
+    const lists = items || d.account.lists.map((l) => tick('copy-list', l.id, c.lists.includes(l.id), l.title, `${plural(own(l).length, 'rule')}${l.id === 'allow' && risks ? `, ${risks} to check` : ''}`, !own(l).length)).join('');
     const main = d.account.docs.find((f) => f.kind === 'main' && !f.org);
     const to = d.others.map((a) => tick('copy-to', a.id, c.to.includes(a.id), a.label, docsToo && a.hasDoc ? 'Has its own CLAUDE.md' : '', docsToo && a.hasDoc)).join('');
     const ready = c.to.length && (docsToo || c.lists.length);
-    const says = docsToo ? `An account's own CLAUDE.md is never replaced. Later changes aren't copied along.${main && main.imports ? ' Files it loads with @ aren\'t copied.' : ''}` : 'Rules are only added. Nothing is removed there, and a rule that is already stricter there stays as it is.';
+    const says = c.kind === 'hooks' ? 'Hooks are only added. If one runs a script, the script isn\'t copied: both accounts then use the same file.' : c.kind === 'agents' ? 'An agent that is there with the same name is never replaced. Later changes aren\'t copied along.' : docsToo ? `An account's own CLAUDE.md is never replaced. Later changes aren't copied along.${main && main.imports ? ' Files it loads with @ aren\'t copied.' : ''}` : 'Rules are only added. Nothing is removed there, and a rule that is already stricter there stays as it is.';
     return `<dialog class="sk-dialog sk-confirm" role="alertdialog" data-own="ask" data-key="copy-${c.kind}" aria-labelledby="ri-copy-t" aria-describedby="ri-copy-d">
-        <h2 id="ri-copy-t">Copy ${esc(v.account.label)}'s ${docsToo ? 'CLAUDE.md' : 'rules'} to other accounts</h2>
-        ${docsToo ? '' : `<div class="ri-pick" role="group" aria-label="Which rules"><h3>Which rules</h3><div class="sk-cf-list">${lists}</div></div>`}
+        <h2 id="ri-copy-t">Copy ${esc(v.account.label)}'s ${what} to other accounts</h2>
+        ${docsToo ? '' : `<div class="ri-pick" role="group" aria-label="Which ${what}"><h3>Which ${what}</h3><div class="sk-cf-list">${lists}</div></div>`}
         <div class="ri-pick" role="group" aria-label="To"><h3>To</h3><div class="sk-cf-list">${to}</div></div>
         <p id="ri-copy-d" class="muted">${says}</p>
-        <div class="btns sk-dialog-btns"><button type="button" class="btn ghost" data-act="ri-copy-no" data-cancel>Cancel</button><button type="button" class="btn" data-act="ri-copy-yes"${ready ? '' : ' disabled'}>Copy ${docsToo ? 'CLAUDE.md' : 'rules'}</button></div>
+        <div class="btns sk-dialog-btns"><button type="button" class="btn ghost" data-act="ri-copy-no" data-cancel>Cancel</button><button type="button" class="btn" data-act="ri-copy-yes"${ready ? '' : ' disabled'}>Copy ${what}</button></div>
       </dialog>`;
   }
 
@@ -241,7 +261,8 @@
     const more = d.hooksOff === 'org' || (!project && d.failed) ? '' : ideas('hook', side.hooks.length, project, v);
     if (!side.hooks.length) return bad + (bad ? '' : nothing('No hooks yet', `${project ? 'This project runs nothing by itself.' : 'This account runs nothing by itself.'}${more ? ' Pick one to start with. Claude shows you the hook before it adds it.' : ''}`)) + more;
     const remove = (h) => (h.org ? '' : `<button type="button" class="icon-btn" data-act="ri-hook-remove" data-id="${esc(h.id)}" aria-label="Remove this hook: ${esc(h.when)}" data-tip="Remove this hook">${v.icon('close', 'xs')}</button>`);
-    return bad + side.hooks.map((h, i) => row(`hook-${i}`, `${esc(h.when)}${h.org ? tag('Set by your organization') : h.own === false ? tag('Team') : ''}`, about(esc(`${h.only ? `For ${h.only}. ` : ''}${h.runs}`)) + about(h.canStop ? 'Can stop it.' : ''), openButton(h.key, 'the file with this hook', v, 'Open file') + remove(h))).join('') + more;
+    const power = (h) => (h.off ? `<button type="button" class="btn ghost" data-act="ri-hook-on" data-id="${esc(h.id)}">Turn on</button>` : h.canOff ? `<button type="button" class="btn ghost" data-act="ri-hook-off" data-id="${esc(h.id)}" data-tip="It stops running. Account Hub keeps it, so you can turn it on again here." data-tip-wide>Turn off</button>` : '');
+    return bad + side.hooks.map((h, i) => row(`hook-${h.id || i}`, `${esc(h.when)}${h.off ? tag('Off') : h.org ? tag('Set by your organization') : h.own === false ? tag('Team') : ''}`, about(esc(`${h.does ? `${h.does}. ` : ''}${h.forWhat || (h.only ? `Only for ${h.only}. ` : '')}${h.canStop ? ' It can stop Claude from going on.' : ''}`)) + about(esc(h.runs)), openButton(h.key, 'the file with this hook', v, 'Open file') + power(h) + remove(h))).join('') + more;
   }
   /** What an agent's file lets it do beyond its tools. Claude Code uses the agent's mode only when the chat is in Manual or Don't ask. */
   function agentPowers(a, v) {
@@ -280,7 +301,7 @@
   function render(v) {
     view = v;
     const { esc, icon } = v;
-    if (ui.account !== v.account.id) Object.assign(ui, START, { ideas: {}, account: v.account.id });
+    if (ui.account !== v.account.id) Object.assign(ui, START, { ideas: {}, first: {}, account: v.account.id });
     if (v.error) return `<div class="dash-empty cn-empty"><p class="err-text">${esc(v.error)}</p><button type="button" class="btn ghost" data-act="refresh">${icon('refresh', 'xs')}Try again</button></div>`;
     if (!v.data) return `<div class="dash-empty" aria-busy="true"><span class="spin">${icon('spinner')}</span><p>Reading rules and instructions…</p></div>`;
     const d = v.data;
@@ -293,15 +314,18 @@
     const draw = (side, project) => (id === 'docs' ? docs(side, project, v) : id === 'rules' ? rules(d, side, project, v) : id === 'hooks' ? hooks(d, side, project, v) : agents(d, side, project, v));
     const head = (mark, name, text) => `<div class="ri-side-head"><span class="ri-side-ico" aria-hidden="true">${mark}</span><div><h2>${esc(name)}</h2><p class="cs-hint">${text}</p></div></div>`;
     const off = id === 'hooks' && d.hooksOff ? `<p class="ri-off cs-warn">${d.hooksOff === 'org' ? 'Your organization allows only its own hooks, so the others here don\'t run.' : `Hooks are turned off in a settings file (disableAllHooks), so these don\'t run.${d.orgHooksRun ? ' Your organization\'s still run.' : ''}`}</p>` : id === 'rules' && d.orgRulesOnly ? '<p class="ri-off cs-warn">Your organization allows only its own rules, so the others here may not count.</p>' : '';
+    // In a narrow window the two sides don't fit next to each other, so one shows at a time.
+    const sideButton = (s, name, n) => `<button type="button" class="ri-side${ui.side === s ? ' on' : ''}" data-act="ri-side" data-id="${s}" aria-pressed="${ui.side === s}"><span>${esc(name)}</span>${n ? `<span class="ri-tocheck">${n} to check</span>` : ''}</button>`;
+    const sides = d.project ? `<div class="ri-sides" role="group" aria-label="Account or project">${sideButton('a', v.account.label, id === 'rules' ? toCheck(d.account) : 0)}${sideButton('p', d.project.name, id === 'rules' ? toCheck(d.project) : 0)}</div>` : '';
     return `
       <div class="sk cn cs ri" data-scroll="ri-page">
         ${tabs(d)}
         ${note(d.note, v)}
         <div role="tabpanel" data-key="${id}" aria-label="${title}">
           <p class="ri-says">${says}</p>${off}${id === 'rules' ? starts(d, v) : ''}
-          <div class="cs-cols">
+          ${sides}<div class="cs-cols${d.project ? ` one-${ui.side}` : ''}">
             <div data-key="account">${head(icon('account', ''), v.account.label, 'Used in every project you open with this account')}${card(ico, title, draw(d.account, false), v, auditButton(d, id, false) + copyButton(d, id))}</div>
-            <div data-key="project">${d.project ? `${head(icon('folder', ''), d.project.name, 'The open project. Used with any account')}${card(ico, title, draw(d.project, true), v, auditButton(d, id, true))}` : `${head(icon('folder', ''), d.homeOpen ? 'Your home folder is open' : 'No project is open', 'The open project\'s part shows here')}<section class="cs-card" data-key="card">${nothing(d.homeOpen ? 'The home folder isn\'t a project' : 'No project is open', 'Open a folder to see its instructions, rules, hooks and agents.')}</section>`}</div>
+            <div data-key="project">${d.project ? `${head(icon('folder', ''), d.project.name, 'The open project. Used with any account')}${card(ico, title, draw(d.project, true), v, auditButton(d, id, true))}` : `${head(icon('folder', ''), d.homeOpen ? 'Your home folder is open' : 'No project is open', 'The open project\'s part shows here')}<section class="cs-card" data-key="card">${nothing(d.homeOpen ? 'The home folder isn\'t a project' : 'No project is open', 'Open a folder to see its instructions, permissions, hooks and agents.')}</section>`}</div>
           </div>
         </div>
         ${FOOT[id] ? `<p class="cs-foot">${FOOT[id]}${id === 'docs' && d.excludes ? ' A setting here (claudeMdExcludes) tells Claude to skip some instruction files. Those still show as read.' : ''}</p>` : ''}
@@ -343,7 +367,7 @@
     const act = el.dataset.act.slice(3);
     switch (act) {
       case 'tab':
-        Object.assign(ui, START, { ideas: {}, tab: id });
+        Object.assign(ui, START, { ideas: {}, first: {}, tab: id });
         return update(at('tab', id));
       case 'shorten':
         return view.post({ type: 'rules:shorten', key: id });
@@ -360,9 +384,25 @@
         ui.team = { act: 'hook', id, text: `The hook "${h.when}"` };
         return update();
       }
+      case 'side':
+        ui.side = id;
+        return update(at('side', id));
+      case 'first': {
+        const [l, kind, text] = FIRST[Number(id.slice(2))];
+        ui.first[id[0]] = true;
+        return view.post({ type: 'rules:add', project: id[0] === 'p', list: l, kind, text });
+      }
+      case 'first-no':
+        delete ui.first[id];
+        return update();
+      case 'protect':
+        Object.assign(ui, START, { first: {}, ideas: { [id]: true }, tab: 'hooks' });
+        return update(at('hook', `${id}:protect`));
+      case 'hook-off':
+      case 'hook-on':
       case 'agent-off':
       case 'agent-on':
-        return view.post({ type: `rules:${act}`, key: id });
+        return view.post({ type: `rules:${act}`, [act.startsWith('hook') ? 'id' : 'key']: id });
       case 'agent-remove': {
         const inProject = ((view.data.project || {}).agents || []).find((x) => x.key === id);
         const a = inProject || view.data.account.agents.find((x) => x.key === id);
@@ -389,7 +429,7 @@
         // The safety rules start ticked; the only account it can go to does too.
         const d = view.data;
         const free = d.others.filter((a) => ui.tab !== 'docs' || !a.hasDoc);
-        ui.copy = { kind: ui.tab === 'docs' ? 'docs' : 'rules', lists: d.account.lists.filter((l) => l.id !== 'allow' && own(l).length).map((l) => l.id), to: free.length === 1 ? [free[0].id] : [] };
+        ui.copy = { kind: ui.tab, lists: ui.tab === 'hooks' ? d.account.hooks.filter((h) => h.canOff).map((h) => h.id) : ui.tab === 'agents' ? d.account.agents.filter((a) => !a.org && !a.skipped).map((a) => a.key) : d.account.lists.filter((l) => l.id !== 'allow' && own(l).length).map((l) => l.id), to: free.length === 1 ? [free[0].id] : [] };
         return update();
       }
       case 'copy-no':
@@ -397,9 +437,9 @@
         return update();
       case 'copy-yes': {
         const c = ui.copy;
-        if (!c || !c.to.length || (c.kind === 'rules' && !c.lists.length)) return;
+        if (!c || !c.to.length || (c.kind !== 'docs' && !c.lists.length)) return;
         ui.copy = null;
-        view.post(c.kind === 'docs' ? { type: 'rules:copy-doc', to: c.to } : { type: 'rules:copy', lists: c.lists, to: c.to });
+        view.post(c.kind === 'docs' ? { type: 'rules:copy-doc', to: c.to } : c.kind === 'hooks' ? { type: 'rules:copy-hooks', ids: c.lists, to: c.to } : c.kind === 'agents' ? { type: 'rules:copy-agents', keys: c.lists, to: c.to } : { type: 'rules:copy', lists: c.lists, to: c.to });
         return update();
       }
       case 'open':

@@ -200,7 +200,7 @@ const SETTINGS = [
     choices: [['ask', 'Manual', 'Asks before edits and most commands.', 'default'], ['acceptEdits', 'Accept edits', 'Edits files without asking, asks for the rest.'], ['plan', 'Plan', 'Only reads and plans until you say go.'], ['auto', 'Auto', 'Works on its own; a safety check stops risky steps.']],
     other: (v) => ({ manual: 'Manual', dontAsk: "Don't ask", bypassPermissions: 'Bypass permissions' })[v],
   }),
-  { id: 'rules', group: 'permissions', key: 'permissions', label: 'Rules', kind: 'rules' },
+  { id: 'rules', group: 'permissions', key: 'permissions', label: 'Permission rules', kind: 'rules' },
 
   // ---------- Memory and long chats ----------
   toggle({ id: 'memory', group: 'memory', key: 'autoMemoryEnabled', on: true, label: 'Auto memory', about: 'Claude remembers useful things about your projects between chats.' }),

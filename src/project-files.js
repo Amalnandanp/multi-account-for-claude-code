@@ -199,6 +199,45 @@ function hookRuns(h) {
   const args = Array.isArray(h.args) ? h.args.filter((a) => typeof a === 'string') : [];
   return `Runs: ${line([h.command, ...args].filter(Boolean).join(' ').replace(/["']?\$\{?CLAUDE_PROJECT_DIR\}?["']?\//g, ''))}`;
 }
+/** What a command does in plain words, for the common ones: the first that fits. */
+const DOES = [
+  [/\b(display notification|terminal-notifier|notify-send|BurntToast)\b/i, 'Shows a notification'],
+  [/(^|[\s/;&|])(afplay|paplay|aplay)\s/, 'Plays a sound'],
+  [/(^|[;&|]\s*)say\s/, 'Says something aloud'],
+  [/\b(prettier|biome|black|ruff|gofmt|goimports|rustfmt|shfmt|clang-format|pint|eslint|stylelint)\b/, 'Tidies up or checks the code'],
+  [/\b(npm (run )?test|pytest|jest|vitest|go test|cargo test|phpunit)\b/, 'Runs the tests'],
+];
+function hookDoes(h) {
+  if (h.type && h.type !== 'command') return '';
+  const all = [h.command, ...(Array.isArray(h.args) ? h.args : [])].filter((x) => typeof x === 'string').join(' ');
+  const known = DOES.find(([re]) => re.test(all));
+  if (known) return known[1];
+  const script = /([^\s"'\\/]+\.(?:sh|bash|zsh|py|js|mjs|cjs|ts|rb|ps1))(?=["'\s]|$)/.exec(all);
+  return script ? `Runs the script ${line(script[1], 60)}` : 'Runs a command';
+}
+/** Which tools a hook is for, in plain words, or '' when the text doesn't say it clearly. */
+const TOOLS = { Bash: 'runs a command', PowerShell: 'runs a command', Edit: 'changes a file', Write: 'changes a file', MultiEdit: 'changes a file', NotebookEdit: 'changes a file', Read: 'reads a file', Grep: 'searches files', Glob: 'searches files', WebFetch: 'opens a website', WebSearch: 'searches the web', Agent: 'starts an agent', Task: 'starts an agent' };
+function hookFor(only) {
+  const words = String(only || '').split('|').map((t) => (Object.prototype.hasOwnProperty.call(TOOLS, t) ? TOOLS[t] : ''));
+  if (!only || words.includes('')) return '';
+  const list = [...new Set(words)];
+  return `Only when Claude ${list.length > 1 ? `${list.slice(0, -1).join(', ')} or ${list[list.length - 1]}` : list[0]}.`;
+}
+/** One hook with its group, as { event, group, hook }, or null when something else is in its place. */
+function takeHook(settings, at) {
+  if (!withoutHook(settings, at)) return null;
+  const { hooks, ...group } = settings.hooks[at.event][at.group];
+  return { event: at.event, group, hook: hooks[at.index] };
+}
+/** The settings with a hook from takeHook() in a group of its own, or null when the same one is there. */
+function withHook(settings, { event, group, hook }) {
+  const all = settings.hooks === undefined ? {} : settings.hooks;
+  const now = isObject(all) && (Object.prototype.hasOwnProperty.call(all, event) ? all[event] : []);
+  if (!Array.isArray(now)) throw new Error('bad-value');
+  const text = JSON.stringify(hook);
+  if (now.some((g) => isObject(g) && (g.matcher || '') === (group.matcher || '') && Array.isArray(g.hooks) && g.hooks.some((h) => JSON.stringify(h) === text))) return null;
+  return { ...settings, hooks: { ...all, [event]: [...now, { ...group, hooks: [hook] }] } };
+}
 /** The settings without one hook, named by its place as `hooksOf` gives it (`at`), or null when something else is there. */
 function withoutHook(settings, { event, group, index, hook }) {
   const g = isObject(settings.hooks) && Array.isArray(settings.hooks[event]) ? settings.hooks[event][group] : null;
@@ -219,7 +258,7 @@ function hooksOf(settings) {
     for (const [group, g] of (Array.isArray(groups) ? groups : []).entries()) {
       if (!isObject(g)) continue;
       const only = line(g.matcher, 80);
-      for (const [index, h] of (Array.isArray(g.hooks) ? g.hooks : []).entries()) if (isObject(h)) out.push({ when: Object.prototype.hasOwnProperty.call(EVENTS, event) ? EVENTS[event] : line(event, 60), only: only === '*' ? '' : only, runs: hookRuns(h), canStop: CAN_STOP.has(event), at: { event, group, index, hook: JSON.stringify([g.matcher, h]) } });
+      for (const [index, h] of (Array.isArray(g.hooks) ? g.hooks : []).entries()) if (isObject(h)) out.push({ when: Object.prototype.hasOwnProperty.call(EVENTS, event) ? EVENTS[event] : line(event, 60), only: only === '*' ? '' : only, forWhat: hookFor(only === '*' ? '' : only), does: hookDoes(h), runs: hookRuns(h), canStop: CAN_STOP.has(event), at: { event, group, index, hook: JSON.stringify([g.matcher, h]) } });
     }
   }
   return out;
@@ -258,4 +297,4 @@ function markSame(lists) {
   }
 }
 
-module.exports = { LONG, accountInstructions, projectInstructions, hooksOf, withoutHook, agentsIn, markSame, above };
+module.exports = { LONG, accountInstructions, projectInstructions, hooksOf, withoutHook, takeHook, withHook, agentsIn, markSame, above };

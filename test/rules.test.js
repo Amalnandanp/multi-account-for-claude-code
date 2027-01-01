@@ -54,11 +54,15 @@ const put = (rel, data) => {
   put('home/solo/CLAUDE.md', 'y'.repeat(40001));
   assert.strictEqual((await pf.projectInstructions(path.join(home, 'solo'), { home }))[0].long, 'chars');
   const hooks = pf.hooksOf({ hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: '"$CLAUDE_PROJECT_DIR"/check.sh' }, 5] }, null], Stop: [{ hooks: [{ type: 'http', url: 'https://example.com/x?key=secret' }] }], NewOne: [{ matcher: '*', hooks: [{ type: 'prompt', prompt: 'Is it\ndone?' }] }], Bad: 'x' } });
-  assert.deepStrictEqual(hooks.map(({ at, ...h }) => h), [
+  assert.deepStrictEqual(hooks.map(({ at, forWhat, does, ...h }) => h), [
     { when: 'Before Claude uses a tool', only: 'Bash', runs: 'Runs: check.sh', canStop: true },
     { when: 'When Claude finishes', only: '', runs: 'Sends it to example.com', canStop: false },
     { when: 'NewOne', only: '', runs: 'Asks a model: Is it done?', canStop: false },
   ], 'a key in an address is never shown');
+  const said = (command, matcher) => pf.hooksOf({ hooks: { PreToolUse: [{ matcher, hooks: [{ type: 'command', command }] }] } }).map((h) => [h.does, h.forWhat])[0];
+  assert.deepStrictEqual([said('afplay /System/Library/Sounds/Glass.aiff'), said(`osascript -e 'display notification "x"'`, 'Bash'), said('npx prettier --write .', 'Edit|Write'), said('"/a b/check.sh" --all', 'Read|Edit'), said('say done', 'constructor'), said('essay x', 'mcp__a__b'), said('notes.shx')], [
+    ['Plays a sound', ''], ['Shows a notification', 'Only when Claude runs a command.'], ['Tidies up or checks the code', 'Only when Claude changes a file.'], ['Runs the script check.sh', 'Only when Claude reads a file or changes a file.'], ['Says something aloud', ''], ['Runs a command', ''], ['Runs a command', ''],
+  ], 'plain words only when they are sure');
   assert.deepStrictEqual([pf.hooksOf({}), pf.hooksOf({ hooks: [] }), pf.hooksOf(null)], [[], [], []]);
   {
     const two = { theme: 'x', hooks: { Stop: [{ hooks: [{ command: 'a' }, { command: 'b' }] }], Setup: [{ matcher: 'm', hooks: [{ command: 'c' }] }] } };
@@ -271,6 +275,45 @@ const put = (rel, data) => {
     assert(last.note.tone === 'error' && saved().hooks.Stop.length === 1, 'not the hook that was shown');
     fs.writeFileSync(file, was);
 
+    // Turning one hook off keeps it in a file of our own, and puts it back as it was.
+    {
+      const mine = { type: 'command', command: 'mine' }, teamHook = { type: 'command', command: 'team' };
+      const team = path.join(project, '.claude/settings.json'), held = [local, team].map((f) => fs.readFileSync(f, 'utf8'));
+      const list = path.join(home, '.claude-multi-account-hooks.json'), J = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
+      const two = { hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [mine, { command: 'other' }] }] } };
+      fs.writeFileSync(local, JSON.stringify(two));
+      fs.writeFileSync(team, JSON.stringify({ hooks: { Stop: [{ hooks: [teamHook] }] } }));
+      await dash.load();
+      assert.deepStrictEqual(last.project.hooks.map((h) => !!h.canOff), [true, true, false], 'not one a team may share');
+      await say({ type: 'rules:hook-off', id: last.project.hooks[2].id });
+      assert(!fs.existsSync(list));
+      const old = last.project.hooks[0].id;
+      await say({ type: 'rules:hook-off', id: old });
+      assert.deepStrictEqual([J(local).hooks.PreToolUse[0].hooks, J(list).paused.length, last.project.hooks.map((h) => !!h.off), fs.statSync(list).mode & 0o777], [[{ command: 'other' }], 1, [false, true, false], 0o600]);
+      assert(!JSON.stringify(last).includes(tmp) && /^Turned off a hook for shop/.test(last.note.text));
+      await say({ type: 'rules:undo', id: last.note.id });
+      assert.deepStrictEqual([J(local), J(list).paused], [two, undefined], 'one Undo for both files');
+      await say({ type: 'rules:hook-off', id: last.project.hooks[0].id });
+      await say({ type: 'rules:hook-on', id: last.project.hooks.find((h) => h.off).id });
+      assert.deepStrictEqual([J(local).hooks.PreToolUse, J(list).paused], [[{ matcher: 'Bash', hooks: [{ command: 'other' }] }, { matcher: 'Bash', hooks: [mine] }], []]);
+      const { id: stale } = last.project.hooks[0];
+      fs.writeFileSync(local, '{}');
+      await section.onMessage({ type: 'rules:hook-off', id: stale }, acc, dash);
+      assert.deepStrictEqual([last.note.tone, J(list).paused], ['error', []], 'nothing is kept of a hook that changed');
+      fs.writeFileSync(local, JSON.stringify(two));
+      fs.writeFileSync(list, '{ broken');
+      await dash.load();
+      await say({ type: 'rules:hook-off', id: last.project.hooks[0].id });
+      assert.deepStrictEqual([last.note.tone, J(local)], ['error', two], 'a hook stays when it can\'t be kept');
+      fs.unlinkSync(list);
+      await dash.load();
+      await say({ type: 'rules:hook-off', id: last.project.hooks[0].id });
+      await say({ type: 'rules:hook-remove', id: last.project.hooks.find((h) => h.off).id });
+      assert.deepStrictEqual([J(list).paused, last.note.undo], [[], true]);
+      fs.unlinkSync(list);
+      [local, team].forEach((f, i) => fs.writeFileSync(f, held[i]));
+    }
+
     await dash.load();
     const theirs = last.project.agents[0], ours = last.account.agents.find((a) => a.name === 'reviewer');
     assert.deepStrictEqual([theirs.canOn, ours.canOn, ours.canOff], [true, false, true]);
@@ -360,6 +403,30 @@ const put = (rel, data) => {
     assert.strictEqual(fs.readFileSync(path.join(tmp, 'two/settings.json'), 'utf8'), held);
     assert.deepStrictEqual(J('one/settings.json').permissions.allow, ['Bash(npm test)', 'Bash(ls *)']);
 
+    {
+      const was = fs.readFileSync(path.join(tmp, 'one/settings.json'), 'utf8'), twoWas = J('two/settings.json');
+      const a = { type: 'command', command: 'a' }, b = { type: 'command', command: 'b' };
+      fs.writeFileSync(path.join(tmp, 'one/settings.json'), JSON.stringify({ hooks: { Stop: [{ hooks: [a, b] }] } }));
+      put('two/settings.json', { theme: 'dark', hooks: { Stop: [{ hooks: [b] }] } });
+      put('one/agents/x/helper.md', '---\nname: helper\ndescription: d\n---\nmine');
+      put('one/agents/second.md', '---\nname: second\ndescription: d\n---\n');
+      put('two/agents/other.md', '---\nname: helper\ndescription: d\n---\ntheirs');
+      await d.load();
+      const ids = now.account.hooks.map((h) => h.id), keys = now.account.agents.map((x) => x.key);
+      await tell({ type: 'rules:copy-hooks', ids: [...ids, 'x'], to: ['two', 'three'] });
+      assert.deepStrictEqual(J('two/settings.json'), { theme: 'dark', hooks: { Stop: [{ hooks: [b] }, { hooks: [a] }] } }, 'only added, and not twice');
+      assert(/Copied 1 hook to TWO\. THREE: /.test(now.note.text) && now.note.undo);
+      await tell({ type: 'rules:undo', id: now.note.id });
+      assert.deepStrictEqual(J('two/settings.json').hooks.Stop.length, 1);
+      for (const m of [{ ids, to: ['one', 'same', 'x'] }, { ids: ['x'], to: ['two'] }, { ids: 'x', to: ['two'] }]) await tell({ type: 'rules:copy-hooks', ...m });
+      assert.deepStrictEqual(J('two/settings.json').hooks.Stop.length, 1);
+      await tell({ type: 'rules:copy-agents', keys: [...keys, 'x'], to: ['two'] });
+      assert.deepStrictEqual(fs.readdirSync(path.join(tmp, 'two/agents')).sort(), ['other.md', 'second.md'], 'an agent with the same name stays');
+      assert.strictEqual(now.note.text, 'Copied 1 agent to TWO. TWO already has helper, so it was left as it is.');
+      fs.writeFileSync(path.join(tmp, 'one/settings.json'), was);
+      put('two/settings.json', twoWas);
+      await d.load();
+    }
     await tell({ type: 'rules:copy-doc', to: ['two', 'three'] });
     assert.deepStrictEqual([fs.readFileSync(path.join(tmp, 'two/CLAUDE.md'), 'utf8').slice(0, 4), fs.readFileSync(path.join(tmp, 'three/CLAUDE.md'), 'utf8')], ['Mine', 'theirs'], 'never over a CLAUDE.md that is there');
     assert(/Copied CLAUDE\.md to TWO\. THREE has its own/.test(now.note.text));
@@ -441,6 +508,23 @@ const put = (rel, data) => {
   click('team-yes');
   assert.deepStrictEqual(posted.splice(0), [{ type: 'rules:remove', project: true, list: 'allow', rule: 'Bash(npm run build)' }]);
   {
+    // A side without rules shows some to start with; they stay while picking, without the ones that are there.
+    const none = { ...good, account: { ...good.account, lists: good.account.lists.map((l) => ({ ...l, rules: [] })) } };
+    const offered = (d) => [...draw(d).matchAll(/data-act="ri-first" data-id="([^"]+)"/g)].map((m) => m[1]);
+    assert.deepStrictEqual([offered(good), offered(none)], [[], ['a:0', 'a:1', 'a:2']]);
+    click('first', 'a:0');
+    assert.deepStrictEqual(posted.splice(0), [{ type: 'rules:add', project: false, list: 'deny', kind: 'read', text: '.env' }]);
+    none.account.lists[2] = { ...none.account.lists[2], rules: [{ rule: 'Read(.env)', text: 'Read .env' }] };
+    assert.deepStrictEqual(offered(none), ['a:1', 'a:2']);
+    click('first-no', 'a');
+    assert.deepStrictEqual(offered(none), []);
+    assert(/one-a/.test(draw(good)) && /data-act="ri-side" data-id="p" aria-pressed="false"/.test(draw(good)));
+    click('side', 'p');
+    assert(/one-p/.test(draw(good)));
+    click('side', 'a');
+    assert(/data-act="ri-protect" data-id="a"/.test(draw(none)));
+  }
+  {
     // A rule that does nothing, and a question before something leaves Never.
     const with2 = (rules, more) => ({ ...good, ...more, account: { ...good.account, lists: good.account.lists.map((l) => (l.id === 'deny' ? { ...l, rules } : l)) } });
     const dead = with2([{ rule: 'Write(a)', text: 'Write(a)', instead: 'Edit(a)' }, { rule: 'Read(.env)', text: 'Read .env' }]);
@@ -506,6 +590,18 @@ const put = (rel, data) => {
   }
   html = draw(good);
   assert(/When Claude finishes/.test(html) && /Runs: say done/.test(html) && /turned off in a settings file/.test(html) && /This project runs nothing/.test(html));
+  {
+    const d = { ...good, others: [{ id: 'b', label: 'B', hasDoc: false }], account: { ...good.account, hooks: [{ id: 'on', key: 'k', when: 'W', runs: 'Runs: x', does: 'Plays a sound', forWhat: '', canOff: true }, { id: 'off', key: 'k', when: 'V', runs: 'y', off: true }] } };
+    posted.length = 0;
+    html = draw(d);
+    assert(/Plays a sound\./.test(html) && /data-act="ri-hook-off" data-id="on"/.test(html) && /data-act="ri-hook-on" data-id="off"/.test(html) && !/ri-hook-off" data-id="off"/.test(html));
+    click('hook-off', 'on');
+    click('hook-on', 'off');
+    click('copy');
+    assert(/data-key="copy-hooks"[^]*Which hooks/.test(draw(d)));
+    click('copy-yes');
+    assert.deepStrictEqual(posted.splice(0), [{ type: 'rules:hook-off', id: 'on' }, { type: 'rules:hook-on', id: 'off' }, { type: 'rules:copy-hooks', ids: ['on'], to: ['b'] }]);
+  }
   const theirHook = { ...good, project: { ...good.project, hooks: [{ id: 'h2', when: 'When Claude finishes', only: '', runs: 'x', key: 'k', own: false }] } };
   posted.length = 0;
   html = draw(theirHook);

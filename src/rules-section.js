@@ -15,6 +15,8 @@
 //   rules:create { project }        a chat that writes the missing CLAUDE.md (/init for a project)
 //   rules:hook { project, idea }    a chat that makes a hook from HOOK_IDEAS
 //   rules:hook-remove { id }        takes a hook out of its settings file, with Undo
+//   rules:hook-off, rules:hook-on { id }   moves a hook of the person's own file to PAUSED_FILE and back, with Undo
+//   rules:copy-hooks { ids, to }, rules:copy-agents { keys, to }   adds the account's hooks or agents to other accounts
 //   rules:agent-off, rules:agent-on { key }   a rule Agent(name) under Never, or that rule taken out again
 //   rules:agent-remove { key }      an agent's file to the Trash
 //   rules:agent { project, idea }   a chat that makes an agent from AGENT_IDEAS
@@ -39,6 +41,8 @@ const LIST_NAMES = { allow: 'Always allowed', ask: 'Always ask', deny: 'Never' }
 const BAD_RULE = { site: 'Write a website such as github.com.', own: 'Write a rule such as WebSearch or Bash(npm run *).' };
 const KEPT = 'rules.kept';
 const MAX_WATCHED = 60;
+/** Hooks turned off on the page, in the home folder: { paused: [{ file, event, group, hook }] }. Claude Code can only turn off all at once. */
+const PAUSED_FILE = '.claude-multi-account-hooks.json';
 /** Names that can be written as Agent(name); Agent(model:…) means something else. */
 const AGENT_NAME = /^[\w-]+$/;
 /** How strict a list is: a copied rule never goes to an account that has it in the same list or a stricter one. */
@@ -63,7 +67,7 @@ const createPrompt = (file) =>
 /** What Create with Claude in the Hooks tab can start from; the page names one of these, never its own text. */
 const HOOK_IDEAS = {
   notify: 'When you need my answer or my permission, and when you finish, show a notification on this computer with a short sound.',
-  protect: 'Before you read, change or delete a file with secrets (.env files, keys, certificates), stop the action and say why. Leave example files such as .env.example alone.',
+  protect: 'Before you read, change or delete a file with secrets (.env files, keys, certificates), stop the action and say why. Check the file names in the commands you run too. Leave example files such as .env.example alone.',
   format: "After you change a file, run this project's own formatter on that file only. Look up which one the project uses. If it has none, tell me and stop.",
   own: '',
 };
@@ -162,6 +166,8 @@ function createRulesSection({ host, watchMs = 2000 }) {
   let agentsAt = new Map();
   let watched = [];
 
+  const pausedFile = path.join(host.home, PAUSED_FILE);
+  const pausedIn = (v) => (Array.isArray(v.paused) ? v.paused.filter((p) => p && typeof p.file === 'string' && typeof p.event === 'string' && p.hook && typeof p.hook === 'object') : []);
   const quiet = async (file) => (await readSettingsFile(file).catch(() => null) || { value: {} }).value;
   const keyOf = (file) => {
     const key = hash(file);
@@ -246,9 +252,20 @@ function createRulesSection({ host, watchMs = 2000 }) {
   function hookRows(value, file, more) {
     return pf.hooksOf(value).map(({ at, ...h }) => {
       const id = hash(`${file}\n${JSON.stringify(at)}`);
-      if (!more.org) hooksAt.set(id, { file, at, when: h.when, name: more.name });
+      // Not in the file a team may share: turning one off there would turn it off for everyone.
+      const can = !more.org && more.own !== false;
+      if (!more.org) hooksAt.set(id, { file, at, when: h.when, name: more.name, can, account: more.own === undefined });
       const { name, ...rest } = more;
-      return { ...h, id, key: keyOf(file), ...rest };
+      return { ...h, id, key: keyOf(file), ...(can && { canOff: true }), ...rest };
+    });
+  }
+  /** The hooks of a file that were turned off here. */
+  function pausedRows(all, file, name) {
+    return all.filter((p) => p.file === file).map((p) => {
+      const [{ at, ...h }] = pf.hooksOf({ hooks: { [p.event]: [{ ...p.group, hooks: [p.hook] }] } });
+      const id = hash(`paused\n${JSON.stringify(p)}`);
+      hooksAt.set(id, { file, paused: p, when: h.when, name });
+      return { ...h, id, key: keyOf(file), off: true };
     });
   }
 
@@ -267,6 +284,7 @@ function createRulesSection({ host, watchMs = 2000 }) {
       return {};
     });
     const org = managed ? await quiet(path.join(managed, 'managed-settings.json')) : {};
+    const paused = pausedIn(await quiet(pausedFile));
     const agentDirs = { account: path.join(acc.folder, 'agents'), project: project ? project.chain.map((d) => path.join(d, '.claude', 'agents')) : [] };
     const [docs, theirDocs, orgAgents, agents, ...theirAgents] = await Promise.all([
       pf.accountInstructions(acc.folder, homes),
@@ -292,12 +310,12 @@ function createRulesSection({ host, watchMs = 2000 }) {
     const agent = (own) => ({ file, ...a }) => {
       const key = keyOf(file);
       const can = !a.org && !a.skipped && AGENT_NAME.test(a.name);
-      if (!a.org) agentsAt.set(key, { file, name: a.name, project: own, can });
+      if (!a.org) agentsAt.set(key, { file, name: a.name, project: own, can, copy: !a.skipped });
       return { ...a, key, canOff: can, canOn: can && mine(own).includes(`Agent(${a.name})`), ...agentState(a) };
     };
     const agentState = (a) => ({ off: denied.some((r) => /^(Agent|Task)$/.test(r.trim()) || r.trim() === `Agent(${a.name})`) });
     const off = [org, ...theirs.map((t) => t.value), value].map((v) => v.disableAllHooks).find((x) => typeof x === 'boolean');
-    watch([settingsFile, path.join(acc.folder, 'CLAUDE.md'), path.join(acc.folder, 'rules'), agentDirs.account, ...agentDirs.project, ...(project ? [path.join(project.folder, 'CLAUDE.md'), path.join(project.folder, 'CLAUDE.local.md'), path.join(project.folder, 'AGENTS.md'), path.join(project.folder, '.claude', 'rules')] : []), ...theirs.map((t) => t.file), ...files.values(), ...docs.map((d) => d.file), ...theirDocs.map((d) => d.file), ...agents.map((a) => a.file), ...theirAgents.flat().map((a) => a.file)]);
+    watch([settingsFile, pausedFile, path.join(acc.folder, 'CLAUDE.md'), path.join(acc.folder, 'rules'), agentDirs.account, ...agentDirs.project, ...(project ? [path.join(project.folder, 'CLAUDE.md'), path.join(project.folder, 'CLAUDE.local.md'), path.join(project.folder, 'AGENTS.md'), path.join(project.folder, '.claude', 'rules')] : []), ...theirs.map((t) => t.file), ...files.values(), ...docs.map((d) => d.file), ...theirDocs.map((d) => d.file), ...agents.map((a) => a.file), ...theirAgents.flat().map((a) => a.file)]);
     const orgHooksOnly = org.allowManagedHooksOnly === true;
     return {
       failed,
@@ -317,7 +335,7 @@ function createRulesSection({ host, watchMs = 2000 }) {
         noDoc: !docs.some((d) => d.kind === 'main' && !d.org) && !(await isThere(path.join(acc.folder, 'CLAUDE.md'))),
         badDoc: !docs.some((d) => d.kind === 'main' && !d.org) && (await isThere(path.join(acc.folder, 'CLAUDE.md'))) ? keyOf(path.join(acc.folder, 'CLAUDE.md')) : '',
         lists: cs.LISTS.map((id) => ({ id, title: LIST_NAMES[id], rules: [...cs.rulesOf(org, id).map((rule) => ({ rule, text: cs.ruleText(rule), org: true, ...(insteadOf(rule) && { instead: insteadOf(rule) }) })), ...toRules(value, id, scopeOf(acc))] })),
-        hooks: [...hookRows(org, path.join(managed || '', 'managed-settings.json'), { org: true }), ...hookRows(value, settingsFile, { name: acc.label })],
+        hooks: [...hookRows(org, path.join(managed || '', 'managed-settings.json'), { org: true }), ...hookRows(value, settingsFile, { name: acc.label }), ...pausedRows(paused, settingsFile, acc.label)],
         agents: [...orgAgents, ...agents].map(agent(false)),
       },
       project: project && {
@@ -328,7 +346,7 @@ function createRulesSection({ host, watchMs = 2000 }) {
         lists: cs.LISTS.map((id) => ({ id, title: LIST_NAMES[id], rules: theirs.flatMap((t) => toRules(t.value, id, scopeOf(acc, project)).map((r) => ({ ...r, ...(shared.includes(r.rule) && { shared: true }) }))).filter((r, i, all) => all.findIndex((x) => x.rule === r.rule) === i) })),
         bad: theirs.filter((t) => t.bad).map((t) => ({ key: keyOf(t.file), name: path.basename(t.file), why: t.bad })),
         files: theirs.filter((t) => cs.LISTS.some((id) => cs.rulesOf(t.value, id).length)).map((t) => ({ key: keyOf(t.file), name: path.basename(t.file), own: t.own })),
-        hooks: theirs.flatMap((t) => hookRows(t.value, t.file, { own: t.own, name: project.name })),
+        hooks: theirs.flatMap((t) => hookRows(t.value, t.file, { own: t.own, name: project.name }).concat(t.own ? pausedRows(paused, t.file, project.name) : [])),
         agents: theirAgents.flat().map(agent(true)),
       },
     };
@@ -376,13 +394,119 @@ function createRulesSection({ host, watchMs = 2000 }) {
     const h = hooksAt.get(m.id);
     if (!h) return;
     try {
-      const step = await edits.writeFile(h.file, ['hooks'], (v) => pf.withoutHook(v, h.at));
+      const step = h.paused ? await edits.writeFile(pausedFile, ['paused'], (v) => unpause(v, h.paused)) : await edits.writeFile(h.file, ['hooks'], (v) => pf.withoutHook(v, h.at));
       if (step) say(acc, 'ok', `Removed a hook for ${h.name}: ${h.when}.`, [step]);
       else say(acc, 'error', 'This hook changed in the meantime, so it was left as it is.');
     } catch (e) {
       say(acc, 'error', edits.whyNot(e, "The hook couldn't be removed."));
     }
   }
+  /** The saved list without one hook that was turned off, or null when it isn't there. */
+  function unpause(v, p) {
+    const text = JSON.stringify(p);
+    const i = (Array.isArray(v.paused) ? v.paused : []).findIndex((x) => JSON.stringify(x) === text);
+    return i < 0 ? null : { ...v, paused: v.paused.filter((_, k) => k !== i) };
+  }
+  /** Turns one hook off or on. It is always written in its new place before it leaves the old one, so it is never lost. */
+  async function switchHook(acc, m, on) {
+    const h = hooksAt.get(m.id);
+    if (!h || (on ? !h.paused : !h.can)) return;
+    const moved = 'This hook changed in the meantime, so it was left as it is.';
+    const steps = [];
+    try {
+      if (on) {
+        const back = await edits.writeFile(h.file, ['hooks'], (v) => pf.withHook(v, h.paused));
+        if (back) steps.push(back);
+        const gone = await edits.writeFile(pausedFile, ['paused'], (v) => unpause(v, h.paused));
+        if (gone) steps.push(gone);
+      } else {
+        const taken = pf.takeHook((await readSettingsFile(h.file)).value, h.at);
+        if (!taken) return void say(acc, 'error', moved);
+        const p = { file: h.file, ...taken };
+        const kept = await edits.writeFile(pausedFile, ['paused'], (v) => ({ ...v, paused: [...(Array.isArray(v.paused) ? v.paused : []), p] }));
+        let out;
+        try {
+          out = await edits.writeFile(h.file, ['hooks'], (v) => pf.withoutHook(v, h.at));
+        } finally {
+          if (!out) await edits.writeFile(pausedFile, ['paused'], (v) => unpause(v, p));
+        }
+        if (!out) return void say(acc, 'error', moved);
+        steps.push(out, kept);
+      }
+      say(acc, 'ok', `Turned ${on ? 'on' : 'off'} a hook for ${h.name}: ${h.when}.`, steps);
+    } catch (e) {
+      say(acc, 'error', edits.whyNot(e, `The hook couldn't be turned ${on ? 'on' : 'off'}.`), steps.length ? steps : undefined);
+    }
+  }
+
+  /** Adds hooks of the account to other accounts' settings, with one Undo. One that is there stays as it is. */
+  async function copyHooks(acc, m) {
+    const from = (Array.isArray(m.ids) ? m.ids : []).map((id) => hooksAt.get(id)).filter((h) => h && h.account && h.can);
+    const to = await picked(acc, m.to);
+    if (!from.length || !to.length) return;
+    const steps = [];
+    const said = [];
+    let bad = false;
+    const value = await quiet(fileOf(acc));
+    const list = from.map((h) => pf.takeHook(value, h.at)).filter(Boolean);
+    if (list.length < from.length) return void say(acc, 'error', 'A hook changed in the meantime, so nothing was copied.');
+    for (const a of to) {
+      let added = 0;
+      try {
+        const step = await edits.write(a, ['hooks'], (v) => {
+          let next = v;
+          for (const h of list) {
+            const more = pf.withHook(next, h);
+            if (more) added++;
+            next = more || next;
+          }
+          return added ? next : null;
+        });
+        if (step) steps.push(step);
+        said.push(step ? `Copied ${plural(added, 'hook')} to ${a.label}.` : `${a.label} already has ${from.length === 1 ? 'this hook' : 'these hooks'}.`);
+      } catch (e) {
+        bad = true;
+        said.push(`${a.label}: ${edits.whyNot(e, "the hooks couldn't be copied.")}`);
+      }
+    }
+    say(acc, bad ? 'error' : 'ok', said.join(' '), steps.length ? steps : undefined);
+  }
+
+  /** Copies agents of the account to other accounts; never over a file, or beside an agent with the same name. */
+  async function copyAgents(acc, m) {
+    const from = (Array.isArray(m.keys) ? m.keys : []).map((k) => agentsAt.get(k)).filter((a) => a && !a.project && a.copy);
+    const to = await picked(acc, m.to);
+    if (!from.length || !to.length) return;
+    const said = [];
+    let bad = false;
+    for (const a of to) {
+      const dir = path.join(a.folder, 'agents');
+      const names = (await pf.agentsIn(dir)).map((x) => x.name);
+      const has = [];
+      let added = 0;
+      for (const x of from) {
+        if (names.includes(x.name)) {
+          has.push(x.name);
+          continue;
+        }
+        try {
+          await fs.promises.mkdir(dir, { recursive: true });
+          await fs.promises.copyFile(x.file, path.join(dir, path.basename(x.file)), fs.constants.COPYFILE_EXCL);
+          added++;
+        } catch (e) {
+          if (e.code === 'EEXIST') has.push(path.basename(x.file));
+          else {
+            bad = true;
+            said.push(`${x.name} couldn't be copied to ${a.label}.`);
+          }
+        }
+      }
+      if (added) said.push(`Copied ${plural(added, 'agent')} to ${a.label}.`);
+      if (has.length) said.push(`${a.label} already has ${has.join(', ')}, so ${has.length === 1 ? 'it was' : 'they were'} left as ${has.length === 1 ? 'it is' : 'they are'}.`);
+    }
+    say(acc, bad ? 'error' : 'ok', said.join(' '));
+  }
+
   async function switchAgent(acc, m, on) {
     const a = agentsAt.get(m.key);
     if (!a || !a.can) return;
@@ -569,6 +693,16 @@ function createRulesSection({ host, watchMs = 2000 }) {
           return create(acc, m.project === true);
         case 'rules:hook-remove':
           await removeHook(acc, m);
+          break;
+        case 'rules:hook-off':
+        case 'rules:hook-on':
+          await switchHook(acc, m, m.type === 'rules:hook-on');
+          break;
+        case 'rules:copy-hooks':
+          await copyHooks(acc, m);
+          break;
+        case 'rules:copy-agents':
+          await copyAgents(acc, m);
           break;
         case 'rules:agent-off':
         case 'rules:agent-on':

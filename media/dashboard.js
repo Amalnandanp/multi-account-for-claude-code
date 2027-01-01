@@ -312,6 +312,20 @@
     }
   });
 
+  // Arrow keys, Home and End move between the tabs of a section.
+  document.addEventListener('keydown', (e) => {
+    const tab = e.target && e.target.closest && e.target.closest('[role="tab"]');
+    if (!tab || e.altKey || e.ctrlKey || e.metaKey || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+    const all = [...tab.closest('[role="tablist"]').querySelectorAll('[role="tab"]')];
+    const i = all.indexOf(tab);
+    const next = all[e.key === 'Home' ? 0 : e.key === 'End' ? all.length - 1 : (i + (e.key === 'ArrowRight' ? 1 : -1) + all.length) % all.length];
+    e.preventDefault();
+    const { act, id } = next.dataset;
+    next.click();
+    // The click may have drawn the tabs again.
+    const now = [...app.querySelectorAll('[role="tab"]')].find((x) => x.dataset.act === act && x.dataset.id === id);
+    if (now) now.focus();
+  });
   document.addEventListener('keydown', (e) => {
     if (!menuOpen) return;
     if (e.key === 'Escape') return closeMenu(true);

@@ -1078,7 +1078,10 @@ button.cs-setup-btn { cursor: pointer; }
 .ri .cs-rules-list li { display: block; padding: 3px 4px 3px 8px; }
 .ri .cs-rules-list li.ri-risky { padding-bottom: 6px; }
 .ri-line { display: flex; align-items: center; gap: 8px; min-height: 20px; }
-.ri-rule { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ri-rule { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: 2px 8px; min-width: 0; overflow-wrap: anywhere; }
+.ri-first { border-bottom: 1px solid var(--line); }
+.ri-first .ri-ideas-head { border-top: 0; }
+.ri-sides { display: none; }
 .ri-why { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; padding-right: 8px; }
 .ri-why p { flex: 1 0 100%; }
 .ri-why .link, .ri-line .link { font-size: 11px; }
@@ -1089,7 +1092,7 @@ button.cs-setup-btn { cursor: pointer; }
 .ri-more { padding: 8px 14px; }
 .ri-ideas-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px 2px; border-top: 1px solid var(--line); }
 .ri-ideas-head h4 { margin: 0; color: var(--muted); font-size: 11px; font-weight: 600; }
-.ri-tocheck { margin-left: 6px; color: var(--full-warm); font-size: 11px; font-weight: 400; }
+.ri-tocheck { margin-left: 6px; color: var(--full-warm); font-size: 11px; font-weight: 400; white-space: nowrap; }
 .ri-none { padding: 14px; color: var(--muted); font-size: 12px; line-height: 18px; }
 .ri-none p { margin: 0; }
 .ri-none b { color: var(--ink); font-weight: 500; }
@@ -1101,7 +1104,17 @@ div.cs-card-head h3 { display: flex; flex: 1; align-items: center; gap: 8px; min
 .ri-pick { display: grid; gap: 6px; }
 .ri-tick { flex: 1; min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
 .sk-cf-row.off { color: var(--muted); cursor: default; }
+@media (max-width: 900px) {
+  .ri-sides { display: flex; gap: 4px; margin: 4px 24px 0; padding: 3px; border: 1px solid var(--line); border-radius: 8px; }
+  .ri-side { display: flex; flex: 1; align-items: center; justify-content: center; gap: 4px; min-width: 0; padding: 4px 8px; border: 0; border-radius: 6px; background: none; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; }
+  .ri-side > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ri-side.on { background: color-mix(in srgb, var(--lilac) 18%, transparent); color: var(--ink); font-weight: 500; }
+  .ri-side:focus-visible { outline: 1px solid var(--vscode-focusBorder, var(--lilac)); outline-offset: 1px; }
+  .ri .cs-cols.one-a > [data-key="project"], .ri .cs-cols.one-p > [data-key="account"] { display: none; }
+}
 @media (max-width: 640px) {
+  .ri-sides { margin-right: 16px; margin-left: 16px; }
+  .ri .sk-tabs { flex-wrap: wrap; }
   .ri-says, .ri .ri-off { padding-right: 16px; padding-left: 16px; }
 }
 
