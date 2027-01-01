@@ -583,6 +583,8 @@ const put = (rel, data) => {
     // A side without anything stays in the list, as a box that says so, with the button that adds to it.
     const half = { ...good, project: bare(good.project) };
     assert(/data-key="none-p"[^]*No rules yet[^]*data-act="ri-add" data-id="p"/.test(draw(half)) && !/data-key="none-a"/.test(draw(half)));
+    const addsOf = (h) => [...h.matchAll(/data-act="ri-add" data-id="(\w)"/g)].map((m) => m[1]);
+    assert(addsOf(draw(half)).join('') === 'ap' && /class="ri-group">(?:(?!<\/div>)[^])*data-act="ri-add" data-id="a"/.test(draw(half)), 'with rules there, the button is on the group line');
     click('add', 'p');
     assert(/data-act="ri-where" data-id="p" aria-pressed="true"/.test(draw(half)));
     click('add-no');
@@ -616,9 +618,9 @@ const put = (rel, data) => {
     click('remove', 'a:deny:1');
     click('off-yes');
     assert.deepStrictEqual(posted.splice(0), [{ type: 'rules:remove', project: false, list: 'deny', rule: 'Read(.env)' }]);
-    assert(/start in the default mode\./.test(draw(good)) && /data-act="nav" data-id="claude"/.test(draw(good)));
-    assert(/ri-off cs-warn[^]*Bypass permissions/.test(draw({ ...good, start: { mode: 'bypassPermissions', by: 'account', panel: '' } })));
-    assert(/panel starts in Bypass permissions/.test(draw({ ...good, start: { mode: 'plan', by: 'account', panel: 'bypassPermissions' } })) && /start in &#60;i&#62;/.test(draw({ ...good, start: { mode: '<i>', by: '', panel: '' } })));
+    const begins = (mode, panel, by = 'account') => (/data-key="start">([^<]*)/.exec(draw({ ...good, start: { mode, by, panel } })) || [])[1];
+    assert.deepStrictEqual([begins('', ''), begins('plan', 'acceptEdits'), begins('plan', 'bypassPermissions', 'org')], [undefined, undefined, undefined], 'no line about the starting mode');
+    assert(/^New chats start in Bypass/.test(begins('bypassPermissions', '')) && /^New chats in the Claude Code panel start in Bypass/.test(begins('plan', 'bypassPermissions')), 'unless rules hardly count in it');
     assert(/so your team can get these rules too/.test(draw({ ...good, project: { ...good.project, git: 'tracked' } })));
   }
   {

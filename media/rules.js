@@ -14,7 +14,7 @@
   // Id, name, what its info icon explains (one paragraph each), icon.
   const TABS = [
     ['docs', 'Instructions', ['Your notes for Claude: how to run the tests, how you like the code, what to leave alone. Claude reads them before it starts, so you don\'t have to repeat yourself.', 'They guide Claude, but they block nothing. To stop Claude from doing something, use Permissions.'], 'book'],
-    ['rules', 'Permissions', ['What Claude may do without asking, what it must ask about first, and what it may never do. Claude Code enforces these.', 'The account\'s and the project\'s rules count together: Never beats Always ask, and both beat Always allowed.', 'Only common risks are marked, so a rule without a mark can still be risky.'], 'shield'],
+    ['rules', 'Permissions', ['What Claude may do without asking, what it must ask about first, and what it may never do. Claude Code enforces these.', 'The account\'s and the project\'s rules count together: Never beats Always ask, and both beat Always allowed. Anything without a rule follows the mode a chat starts in, which you set in Claude settings.', 'Only common risks are marked, so a rule without a mark can still be risky.'], 'shield'],
     ['hooks', 'Hooks', ['Commands that Claude Code runs by itself at certain moments, such as formatting a file after each edit. Some can stop an action.', 'Hooks from plugins and skills aren\'t listed here, and neither are Git\'s own hooks.'], 'terminal'],
     ['agents', 'Agents', ['Helpers that Claude can hand a job to, such as reviewing code. Each has its own instructions and can use its own model. To use one, ask Claude for it by name.', 'When two have the same name, the project\'s is used. Claude Code\'s own agents and agents from plugins aren\'t listed here.'], 'accounts'],
   ];
@@ -74,7 +74,7 @@
     const one = ([id, label, says]) => `<span class="ri-tab" role="presentation"><button type="button" class="sk-tab${ui.tab === id ? ' on' : ''}" role="tab" data-act="ri-tab" data-id="${id}" aria-selected="${ui.tab === id}">${label}${count(d, id) ? `<span class="sk-tab-count">${count(d, id)}</span>` : ''}${id === 'rules' && risks ? `<span class="ri-tocheck">${risks} to check</span>` : ''}</button>${info(label, says, v)}</span>`;
     return `<div class="sk-tabs" role="tablist" aria-label="Rules and instructions views">${TABS.map(one).join('')}</div>`;
   }
-  const openButton = (key, name, v) => `<button type="button" class="btn ghost" data-act="ri-open" data-id="${v.esc(key)}" aria-label="Open ${v.esc(name)}">${v.icon('open-external', 'xs')}Open</button>`;
+  const openButton = (key, name, v) => `<button type="button" class="btn ghost" data-act="ri-open" data-id="${v.esc(key)}" aria-label="Open ${v.esc(name)}">Open</button>`;
   const markOf = (text, tone, v) => `<span class="ri-mark ${tone}">${tone === 'harm' || tone === 'wide' ? v.icon('alert', 'xs') : ''}${text}</span>`;
   /** One line of a list of ideas: a name, a sentence, and its button. */
   const row = (key, name, about, right) => `<div class="cs-row ri-row" data-key="${key}"><div class="ri-text"><h4>${name}</h4>${about}</div><div class="cs-control">${right}</div></div>`;
@@ -209,25 +209,12 @@
   const badFiles = (side, v) => (side.bad || []).map((f) => `<p class="ri-fail err-text">${v.esc(`${f.name} ${f.why}`)} <button type="button" class="link" data-act="ri-open" data-id="${v.esc(f.key)}">Open ${v.esc(f.name)}</button></p>`).join('');
   const failed = (d, v) => `<p class="ri-fail err-text">${v.esc(d.failed)} <button type="button" class="link" data-act="ri-open" data-id="${v.esc(d.settingsKey)}">Open the settings file</button></p>`;
   const GIT = { ignored: ' Git ignores that file.', open: ' When you add one there, Git is told to ignore that file.' };
-  const MODES = {
-    '': ['the default mode', 'In recent versions that is Auto: a safety check decides about most things, and Claude seldom asks you.'],
-    default: ['Manual', 'Claude asks before edits and most commands.'],
-    acceptEdits: ['Accept edits', 'Claude edits files in the project without asking.'],
-    plan: ['Plan', 'Claude only reads and plans until you say go.'],
-    auto: ['Auto', 'A safety check decides about most things, and Claude seldom asks you.'],
-    dontAsk: ["Don't ask", 'Claude never asks. What would need a question is refused, unless it is under Always allowed.'],
-    bypassPermissions: ['Bypass permissions', 'Claude does nearly everything without asking, also what isn\'t under Always allowed. Never still counts.'],
-  };
-  const modeOf = (m) => (Object.prototype.hasOwnProperty.call(MODES, m) ? MODES[m] : [m, '']);
-  /** The mode new chats start in, since it decides what happens to everything without a rule. */
-  function starts(d, v) {
+  /** Only the mode in which rules hardly count is worth a line; for the rest, see the info icon and Claude settings. */
+  function starts(d) {
     const s = d.start;
-    if (!s) return '';
-    const [name, what] = modeOf(s.mode);
-    const by = { org: ', set by your organization', project: ', set by this project' }[s.by] || '';
-    const panel = s.panel && s.panel !== (s.mode || ' ') && s.by !== 'org' ? ` The Claude Code panel starts in ${modeOf(s.panel)[0]}, as set in VS Code.${s.panel === 'bypassPermissions' ? ` ${MODES.bypassPermissions[1]}` : ''}` : '';
-    const bad = s.mode === 'bypassPermissions' || (panel && s.panel === 'bypassPermissions');
-    return `<p class="ri-off ${bad ? 'cs-warn' : 'cs-hint'}" data-key="start"><b>Everything without a rule:</b> new chats start in ${v.esc(name)}${by}. ${what}${v.esc(panel)} <button type="button" class="link" data-act="nav" data-id="claude">Change in Claude settings</button></p>`;
+    const panel = s && s.by !== 'org' && s.panel === 'bypassPermissions';
+    if (!s || (s.mode !== 'bypassPermissions' && !panel)) return '';
+    return `<p class="cs-warn" data-key="start">New chats${s.mode === 'bypassPermissions' ? '' : ' in the Claude Code panel'} start in Bypass permissions, so Claude does nearly everything without asking. Never still counts. <button type="button" class="link" data-act="nav" data-id="claude">Change in Claude settings</button></p>`;
   }
   /** The side something new is for: the one picked, else the one the filter shows. */
   const whereTo = (d) => (d.project && (ui.where || (ui.from === 'p' ? 'p' : 'a')) === 'p' ? 'p' : 'a');
@@ -366,8 +353,7 @@
   function toolbar(d, all, v) {
     const chip = (id, label, n, tone = '') => `<button type="button" class="sk-chip${ui.from === id ? ' on' : ''}" data-act="ri-from" data-id="${id}" aria-pressed="${ui.from === id}">${v.esc(label)}<span class="sk-chip-n${tone}">${n}</span></button>`;
     const chips = filtersOf(all).map(([id, n]) => chip(id, { all: 'All', a: v.account.label, p: d.project && d.project.name, check: 'To check' }[id], n, id === 'check' ? ' ri-warm' : '')).join('');
-    const add = canAdd(d) ? `<button type="button" class="btn" data-act="ri-${ui.tab === 'rules' ? 'add' : 'ideas'}">${v.icon('add', 'xs')}Add ${{ rules: 'a rule', hooks: 'a hook', agents: 'an agent' }[ui.tab]}</button>` : '';
-    const buttons = copyButton(d, ui.tab) + add;
+    const buttons = copyButton(d, ui.tab);
     return chips || buttons ? `<div class="sk-toolbar">${chips && `<div class="sk-chips" role="group" aria-label="Show">${chips}</div>`}${buttons && `<div class="sk-filters">${buttons}</div>`}</div>` : '';
   }
   /** A dashed box where something could be, with the button that makes it. */
@@ -405,8 +391,12 @@
       const bad = !files ? '' : project ? badFiles(side, v) : d.failed ? failed(d, v) : '';
       const open = isOpen(s);
       const [none, forAccount, forProject, add] = NONE[tab];
-      const empty = rows.length || bad ? '' : missing(`none-${s}`, none, project ? forProject : forAccount, add && canAdd(d) ? `<button type="button" class="btn ghost" data-act="ri-${tab === 'rules' ? 'add' : 'ideas'}" data-id="${s}">${icon('add', 'xs')}${add}</button>` : '');
-      return `<tbody data-key="g-${s}"><tr><th class="sk-group-head" scope="rowgroup"><div class="ri-group"><button type="button" class="sk-group-btn" data-act="ri-group" data-id="${s}" aria-expanded="${open}"><span>${icon('chevron-right', 'xs')}</span><span>${esc(project ? d.project.name : v.account.label)}</span><span class="sk-chip-n">${rows.filter((x) => !x.button).length}</span></button></div></th></tr>${open ? (bad ? wide(bad) : '') + rows.map((x) => item(x, v)).join('') + empty : ''}</tbody>`;
+      const name = project ? d.project.name : v.account.label;
+      const adds = add && canAdd(d) ? `<button type="button" class="btn ghost" data-act="ri-${tab === 'rules' ? 'add' : 'ideas'}" data-id="${s}" aria-label="${esc(`${add} for ${name}`)}">${icon('add', 'xs')}${add}</button>` : '';
+      // In the dashed box while there is nothing, else on the group's line.
+      const nothing = !rows.length && !bad;
+      const empty = nothing ? missing(`none-${s}`, none, project ? forProject : forAccount, adds) : '';
+      return `<tbody data-key="g-${s}"><tr><th class="sk-group-head" scope="rowgroup"><div class="ri-group"><button type="button" class="sk-group-btn" data-act="ri-group" data-id="${s}" aria-expanded="${open}"><span>${icon('chevron-right', 'xs')}</span><span>${esc(name)}</span><span class="sk-chip-n">${rows.filter((x) => !x.button).length}</span></button>${nothing ? '' : adds}</div></th></tr>${open ? (bad ? wide(bad) : '') + rows.map((x) => item(x, v)).join('') + empty : ''}</tbody>`;
     };
     const table = `<table class="sk-table ri-table" aria-label="${TABS.find(([id]) => id === tab)[1]}">${sidesOf(d).map(group).join('')}</table>`;
     if (tab === 'rules') return table + (ui.first || !items.length ? first(d, v) : '');
@@ -430,7 +420,7 @@
     const more = id === 'docs' && d.excludes ? '<p>A setting here (claudeMdExcludes) tells Claude to skip some instruction files. Those still show as read.</p>' : '';
     const files = id === 'rules' && p && p.git === 'tracked' ? '<p class="cs-warn">Git already has this project\'s settings.local.json, so your team can get these rules too.</p>' : '';
     const none = p ? '' : `<p>${d.homeOpen ? 'The home folder isn\'t a project.' : 'No project is open.'} Open a folder to see its instructions, permissions, hooks and agents here too.</p>`;
-    const all = none + more + files;
+    const all = none + more + files + (id === 'rules' ? starts(d) : '');
     return all && `<div class="ri-foot">${all}</div>`;
   }
 
@@ -449,7 +439,6 @@
     }
     const [id, title] = TABS.find(([t]) => t === ui.tab);
     const off = id === 'hooks' && d.hooksOff ? `<p class="ri-off cs-warn">${d.hooksOff === 'org' ? 'Your organization allows only its own hooks, so the others here don\'t run.' : `Hooks are turned off in a settings file (disableAllHooks), so these don\'t run.${d.orgHooksRun ? ' Your organization\'s still run.' : ''}`}</p>` : id === 'rules' && d.orgRulesOnly ? '<p class="ri-off cs-warn">Your organization allows only its own rules, so the others here may not count.</p>' : '';
-    const top = off + (id === 'rules' ? starts(d, v) : '');
     const all = itemsOf(d, v);
     // A filter whose last entry is gone would leave an empty list behind.
     if (!filtersOf(all).some(([x]) => x === ui.from)) ui.from = 'all';
@@ -460,7 +449,7 @@
       <div class="sk sk-on-all cs ri" data-scroll="ri-page">
         ${tabs(d, v)}
         ${note(ui.refused && ui.adding ? null : d.note, v)}
-        ${top ? `<div class="ri-top" data-key="top-${id}">${top}</div>` : ''}
+        ${off ? `<div class="ri-top" data-key="top-${id}">${off}</div>` : ''}
         ${toolbar(d, all, v)}
         <div class="sk-split${picked ? '' : ' no-details'}" role="tabpanel" data-key="${id}" aria-label="${title}">
           <div class="sk-list"><div class="sk-table-wrap" data-scroll="ri-list">${list(d, items, v)}${foot(d, id)}</div></div>
