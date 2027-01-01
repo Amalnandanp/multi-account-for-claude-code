@@ -3,7 +3,7 @@
 // a filter for either, and the details of the one that is picked. Laid out with the Skills section's styles. Data comes from src/rules-section.js;
 // buttons send { type: 'rules:open', key }, { type: 'rules:add', list, kind, text },
 // { type: 'rules:copy', lists, to }, { type: 'rules:copy-doc', to }, { type: 'rules:create', project },
-// { type: 'rules:audit', key },
+// { type: 'rules:audit' | 'rules:reveal' | 'rules:doc-remove', key },
 // { type: 'rules:hook', project, idea }, { type: 'rules:agent', project, idea },
 // { type: 'rules:hook-remove' | 'rules:hook-off' | 'rules:hook-on', id }, { type: 'rules:copy-hooks', ids, to }, { type: 'rules:copy-agents', keys, to },
 // { type: 'rules:agent-off' | 'rules:agent-on' | 'rules:agent-remove', key },
@@ -74,7 +74,7 @@
     const one = ([id, label, says]) => `<span class="ri-tab" role="presentation"><button type="button" class="sk-tab${ui.tab === id ? ' on' : ''}" role="tab" data-act="ri-tab" data-id="${id}" aria-selected="${ui.tab === id}">${label}${count(d, id) ? `<span class="sk-tab-count">${count(d, id)}</span>` : ''}${id === 'rules' && risks ? `<span class="ri-tocheck">${risks} to check</span>` : ''}</button>${info(label, says, v)}</span>`;
     return `<div class="sk-tabs" role="tablist" aria-label="Rules and instructions views">${TABS.map(one).join('')}</div>`;
   }
-  const openButton = (key, name, v, label) => `<button type="button" class="btn ghost" data-act="ri-open" data-id="${v.esc(key)}" aria-label="Open ${v.esc(name)}">${label || 'Open'}</button>`;
+  const openButton = (key, name, v) => `<button type="button" class="btn ghost" data-act="ri-open" data-id="${v.esc(key)}" aria-label="Open ${v.esc(name)}">${v.icon('open-external', 'xs')}Open</button>`;
   const markOf = (text, tone, v) => `<span class="ri-mark ${tone}">${tone === 'harm' || tone === 'wide' ? v.icon('alert', 'xs') : ''}${text}</span>`;
   /** One line of a list of ideas: a name, a sentence, and its button. */
   const row = (key, name, about, right) => `<div class="cs-row ri-row" data-key="${key}"><div class="ri-text"><h4>${name}</h4>${about}</div><div class="cs-control">${right}</div></div>`;
@@ -113,7 +113,9 @@
           text: what,
           says: callout(long, v, 'warn'),
           facts: [['Length', plural(f.lines, 'line')], ['Used in', f.org ? 'Every project' : usedIn(d, project, v)], ['Folder', f.from ? esc(`${f.from} (above the open folder)`) : ''], ['Also loads', f.imports ? plural(f.imports, 'more file') : '']],
-          btns: [shorten, audit, openButton(f.key, f.name, v)],
+          btns: [shorten, audit, openButton(f.key, f.name, v),
+            d.canShow ? `<button type="button" class="btn ghost" data-act="ri-reveal" data-id="${esc(f.key)}" aria-label="Show the folder of ${esc(f.name)}">${v.icon('folder', 'xs')}Show</button>` : '',
+            d.canTrash && !f.org ? `<button type="button" class="btn ghost sk-delete" data-act="ri-doc-remove" data-id="${esc(f.key)}" aria-label="Delete ${esc(f.name)}">${v.icon('trash', 'xs')}Delete</button>` : ''],
           quick: shorten + audit + openButton(f.key, f.name, v),
         };
       }));
@@ -135,7 +137,7 @@
         text: '',
         says: callout(x.instead ? `Claude Code checks files with Read and Edit rules only, so this one ${l.id === 'deny' ? 'protects nothing' : 'does nothing'}.` : '', v, 'warn') + callout(x.risk ? esc(x.why) : '', v, open ? 'warn' : '') + callout(x.instead ? '' : limits(l.id, x, d, s), v),
         facts: [['List', listPick({ list: l.id, org: x.org, key: `${s}:${x.rule}`, name: x.text }, v)], ['Used in', x.org ? 'Every project' : usedIn(d, project, v)], ['Rule', `<code>${esc(x.rule)}</code>`], ['Saved in', x.org ? "Your organization's settings" : esc((file || {}).name || '')]],
-        btns: [x.instead && !x.org ? act('fix', `Use ${esc(x.instead)}`, true) : '', open && x.canAsk ? act('ask', 'Ask each time', true) : '', open ? act('keep', 'Keep it') : '', x.kept ? act('check', 'Check again') : '', file ? openButton(file.key, file.name, v, 'Open file') : '', x.org ? '' : `<button type="button" class="btn ghost sk-delete" data-act="ri-remove" data-id="${id}" aria-label="Remove: ${esc(x.text)}">${v.icon('trash', 'xs')}Remove</button>`],
+        btns: [x.instead && !x.org ? act('fix', `Use ${esc(x.instead)}`, true) : '', open && x.canAsk ? act('ask', 'Ask each time', true) : '', open ? act('keep', 'Keep it') : '', x.kept ? act('check', 'Check again') : '', file ? openButton(file.key, file.name, v) : '', x.org ? '' : `<button type="button" class="btn ghost sk-delete" data-act="ri-remove" data-id="${id}" aria-label="Remove: ${esc(x.text)}">${v.icon('trash', 'xs')}Remove</button>`],
         quick: `${file ? openButton(file.key, file.name, v) : ''}${remove}`,
       };
     })));
@@ -161,7 +163,7 @@
         text: h.does ? esc(`${h.does}.`) : '',
         says: callout(h.canStop ? 'It can stop Claude from going on.' : '', v),
         facts: [['Used in', h.org ? 'Every project' : usedIn(d, project, v)], ['Limited to', esc(only)], ['Runs', `<code>${esc(h.runs.replace(/^Runs: /, ''))}</code>`]],
-        btns: [power, openButton(h.key, 'the file with this hook', v, 'Open file'), remove],
+        btns: [power, openButton(h.key, 'the file with this hook', v), remove],
       };
     }));
   }
@@ -287,13 +289,14 @@
       </dialog>`;
   }
 
-  /** Asked before an agent's file goes to the Trash. */
+  /** Asked before an agent's or an instruction file goes to the Trash. */
   function goneBox(v) {
     const g = ui.gone;
     if (!g) return '';
+    const what = !g.doc ? "The agent's file goes to the Trash." : `The file goes to the Trash${g.read ? `, and Claude no longer reads it ${g.project ? 'in this project' : 'with this account'}` : ''}.${g.from ? ` It is in ${v.esc(g.from)}, above the open folder, so other folders there lose it too.` : ''}${g.agents ? ' Other coding tools may read it too.' : ''}`;
     return `<dialog class="sk-dialog sk-confirm" role="alertdialog" data-own="ask" data-key="gone" aria-labelledby="ri-gone-t" aria-describedby="ri-gone-d">
         <h2 id="ri-gone-t">Delete ${v.esc(g.name)}?</h2>
-        <p id="ri-gone-d">The agent's file goes to the Trash.${g.project ? ' If your team shares it, it is gone for them too when you commit the change.' : ''} To stop using it for now, turn it off instead.</p>
+        <p id="ri-gone-d">${what}${g.project ? ' If your team shares it, it is gone for them too when you commit the change.' : ''}${g.doc ? '' : ' To stop using it for now, turn it off instead.'}</p>
         <div class="btns sk-dialog-btns"><button type="button" class="btn ghost" data-act="ri-gone-no" data-cancel>Cancel</button><button type="button" class="btn remove" data-act="ri-gone-yes">Delete</button></div>
       </dialog>`;
   }
@@ -577,13 +580,21 @@
         if (a) ui.gone = { key: id, name: a.name, project: !!inProject };
         return update();
       }
+      case 'doc-remove': {
+        const inProject = ((view.data.project || {}).docs || []).find((x) => x.key === id);
+        const f = inProject || view.data.account.docs.find((x) => x.key === id);
+        if (f) ui.gone = { doc: true, key: id, name: f.name, project: !!inProject, read: f.read !== 'no', from: f.from, agents: f.kind === 'agents' };
+        return update();
+      }
+      case 'reveal':
+        return view.post({ type: 'rules:reveal', key: id });
       case 'gone-no':
         ui.gone = null;
         return update();
       case 'gone-yes': {
         const g = ui.gone;
         ui.gone = null;
-        if (g) view.post({ type: 'rules:agent-remove', key: g.key });
+        if (g) view.post({ type: g.doc ? 'rules:doc-remove' : 'rules:agent-remove', key: g.key });
         return update();
       }
       case 'hook':

@@ -19,7 +19,8 @@
 //   rules:hook-off, rules:hook-on { id }   moves a hook of the person's own file to PAUSED_FILE and back, with Undo
 //   rules:copy-hooks { ids, to }, rules:copy-agents { keys, to }   adds the account's hooks or agents to other accounts
 //   rules:agent-off, rules:agent-on { key }   a rule Agent(name) under Never, or that rule taken out again
-//   rules:agent-remove { key }      an agent's file to the Trash
+//   rules:agent-remove, rules:doc-remove { key }   an agent's or an instruction file to the Trash
+//   rules:reveal { key }            shows a file in its folder (Finder, File Explorer)
 //   rules:agent { project, idea }   a chat that makes an agent from AGENT_IDEAS
 //   rules:audit { key }             a chat with Claude Code's own check, /doctor prompt-audit, for one instruction file
 //   rules:shorten { key }           a chat that shortens a long file; both only fill in the request, nothing is sent
@@ -164,6 +165,8 @@ function createRulesSection({ host, watchMs = 2000 }) {
   let long = new Set();
   /** The keys of the files Check with Claude is offered for: the ones Claude reads, except the organization's. */
   let checks = new Set();
+  /** key -> { file, name }: the instruction files that can be deleted, all except the organization's. */
+  let docsAt = new Map();
   /** id -> { file, name, at }: the hooks in the page that can be removed. */
   let hooksAt = new Map();
   /** key -> { file, name, project }: the agents in the page that can be changed. */
@@ -269,6 +272,7 @@ function createRulesSection({ host, watchMs = 2000 }) {
     files = new Map();
     long = new Set();
     checks = new Set();
+    docsAt = new Map();
     hooksAt = new Map();
     agentsAt = new Map();
     const settingsFile = fileOf(acc);
@@ -301,6 +305,7 @@ function createRulesSection({ host, watchMs = 2000 }) {
       if (e.long && !e.org) long.add(key);
       const check = !e.org && e.read !== 'no';
       if (check) checks.add(key);
+      if (!e.org) docsAt.set(key, { file, name: e.name });
       return { ...e, key, canCheck: check };
     };
     // Turned off here: the rule is in a file this page may change without asking.
@@ -324,6 +329,7 @@ function createRulesSection({ host, watchMs = 2000 }) {
       homeOpen: !project && !!host.projectFolder() && path.resolve(host.projectFolder()) === path.resolve(host.home),
       helperModel: !!(value.env && value.env.CLAUDE_CODE_SUBAGENT_MODEL),
       canTrash: typeof host.trash === 'function',
+      canShow: typeof host.reveal === 'function',
       hooksOff: orgHooksOnly ? 'org' : off === true ? 'off' : '',
       settingsKey: keyOf(settingsFile),
       audit: canAudit(host.claudeVersion && host.claudeVersion()),
@@ -516,8 +522,7 @@ function createRulesSection({ host, watchMs = 2000 }) {
     const project = await projectOf(acc);
     return project ? changeProject(acc, on ? project.own : [project.own[project.own.length - 1]], edit, done) : undefined;
   }
-  async function removeAgent(acc, m) {
-    const a = agentsAt.get(m.key);
+  async function toTrash(acc, a) {
     if (!a || typeof host.trash !== 'function') return;
     try {
       await host.trash(a.file);
@@ -648,6 +653,10 @@ function createRulesSection({ host, watchMs = 2000 }) {
           const file = files.get(m.key);
           return file ? host.openFile(file) : undefined;
         }
+        case 'rules:reveal': {
+          const file = files.get(m.key);
+          return file && host.reveal ? host.reveal(file) : undefined;
+        }
         case 'rules:add':
           await add(acc, m);
           break;
@@ -716,7 +725,10 @@ function createRulesSection({ host, watchMs = 2000 }) {
           await switchAgent(acc, m, m.type === 'rules:agent-on');
           break;
         case 'rules:agent-remove':
-          await removeAgent(acc, m);
+          await toTrash(acc, agentsAt.get(m.key));
+          break;
+        case 'rules:doc-remove':
+          await toTrash(acc, docsAt.get(m.key));
           break;
         case 'rules:hook':
           return hook(acc, m);

@@ -3284,6 +3284,7 @@ function activate(context) {
       panelStart: () => (modeSetting() || {}).globalValue || '',
       accounts: () => dashboard.accounts(),
       trash: (file) => vscode.workspace.fs.delete(vscode.Uri.file(file), { useTrash: true }),
+      reveal: (file) => vscode.commands.executeCommand('revealFileInOS', vscode.Uri.file(file)),
       claudeVersion: () => ((vscode.extensions.getExtension(CLAUDE_EXT_ID) || {}).packageJSON || {}).version || '',
       state: context.globalState,
       openFile: (file) => vscode.commands.executeCommand('vscode.open', vscode.Uri.file(file)),

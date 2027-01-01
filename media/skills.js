@@ -821,7 +821,7 @@
       </dialog>`;
     if (u.problems.length) {
       return block('Fix this before you upload', `${u.problems.map((p) => warn(p.label, p.text)).join('')}
-        <div class="btns sk-dialog-btns">${close('Cancel')}<button type="button" class="btn ghost" data-act="skills-open" data-id="${esc(s.key)}">${icon('open-external', 'xs')}Open SKILL.md</button>${s.review ? `<button type="button" class="btn" data-act="skills-review" data-id="${esc(s.key)}">${icon('book', 'xs')}Review</button>` : ''}</div>`);
+        <div class="btns sk-dialog-btns">${close('Cancel')}<button type="button" class="btn ghost" data-act="skills-open" data-id="${esc(s.key)}" aria-label="Open SKILL.md">${icon('open-external', 'xs')}Open</button>${s.review ? `<button type="button" class="btn" data-act="skills-review" data-id="${esc(s.key)}">${icon('book', 'xs')}Review</button>` : ''}</div>`);
     }
     if (u.zip) {
       return block(`${u.zip} is ready`, `<p>It's in ${esc(u.folder)}. On claude.ai, signed in as ${esc(view.account.label)}, choose ${steps} and pick it.</p>
@@ -872,7 +872,7 @@
     }
     const problems = (s.problems || []).map((p) => `<p class="sk-callout ${esc(p.level)}">${icon(LEVEL_ICON[p.level], 'xs')}<span><b>${esc(p.label)}.</b> ${esc(p.text)}</span></p>`).join('');
     const safety = (s.safety || []).map((x) => `<div class="sk-safety${x.off ? ' off' : ''}"><p class="sk-safety-h">${icon('alert', 'xs')}${esc(x.label)}</p><p>${esc(x.text)}</p></div>`).join('');
-    const file = s.kind === 'command' ? 'Open file' : 'Open SKILL.md';
+    const file = s.kind === 'command' ? 'the file' : 'SKILL.md';
     return `
       <aside class="sk-details" aria-label="Details for /${esc(s.name)}">
         <div class="cn-head sk-head"><h2>/${esc(s.name)}</h2><button type="button" class="icon-btn" data-act="skills-close" aria-label="Close details">${icon('close', 'xs')}</button></div>
@@ -881,7 +881,7 @@
         <div class="btns sk-top">
           <span data-tip="${esc(s.chatBlock || (s.chatOn ? `Chats run on ${s.chatOn}. If it doesn't have this skill, you can copy it there or switch accounts.` : '') || `Opens a Claude chat with /${s.name} typed in. Nothing is sent until you send it.`)}" data-tip-wide><button type="button" class="btn" data-act="skills-use" data-id="${esc(s.key)}"${s.chatBlock ? ' disabled' : ''}>${icon('sparkle', 'xs')}Use in chat</button></span>
           ${s.review ? `<span data-tip="${esc(`Opens a Claude chat that reviews this skill: problems, what's missing and what can go. ${s.review === 'edit' ? 'It changes only what you pick.' : ''} Nothing is sent until you send it.`.replace('  ', ' '))}" data-tip-wide><button type="button" class="btn ghost" data-act="skills-review" data-id="${esc(s.key)}">${icon('book', 'xs')}Review</button></span>` : ''}
-          <button type="button" class="btn ghost" data-act="skills-open" data-id="${esc(s.key)}">${icon('open-external', 'xs')}${esc(file)}</button>
+          <button type="button" class="btn ghost" data-act="skills-open" data-id="${esc(s.key)}" data-tip="Opens ${file} in the editor." aria-label="Open ${file}">${icon('open-external', 'xs')}Open</button>
         </div>
         ${useBlock(s, d, esc, icon)}
         <dl class="sk-dl">

@@ -97,8 +97,8 @@ const put = (rel, data) => {
   const acc = { id: 'w', label: 'Work', folder: path.join(tmp, 'acc') };
   const mem = new Map(), opened = [];
   let folder = project, last, bin = false;
-  const trashed = [];
-  const section = createRulesSection({ watchMs: 0, host: { home, managedDir: managed, get trash() { return bin ? async (f) => void trashed.push(f) : undefined; }, projectFolder: () => folder, openFile: (f) => opened.push(f), changed() {}, state: { get: (k) => mem.get(k), update: async (k, v) => void mem.set(k, v) } } });
+  const trashed = [], shown = [];
+  const section = createRulesSection({ watchMs: 0, host: { home, managedDir: managed, get trash() { return bin ? async (f) => void trashed.push(f) : undefined; }, projectFolder: () => folder, openFile: (f) => opened.push(f), reveal: (f) => shown.push(f), changed() {}, state: { get: (k) => mem.get(k), update: async (k, v) => void mem.set(k, v) } } });
   const dash = { load: async () => (last = await section.load(acc)) };
   const say = (m) => section.onMessage(m, acc, dash);
   const saved = () => JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -340,6 +340,14 @@ const put = (rel, data) => {
     await say({ type: 'rules:agent-remove', key: 'x' });
     await say({ type: 'rules:agent-remove', key: ours.key });
     assert.deepStrictEqual([trashed, last.note.text], [[path.join(tmp, 'acc/agents/a/reviewer.md')], 'reviewer is in the Trash.']);
+    const doc = last.account.docs.find((x) => !x.org), company = last.account.docs.find((x) => x.org);
+    for (const key of ['x', last.settingsKey, company && company.key]) await say({ type: 'rules:doc-remove', key });
+    assert.strictEqual(trashed.length, 1, 'only an instruction file of the account or the project');
+    await say({ type: 'rules:doc-remove', key: doc.key });
+    assert.deepStrictEqual([trashed.pop(), last.note.text], [path.join(tmp, 'acc', doc.name), `${doc.name} is in the Trash.`]);
+    await say({ type: 'rules:reveal', key: 'x' });
+    await say({ type: 'rules:reveal', key: doc.key });
+    assert.deepStrictEqual(shown, [path.join(tmp, 'acc', doc.name)]);
     await say({ type: 'rules:add', list: 'allow', project: true, kind: 'own', text: 'Agent(reviewer)' });
     assert(/It is also under Never, and that one wins\.$/.test(last.note.text));
     await say({ type: 'rules:undo', id: last.note.id });
@@ -773,6 +781,12 @@ const put = (rel, data) => {
   click('pick', 'a:docs:0');
   assert(draw(some).split('"ri-audit" data-id="c1"').length === 3 && draw(some).split('"ri-open" data-id="c1"').length === 3, "the row's buttons are in the details too");
   assert(!/ri-group-about|in every project<\/span>/.test(draw(some)));
+  assert(!/ri-doc-remove|ri-reveal/.test(draw({ ...some, canTrash: false, canShow: false })) && /ri-doc-remove/.test(draw({ ...some, canTrash: true })));
+  click('doc-remove', 'c1');
+  assert(!posted.length && /data-key="gone"[^]*goes to the Trash, and Claude no longer reads it with this account\./.test(draw(some)));
+  click('gone-yes');
+  click('reveal', 'c1');
+  assert.deepStrictEqual(posted.splice(0), [{ type: 'rules:doc-remove', key: 'c1' }, { type: 'rules:reveal', key: 'c1' }]);
   click('audit', 'c1');
   assert.deepStrictEqual(posted.splice(0), [{ type: 'rules:audit', key: 'c1' }]);
   const without = { ...more, account: { ...more.account, docs: [], noDoc: true } };

@@ -6,7 +6,7 @@ All notable changes to Account Hub for Claude Code (formerly Account Hub for Cla
 
 ### New features
 - **Rules & instructions**: a new page in the dashboard for what tells Claude how to work. Each of its four tabs has two groups that open and close, one for your account and one for the open project. When one of them has nothing yet, a dashed box says so and has the button to create or add it. Filter by account, project or what to check, and click a row for its details and buttons:
-  - **Instructions**: the `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and extra files Claude reads, how long each one is, and a mark on files that are too long. **Open** shows the file in the editor.
+  - **Instructions**: the `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and extra files Claude reads, how long each one is, and a mark on files that are too long. **Open** shows the file in the editor, **Show** its folder, and **Delete** moves it to the Trash after a question.
   - **Permissions**: what Claude may always do, must ask about, or may never do. The open project's rules show here too, and **Add a rule** works for both, and a drop-down on each rule moves it to another list (a less strict one asks first). **Open** and the bin in its row open its settings file or remove it, after a question. The mode new chats start in shows above them, since it decides about everything without a rule. New project rules are saved in `.claude/settings.local.json`, for you only. An empty list has a few ideas to start with, added with one click.
   - **Hooks**: the commands Claude Code runs by itself, when, and what they do in plain words. Ideas to start with, such as a notification when Claude needs you, have a **Create with Claude** button that opens a chat with the request filled in. You can turn one hook off and on again, or remove it, with **Undo**.
   - **Agents**: the helpers Claude can hand a job to, with their model and tools, and a note when one edits without asking or has its own hooks or connectors. New ones start from an idea, such as reviewing your changes, with **Create with Claude**. You can turn an agent off and on, or delete it, which moves its file to the Trash.
@@ -23,6 +23,7 @@ All notable changes to Account Hub for Claude Code (formerly Account Hub for Cla
 - The permission rules moved from **Claude settings** to **Rules & instructions**. **Claude settings** says how many there are and links to them.
 - The arrow keys move between the tabs of every dashboard page.
 - In **Skills**, **Connectors**, **Plugins** and **Rules & instructions**, a filter that would show the same list as All is left out. When everything comes from one source, there are no source filters.
+- The button that opens a file looks the same on every dashboard page: **Open**, with the same icon. In **Skills** it was called **Open SKILL.md**.
 - In a Git worktree, the dashboard shows the project's name instead of the worktree folder's, which is often the branch.
 
 ### Security and privacy
