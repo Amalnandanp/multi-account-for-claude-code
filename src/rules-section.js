@@ -21,7 +21,7 @@
 //   rules:agent-off, rules:agent-on { key }   a rule Agent(name) under Never, or that rule taken out again
 //   rules:agent-remove { key }      an agent's file to the Trash
 //   rules:agent { project, idea }   a chat that makes an agent from AGENT_IDEAS
-//   rules:audit { project }         a chat with Claude Code's own check of instruction files, /doctor prompt-audit
+//   rules:audit { key }             a chat with Claude Code's own check, /doctor prompt-audit, for one instruction file
 //   rules:shorten { key }           a chat that shortens a long file; both only fill in the request, nothing is sent
 //
 // The files are watched while the section shows. Run: npm test
@@ -126,7 +126,7 @@ const shortenPrompt = (file) =>
 
 /**
  * `/doctor prompt-audit` came in Claude Code 2.1.283. Without a path it checks the open project and `~/.claude`, whichever
- * folder the account has, so for an account it names that account's own CLAUDE.md.
+ * folder the account has, so it always gets the path of the one file to check.
  */
 const AUDIT = '/doctor prompt-audit';
 const AUDIT_SINCE = [2, 1, 283];
@@ -161,6 +161,8 @@ function createRulesSection({ host, watchMs = 2000 }) {
   let files = new Map();
   /** The keys of the long files Shorten with Claude is offered for. */
   let long = new Set();
+  /** The keys of the files Check with Claude is offered for: the ones Claude reads, except the organization's. */
+  let checks = new Set();
   /** id -> { file, name, at }: the hooks in the page that can be removed. */
   let hooksAt = new Map();
   /** key -> { file, name, project }: the agents in the page that can be changed. */
@@ -274,6 +276,7 @@ function createRulesSection({ host, watchMs = 2000 }) {
   async function read(acc) {
     files = new Map();
     long = new Set();
+    checks = new Set();
     hooksAt = new Map();
     agentsAt = new Map();
     const settingsFile = fileOf(acc);
@@ -304,7 +307,9 @@ function createRulesSection({ host, watchMs = 2000 }) {
     const doc = ({ file, ...e }) => {
       const key = keyOf(file);
       if (e.long && !e.org) long.add(key);
-      return { ...e, key };
+      const check = !e.org && e.read !== 'no';
+      if (check) checks.add(key);
+      return { ...e, key, canCheck: check };
     };
     // Turned off here: the rule is in a file this page may change without asking.
     const mine = (own) => (own ? theirs.filter((t) => t.own).map((t) => t.value) : [value]).flatMap((v) => cs.rulesOf(v, 'deny'));
@@ -634,10 +639,9 @@ function createRulesSection({ host, watchMs = 2000 }) {
     return host.openChat(agentPrompt(m.idea, tilde(folder, host.home), !!project));
   }
 
-  async function audit(acc, inProject) {
-    if (!canAudit(host.claudeVersion && host.claudeVersion())) return;
-    if (inProject) return (await projectOf(acc)) ? host.openChat(AUDIT) : undefined;
-    const file = path.join(acc.folder, 'CLAUDE.md');
+  async function audit(key) {
+    if (!checks.has(key) || !canAudit(host.claudeVersion && host.claudeVersion())) return;
+    const file = files.get(key);
     return (await isThere(file)) ? host.openChat(`${AUDIT} ${plain(tilde(file, host.home))}`) : host.changed();
   }
 
@@ -727,7 +731,7 @@ function createRulesSection({ host, watchMs = 2000 }) {
         case 'rules:agent':
           return agent(acc, m);
         case 'rules:audit':
-          return audit(acc, m.project === true);
+          return audit(m.key);
         case 'rules:shorten':
           return long.has(m.key) ? host.openChat(shortenPrompt(tilde(files.get(m.key), host.home))) : undefined;
         case 'rules:undo':

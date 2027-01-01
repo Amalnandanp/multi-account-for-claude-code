@@ -451,9 +451,10 @@ const put = (rel, data) => {
     await tell({ type: 'rules:shorten', key: now.account.docs[0].key });
     assert.deepStrictEqual(chats.splice(0), [shortenPrompt('~/one/CLAUDE.md')]);
     assert(/Don't change any file yet/.test(shortenPrompt('x')) && !/\n.*evil/.test(shortenPrompt('a\nevil').split('\n').slice(1).join('\n')) && /a evil/.test(shortenPrompt('a\nevil')), 'a file name cannot add a line');
-    await tell({ type: 'rules:audit', project: false });
-    await tell({ type: 'rules:audit', project: true });
-    assert.deepStrictEqual(chats.splice(0), ['/doctor prompt-audit ~/one/CLAUDE.md'], "the account's own file by name, since the command itself looks in ~/.claude; nothing without a project");
+    for (const key of [undefined, 'x', now.settingsKey]) await tell({ type: 'rules:audit', key });
+    assert(!chats.length, 'only an instruction file on the page');
+    await tell({ type: 'rules:audit', key: now.account.docs[0].key });
+    assert.deepStrictEqual(chats.splice(0), ['/doctor prompt-audit ~/one/CLAUDE.md'], 'the file by name');
     for (const idea of ['x', 'constructor', undefined]) await tell({ type: 'rules:hook', project: false, idea });
     await tell({ type: 'rules:hook', project: true, idea: 'own' });
     await tell({ type: 'rules:agent', project: false, idea: 'constructor' });
@@ -479,11 +480,13 @@ const put = (rel, data) => {
     await tell({ type: 'rules:agent', project: true, idea: 'tests' });
     assert.deepStrictEqual(chats, [hookPrompt('format', '~/one-project/.claude/settings.local.json', true), agentPrompt('tests', '~/one-project/.claude/agents', true)]);
     chats.length = 0;
-    await tell({ type: 'rules:audit', project: false });
-    await tell({ type: 'rules:audit', project: true });
-    assert.deepStrictEqual([chats.splice(0), now.audit], [['/doctor prompt-audit'], true]);
+    fs.mkdirSync(path.join(open, '.claude/rules'), { recursive: true });
+    for (const f of ['CLAUDE.md', 'AGENTS.md', '.claude/CLAUDE.md', '.claude/rules/a.md']) fs.writeFileSync(path.join(open, f), 'Use tabs.\n');
+    await d.load();
+    for (const x of now.project.docs) await tell({ type: 'rules:audit', key: x.key });
+    assert.deepStrictEqual([chats.splice(0).sort(), now.audit], [['.claude/CLAUDE.md', '.claude/rules/a.md', 'CLAUDE.md'].map((f) => `/doctor prompt-audit ~/one-project/${f}`), true], 'each file on its own, not one Claude skips');
     version = '2.1.200';
-    await tell({ type: 'rules:audit', project: true });
+    await tell({ type: 'rules:audit', key: now.project.docs[0].key });
     await d.load();
     assert.deepStrictEqual([chats.length, now.audit], [0, false], 'not for a Claude Code without it');
     console.log('PASS copying only adds, never loosens or replaces; create and shorten only fill in a chat');
@@ -758,11 +761,11 @@ const put = (rel, data) => {
   for (const side of ['a', 'p']) {
     const i = (side === 'a' ? more.account : more.project).docs.findIndex((x) => !x.org);
     click('pick', mains.find((m) => m[1] === `${side}:docs:${i}`)[1]);
-    assert(new RegExp(`data-act="ri-audit" data-id="${side === 'a' ? 'account' : 'project'}"`).test(draw(more)) && !/"ri-audit"/.test(draw({ ...more, audit: false })));
   }
-  click('audit', 'project');
-  click('audit', 'account');
-  assert.deepStrictEqual(posted.splice(0), [{ type: 'rules:audit', project: true }, { type: 'rules:audit', project: false }]);
+  const some = { ...more, audit: true, account: { ...more.account, docs: [{ ...more.account.docs.find((x) => !x.org), key: 'c1', canCheck: true }, { ...more.account.docs.find((x) => !x.org), key: 'c2', canCheck: false }] } };
+  assert(/"ri-audit" data-id="c1"/.test(draw(some)) && !/"ri-audit" data-id="c2"/.test(draw(some)) && !/"ri-audit"/.test(draw({ ...some, audit: false })), 'one button for each file that can be checked');
+  click('audit', 'c1');
+  assert.deepStrictEqual(posted.splice(0), [{ type: 'rules:audit', key: 'c1' }]);
   const without = { ...more, account: { ...more.account, docs: [], noDoc: true } };
   assert(/No CLAUDE\.md yet[^]*data-act="ri-create" data-id="account"/.test(draw(without)) && !/"ri-copy"/.test(draw(without)));
   const longDoc = { ...good.account.docs[1], long: 'lines', key: 'k1' };

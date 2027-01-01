@@ -3,7 +3,7 @@
 // a filter for either, and the details of the one that is picked. Laid out with the Skills section's styles. Data comes from src/rules-section.js;
 // buttons send { type: 'rules:open', key }, { type: 'rules:add', list, kind, text },
 // { type: 'rules:copy', lists, to }, { type: 'rules:copy-doc', to }, { type: 'rules:create', project },
-// { type: 'rules:audit', project },
+// { type: 'rules:audit', key },
 // { type: 'rules:hook', project, idea }, { type: 'rules:agent', project, idea },
 // { type: 'rules:hook-remove' | 'rules:hook-off' | 'rules:hook-on', id }, { type: 'rules:copy-hooks', ids, to }, { type: 'rules:copy-agents', keys, to },
 // { type: 'rules:agent-off' | 'rules:agent-on' | 'rules:agent-remove', key },
@@ -103,6 +103,8 @@
         }[f.kind];
         const long = f.long === 'lines' ? 'Over 200 lines. Claude follows long files less well.' : f.long === 'chars' ? 'Over 40,000 characters. Long files use more of your limit, and Claude follows them less well.' : '';
         const shorten = long && !f.org ? `<button type="button" class="btn" data-act="ri-shorten" data-id="${esc(f.key)}" data-tip="Opens a Claude chat with the request filled in. Nothing is sent or changed yet." data-tip-wide>Shorten with Claude</button>` : '';
+        // Claude Code's own check, /doctor prompt-audit, for this one file.
+        const audit = d.audit && f.canCheck ? `<button type="button" class="btn ghost" data-act="ri-audit" data-id="${esc(f.key)}" aria-label="Check with Claude: ${esc(f.name)}" data-tip="Opens a Claude chat with /doctor prompt-audit filled in for this file. It looks for old instructions, missing files and contradictions. Nothing is sent or changed yet." data-tip-wide>Check with Claude</button>` : '';
         return {
           id: `${s}:docs:${i}`, key: f.key, side: s, org: f.org, name: f.name, sub: '', check: !!long && !f.org,
           col: '',
@@ -112,7 +114,7 @@
           says: callout(long, v, 'warn'),
           facts: [['Length', plural(f.lines, 'line')], ['Used in', f.org ? 'Every project' : usedIn(d, project, v)], ['Folder', f.from ? esc(`${f.from} (above the open folder)`) : ''], ['Also loads', f.imports ? plural(f.imports, 'more file') : '']],
           btns: [],
-          quick: shorten + openButton(f.key, f.name, v),
+          quick: shorten + audit + openButton(f.key, f.name, v),
         };
       }));
     });
@@ -303,13 +305,6 @@
     const some = id === 'hooks' ? !d.failed && d.account.hooks.some((h) => h.canOff) : id === 'agents' ? d.account.agents.some((a) => !a.org && !a.skipped) : id === 'rules' ? !d.failed && d.account.lists.some((l) => own(l).length) : id === 'docs' ? !d.account.noDoc : 0;
     return some && d.others.length ? '<button type="button" class="btn ghost" data-act="ri-copy">Copy to other accounts</button>' : '';
   }
-  /** Claude Code's own check of instruction files (/doctor prompt-audit), for the side that has some. */
-  function auditButton(d, project) {
-    const side = project ? d.project : d.account;
-    if (!d.audit || (project ? !side.docs.length : side.noDoc)) return '';
-    const what = project ? "this project's instruction files, rules, skills and agents, and the ones in ~/.claude," : "this account's CLAUDE.md";
-    return `<button type="button" class="btn ghost" data-act="ri-audit" data-id="${project ? 'project' : 'account'}" data-tip="Opens a Claude chat with /doctor prompt-audit filled in. It checks ${what} for old instructions, missing files and contradictions. Nothing is sent or changed yet." data-tip-wide>Check with Claude</button>`;
-  }
   function copyBox(d, v) {
     const { esc } = v;
     const c = ui.copy;
@@ -404,7 +399,7 @@
       const open = isOpen(s);
       const [none, forAccount, forProject, add] = NONE[tab];
       const empty = rows.length || bad ? '' : missing(`none-${s}`, none, project ? forProject : forAccount, add && canAdd(d) ? `<button type="button" class="btn ghost" data-act="ri-${tab === 'rules' ? 'add' : 'ideas'}" data-id="${s}">${icon('add', 'xs')}${add}</button>` : '');
-      return `<tbody data-key="g-${s}"><tr><th class="sk-group-head" scope="rowgroup"><div class="ri-group"><button type="button" class="sk-group-btn" data-act="ri-group" data-id="${s}" aria-expanded="${open}"><span>${icon('chevron-right', 'xs')}</span><span class="ri-group-i">${icon(project ? 'folder' : 'account', 'xs')}</span><span>${esc(project ? d.project.name : v.account.label)}</span><span class="sk-chip-n">${rows.filter((x) => !x.button).length}</span><span class="ri-group-about">${project ? 'This project only, with any account' : 'Your account, in every project'}</span></button>${tab === 'docs' ? auditButton(d, project) : ''}</div></th></tr>${open ? (bad ? wide(bad) : '') + rows.map((x) => item(x, v)).join('') + empty : ''}</tbody>`;
+      return `<tbody data-key="g-${s}"><tr><th class="sk-group-head" scope="rowgroup"><div class="ri-group"><button type="button" class="sk-group-btn" data-act="ri-group" data-id="${s}" aria-expanded="${open}"><span>${icon('chevron-right', 'xs')}</span><span class="ri-group-i">${icon(project ? 'folder' : 'account', 'xs')}</span><span>${esc(project ? d.project.name : v.account.label)}</span><span class="sk-chip-n">${rows.filter((x) => !x.button).length}</span><span class="ri-group-about">${project ? 'This project only, with any account' : 'Your account, in every project'}</span></button></div></th></tr>${open ? (bad ? wide(bad) : '') + rows.map((x) => item(x, v)).join('') + empty : ''}</tbody>`;
     };
     const table = `<table class="sk-table ri-table" aria-label="${TABS.find(([id]) => id === tab)[1]}">${sidesOf(d).map(group).join('')}</table>`;
     if (tab === 'rules') return table + (ui.first || !items.length ? first(d, v) : '');
@@ -593,7 +588,7 @@
         ui.ideas = false;
         return update();
       case 'audit':
-        return view.post({ type: 'rules:audit', project: id === 'project' });
+        return view.post({ type: 'rules:audit', key: id });
       case 'create':
         return view.post({ type: 'rules:create', project: id === 'project' });
       case 'copy': {
