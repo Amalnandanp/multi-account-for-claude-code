@@ -7,7 +7,7 @@ All notable changes to Account Hub for Claude Code (formerly Account Hub for Cla
 ### New features
 - **Rules & instructions**: a new page in the dashboard for what tells Claude how to work. Your account is on the left and the open project on the right, in four tabs:
   - **Instructions**: the `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and extra files Claude reads, how long each one is, and a mark on files that are too long. **Open** shows the file in the editor.
-  - **Rules**: what Claude may always do, must ask about, or may never do. The open project's rules show here too.
+  - **Rules**: what Claude may always do, must ask about, or may never do. The open project's rules show here too, and you can add, move and remove rules on both sides. New project rules are saved in `.claude/settings.local.json`, for you only.
   - **Hooks**: the commands Claude Code runs by itself, and when.
   - **Agents**: the helpers Claude can hand a job to, with their model and tools.
 - **Copy to other accounts**: copy your rules, or your `CLAUDE.md`, from one account to the others. Rules are only added, with **Undo**, and never make another account less strict about a rule it already has. An account's own `CLAUDE.md` is never replaced.
@@ -20,7 +20,7 @@ All notable changes to Account Hub for Claude Code (formerly Account Hub for Cla
 - The permission rules moved from **Claude settings** to **Rules & instructions**. **Claude settings** says how many there are and links to them.
 
 ### Security and privacy
-- A project's files are only read and opened, never changed. A hook that sends to a website shows only the website's name, because the address can hold a key.
+- A rule in a project's `settings.json`, which a team may share, is changed only after a question. A project's other files are only opened. A hook that sends to a website shows only the website's name, because the address can hold a key.
 
 ## 2.25.0 — 2026-12-31
 

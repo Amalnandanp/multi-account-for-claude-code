@@ -152,7 +152,7 @@ What tells Claude how to work, with your account on one side and the open projec
 - **Check with Claude:** Open a Claude chat with Claude Code's own check, `/doctor prompt-audit`, filled in. It looks for old instructions, missing files and contradictions.
 - **Create or shorten with Claude:** When a `CLAUDE.md` is missing or too long, open a Claude chat with the request filled in. Claude asks before it changes a file.
 
-You change your account's rules on the page. A project's files open in the editor, since a team may share them.
+You change the rules of your account and of the project on the page. New project rules are saved for you only. A rule your team may share is changed only after a question.
 
 **Claude settings**
 

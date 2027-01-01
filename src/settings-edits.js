@@ -20,9 +20,8 @@ function createSettingsEdits({ fileOf }) {
   let noteId = 0;
   const say = (acc, tone, text, undo) => notes.set(acc.id, { id: ++noteId, tone, text, undo });
 
-  /** Changes one account's file with edit(value). Returns what it replaced, for undo, or null when nothing changed. */
-  async function write(acc, keys, edit) {
-    const file = fileOf(acc);
+  /** Changes one settings file with edit(value). Returns what it replaced, for undo, or null when nothing changed. */
+  async function writeFile(file, keys, edit) {
     let step = null;
     const r = await updateSettingsFile(file, (value) => {
       const next = edit(value);
@@ -32,6 +31,7 @@ function createSettingsEdits({ fileOf }) {
     });
     return r.changed ? step : null;
   }
+  const write = (acc, keys, edit) => writeFile(fileOf(acc), keys, edit);
   const whyNot = (e, other) => FAIL[e instanceof SettingsFileError ? e.reason : e.message] || other;
 
   /** The same with a note that says it was done and has Undo. `keys`: the top-level keys it may touch. */
@@ -73,6 +73,7 @@ function createSettingsEdits({ fileOf }) {
   return {
     say,
     write,
+    writeFile,
     whyNot,
     change,
     undo,

@@ -111,8 +111,40 @@ const put = (rel, data) => {
   await say({ type: 'rules:open', key: last.project.files[0].key });
   await say({ type: 'rules:open', key: last.project.docs[0].key });
   assert.deepStrictEqual(opened, [local, path.join(project, 'CLAUDE.md')]);
-  assert.deepStrictEqual([local, path.join(project, '.claude/settings.json')].map((f) => fs.readFileSync(f, 'utf8')), untouched, "the project's files are never changed");
+  assert.deepStrictEqual([local, path.join(project, '.claude/settings.json')].map((f) => fs.readFileSync(f, 'utf8')), untouched, "the project's files stay as they are when the account's rules change");
   const good = last;
+  // ---------- the project's own rules ----------
+  {
+    const team = path.join(project, '.claude/settings.json');
+    const both = () => [local, team].map((f) => JSON.parse(fs.readFileSync(f, 'utf8')).permissions);
+    const was = both();
+    assert.deepStrictEqual(good.project.lists[0].rules.map((r) => !!r.shared), [false, true]);
+    await say({ type: 'rules:add', project: true, list: 'ask', kind: 'command', text: 'npm publish *' });
+    assert.deepStrictEqual([both(), last.note.text], [[{ ...was[0], ask: ['Bash(npm publish *)'] }, was[1]], 'Added to Always ask for shop: Run npm publish *.'], "new rules go to the person's own file");
+    await say({ type: 'rules:undo', id: last.note.id });
+    assert.deepStrictEqual(both(), was);
+    await say({ type: 'rules:add', project: true, list: 'allow', kind: 'command', text: 'npm run build' });
+    assert(/already/.test(last.note.text) && !last.note.undo);
+    await say({ type: 'rules:remove', project: true, list: 'allow', rule: 'Bash(npm run build)' });
+    assert.deepStrictEqual(both().map((p) => p && p.allow), [['Bash(npx *)'], undefined], 'taken out of every file that has it');
+    await say({ type: 'rules:undo', id: last.note.id });
+    assert.deepStrictEqual(both(), was, 'with one Undo');
+    await say({ type: 'rules:add', project: true, list: 'allow', kind: 'command', text: 'git push *' });
+    await say({ type: 'rules:ask', project: true, rule: 'Bash(git push *)' });
+    assert.deepStrictEqual([both()[0].allow, both()[0].ask], [was[0].allow, ['Bash(git push *)']]);
+    await say({ type: 'rules:remove', project: true, list: 'ask', rule: 'Bash(git push *)' });
+    assert.deepStrictEqual(both(), was);
+    const sub = path.join(project, 'app');
+    fs.mkdirSync(sub);
+    folder = sub;
+    await say({ type: 'rules:add', project: true, list: 'deny', kind: 'read', text: '.env' });
+    assert(both()[0].deny.includes('Read(.env)') && !fs.existsSync(path.join(sub, '.claude')), 'a folder inside a repository saves at its top');
+    await say({ type: 'rules:remove', project: true, list: 'deny', rule: 'Read(.env)' });
+    folder = path.join(home, 'fresh');
+    fs.mkdirSync(folder);
+    await say({ type: 'rules:add', project: true, list: 'deny', kind: 'read', text: '.env' });
+    assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(folder, '.claude/settings.local.json'), 'utf8')), { permissions: { deny: ['Read(.env)'] } }, 'a project without rules can get its first one');
+  }
   folder = '';
   await dash.load();
   const alone = last;
@@ -128,7 +160,7 @@ const put = (rel, data) => {
   await say({ type: 'rules:add', list: 'deny', kind: 'command', text: 'x' });
   assert(last.note.tone === 'error' && fs.readFileSync(file, 'utf8') === '{ broken');
   const broken = last;
-  console.log('PASS the section: rules change with Undo, marks can be closed, project files are only read');
+  console.log('PASS the section: rules change with Undo, marks can be closed, a project\'s rules go to the right file');
 
   // ---------- copying, creating and shortening ----------
   {
@@ -218,22 +250,37 @@ const put = (rel, data) => {
   assert(/2 rules to check|3 rules to check/.test(html), 'the Rules tab says there is something to check');
   click('tab', 'rules');
   html = draw(good);
-  assert(/Too wide/.test(html) && /Can do harm/.test(html) && html.match(/data-act="ri-ask"/g).length === 1 && html.match(/data-act="ri-remove"/g).length === 3, 'Ask each time only for a harmful rule, and nothing to remove in a project');
+  assert(/Too wide/.test(html) && /Can do harm/.test(html) && html.match(/data-act="ri-ask"/g).length === 1 && html.match(/data-act="ri-remove"/g).length === 6 && html.match(/data-act="ri-add"/g).length === 6, 'Ask each time only for a harmful rule; both sides can be changed');
   click('ask', 'a:allow:1');
   click('keep', 'p:allow:0');
   click('remove', 'a:allow:0');
   click('remove', 'p:allow:0');
   click('remove', 'a:allow:9');
-  assert.deepStrictEqual(posted.splice(0), [{ type: 'rules:ask', rule: 'Bash(git push *)' }, { type: 'rules:keep', rule: 'Bash(npx *)', project: true }, { type: 'rules:remove', list: 'allow', rule: 'Bash(npm test)' }]);
+  assert.deepStrictEqual(posted.splice(0), [{ type: 'rules:ask', project: false, rule: 'Bash(git push *)' }, { type: 'rules:keep', rule: 'Bash(npx *)', project: true }, { type: 'rules:remove', project: false, list: 'allow', rule: 'Bash(npm test)' }, { type: 'rules:remove', project: true, list: 'allow', rule: 'Bash(npx *)' }]);
+  click('remove', 'p:allow:1');
+  assert(!posted.length && /<dialog[^>]*data-key="team"[^]*Run npm run build is in the project's settings\.json/.test(draw(good)), 'a rule a team may share asks first');
+  click('team-no');
+  assert(!posted.length && !/<dialog/.test(draw(good)));
+  click('remove', 'p:allow:1');
+  click('team-yes');
+  assert.deepStrictEqual(posted.splice(0), [{ type: 'rules:remove', project: true, list: 'allow', rule: 'Bash(npm run build)' }]);
+  const bareProject = { ...good, project: { ...good.project, files: [], lists: good.project.lists.map((l) => ({ ...l, rules: [] })) } };
+  assert(draw(bareProject).match(/data-act="ri-add" data-id="p:/g).length === 3, 'a project without rules can get some');
+  click('add', 'p:ask');
+  handlers.input({ target: { value: 'npm publish', dataset: { act: 'ri-rule', id: 'p:ask' } } });
+  assert(draw(good).match(/class="cs-form"/g).length === 1);
+  click('add-yes', 'p:ask');
+  assert.deepStrictEqual(posted.splice(0), [{ type: 'rules:add', project: true, list: 'ask', kind: 'command', text: 'npm publish' }]);
+  click('add-no', 'p:ask');
   const keptOne = JSON.parse(JSON.stringify(good));
   keptOne.account.lists[0].rules[2].kept = true;
   assert(/Kept by you<\/span><button[^>]*data-act="ri-check"/.test(draw(keptOne)));
-  click('add', 'deny');
-  handlers.input({ target: { value: 'rm -rf *', dataset: { act: 'ri-rule', id: 'deny' } } });
-  click('add-yes', 'deny');
-  assert.deepStrictEqual(posted.splice(0), [{ type: 'rules:add', list: 'deny', kind: 'command', text: 'rm -rf *' }]);
+  click('add', 'a:deny');
+  handlers.input({ target: { value: 'rm -rf *', dataset: { act: 'ri-rule', id: 'a:deny' } } });
+  click('add-yes', 'a:deny');
+  assert.deepStrictEqual(posted.splice(0), [{ type: 'rules:add', project: false, list: 'deny', kind: 'command', text: 'rm -rf *' }]);
   assert(/value="rm -rf \*"/.test(draw({ ...good, note: { id: 98, tone: 'error', text: 'No' } })), 'a refused rule stays in the form');
-  click('add-yes', 'deny');
+  click('add-yes', 'a:deny');
   assert(!/class="cs-form"/.test(draw({ ...good, note: { id: 99, tone: 'ok', text: 'Added' } })));
   assert(/isn&#39;t valid JSON/.test(draw(broken)) && /No project is open/.test(draw(alone)));
   click('tab', 'hooks');

@@ -3,7 +3,7 @@
 // src/rules-section.js; buttons send { type: 'rules:open', key }, { type: 'rules:add', list, kind, text },
 // { type: 'rules:copy', lists, to }, { type: 'rules:copy-doc', to }, { type: 'rules:create', project },
 // { type: 'rules:audit', project },
-// { type: 'rules:shorten', key }, { type: 'rules:remove', list, rule }, { type: 'rules:ask', rule }, { type: 'rules:keep' | 'rules:check', rule, project }
+// { type: 'rules:shorten', key }, { type: 'rules:remove', list, rule, project }, { type: 'rules:ask', rule, project }, { type: 'rules:keep' | 'rules:check', rule, project }
 // or { type: 'rules:undo', id }, never a path.
 (function () {
   'use strict';
@@ -13,8 +13,10 @@
     ['hooks', 'Hooks', 'Commands that Claude Code runs by itself at certain moments. Some can stop an action.', 'terminal'],
     ['agents', 'Agents', 'Helpers that Claude can hand a job to. Each has its own instructions and can use its own model.', 'accounts'],
   ];
+  // team: a change to a rule in the project's shared settings.json, waiting for a yes, { act, list, rule }.
+  // adding: the open form, { at: 'a:deny' (the account's or the project's list), kind, text }.
   // copy: the pop-up that copies to other accounts, { kind: 'rules' | 'docs', lists, to }.
-  const START = { copy: null, adding: null, sent: false, before: 0 };
+  const START = { team: null, copy: null, adding: null, sent: false, before: 0 };
   const ui = { ...START, tab: 'docs', account: '', closedNote: 0 };
   const LIST_ABOUT = { allow: 'Claude does these without asking.', ask: 'Claude asks each time.', deny: "Claude can't do these." };
   const KINDS = [
@@ -65,34 +67,46 @@
   }
 
   // ---------- Rules ----------
-  function form(l, v) {
+  function form(l, project, v) {
+    const id = `${project ? 'p' : 'a'}:${l.id}`;
     const { esc, icon } = v;
     const a = ui.adding;
-    if (!a || a.list !== l.id) return `<button type="button" class="link cs-add" data-act="ri-add" data-id="${l.id}">${icon('add', 'xs')}Add a rule</button>`;
+    if (!a || a.at !== id) return `<button type="button" class="link cs-add" data-act="ri-add" data-id="${id}">${icon('add', 'xs')}Add a rule</button>`;
     const [, , eg, hint] = KINDS.find(([k]) => k === a.kind);
     return `<div class="cs-form">
-        <select class="sk-select" data-act="ri-kind" data-id="${l.id}" aria-label="What the rule is about">${KINDS.map(([k, label]) => `<option value="${k}"${k === a.kind ? ' selected' : ''}>${label}</option>`).join('')}</select>
-        <input type="text" class="cs-input" data-act="ri-rule" data-id="${l.id}" placeholder="${esc(eg)}" aria-label="Rule" maxlength="500" spellcheck="false" autocomplete="off" value="${esc(a.text)}">
+        <select class="sk-select" data-act="ri-kind" data-id="${id}" aria-label="What the rule is about">${KINDS.map(([k, label]) => `<option value="${k}"${k === a.kind ? ' selected' : ''}>${label}</option>`).join('')}</select>
+        <input type="text" class="cs-input" data-act="ri-rule" data-id="${id}" placeholder="${esc(eg)}" aria-label="Rule" maxlength="500" spellcheck="false" autocomplete="off" value="${esc(a.text)}">
         <p class="cs-hint">${esc(hint)}</p>
-        <div class="btns"><button type="button" class="btn" data-act="ri-add-yes" data-id="${l.id}"${a.text.trim() ? '' : ' disabled'}>Add</button><button type="button" class="btn ghost" data-act="ri-add-no" data-id="${l.id}">Cancel</button></div></div>`;
+        <div class="btns"><button type="button" class="btn" data-act="ri-add-yes" data-id="${id}"${a.text.trim() ? '' : ' disabled'}>Add</button><button type="button" class="btn ghost" data-act="ri-add-no" data-id="${id}">Cancel</button></div></div>`;
   }
   function rule(x, i, l, project, v) {
     const { esc, icon } = v;
     const id = `${project ? 'p' : 'a'}:${l.id}:${i}`;
     const open = x.risk && !x.kept;
     const mark = open ? `<span class="ri-mark ${x.risk}">${icon('alert', 'xs')}${RISK[x.risk]}</span>` : x.kept ? `<span class="ri-mark kept" data-tip="${esc(x.why)}" data-tip-wide>Kept by you</span><button type="button" class="link" data-act="ri-check" data-id="${id}">Check again</button>` : '';
-    const remove = project ? '' : `<button type="button" class="icon-btn" data-act="ri-remove" data-id="${id}" aria-label="Remove: ${esc(x.text)}" data-tip="Remove this rule">${icon('close', 'xs')}</button>`;
-    const why = open ? `<div class="ri-why"><p class="cs-hint">${esc(x.why)}</p>${!project && x.risk === 'harm' ? `<button type="button" class="link" data-act="ri-ask" data-id="${id}">Ask each time</button>` : ''}<button type="button" class="link" data-act="ri-keep" data-id="${id}">Keep it</button></div>` : '';
+    const remove = `<button type="button" class="icon-btn" data-act="ri-remove" data-id="${id}" aria-label="Remove: ${esc(x.text)}" data-tip="Remove this rule">${icon('close', 'xs')}</button>`;
+    const why = open ? `<div class="ri-why"><p class="cs-hint">${esc(x.why)}</p>${x.risk === 'harm' ? `<button type="button" class="link" data-act="ri-ask" data-id="${id}">Ask each time</button>` : ''}<button type="button" class="link" data-act="ri-keep" data-id="${id}">Keep it</button></div>` : '';
     return `<li data-key="${esc(x.rule)}"${open ? ' class="ri-risky"' : ''}><div class="ri-line"><span class="ri-rule"${x.text === x.rule ? '' : ` data-tip="${esc(x.rule)}"`}>${esc(x.text)}</span>${mark}${remove}</div>${why}</li>`;
   }
   function rules(d, side, project, v) {
     if (!project && d.failed) return `<p class="ri-fail err-text">${v.esc(d.failed)} <button type="button" class="link" data-act="ri-open" data-id="${v.esc(d.settingsKey)}">Open the settings file</button></p>`;
-    if (project && !ruleCount(side)) return nothing('No rules in this project', 'When you pick "don\'t ask again" in a chat, Claude Code saves the rule here.');
-    const list = (l) => (project && !l.rules.length ? '' : `<section class="cs-rules-list" data-key="${l.id}"><h3>${l.title}<span class="cn-n">${l.rules.length}</span></h3><p class="cs-hint">${LIST_ABOUT[l.id]}</p>
+    const list = (l) => `<section class="cs-rules-list" data-key="${l.id}"><h3>${l.title}<span class="cn-n">${l.rules.length}</span></h3><p class="cs-hint">${LIST_ABOUT[l.id]}</p>
       ${l.rules.length ? `<ul>${l.rules.map((x, i) => rule(x, i, l, project, v)).join('')}</ul>` : ''}
-      ${project ? '' : form(l, v)}</section>`);
-    const files = project ? `<div class="ri-files">${side.files.map((f) => openButton(f.key, f.name, v, `Open ${v.esc(f.name)}`)).join('')}<p class="cs-hint">To change these, open the file.${side.files.some((f) => !f.own) ? ' Your team may share settings.json.' : ''}</p></div>` : '';
+      ${form(l, project, v)}</section>`;
+    const files = project ? `<div class="ri-files">${side.files.map((f) => openButton(f.key, f.name, v, `Open ${v.esc(f.name)}`)).join('')}<p class="cs-hint">New rules are saved in settings.local.json, for you only.${side.files.some((f) => !f.own) ? ' Your team may share settings.json.' : ''}</p></div>` : '';
     return `<div class="cs-rules ri-lists">${side.lists.map(list).join('')}${files}</div>`;
+  }
+
+  /** Asked before a rule in the file a team may share is changed. */
+  function teamBox(v) {
+    const t = ui.team;
+    if (!t) return '';
+    const go = t.act === 'ask' ? 'Ask each time' : 'Remove';
+    return `<dialog class="sk-dialog sk-confirm" role="alertdialog" data-own="ask" data-key="team" aria-labelledby="ri-team-t" aria-describedby="ri-team-d">
+        <h2 id="ri-team-t">Change this rule for your team too?</h2>
+        <p id="ri-team-d">${v.esc(t.text)} is in the project's settings.json. If your team shares that file, the change reaches them when you commit it.</p>
+        <div class="btns sk-dialog-btns"><button type="button" class="btn ghost" data-act="ri-team-no" data-cancel>Cancel</button><button type="button" class="btn" data-act="ri-team-yes">${go}</button></div>
+      </dialog>`;
   }
 
   // ---------- Copying to other accounts ----------
@@ -187,7 +201,7 @@
           </div>
         </div>
         <p class="cs-foot">${FOOT[id]}</p>
-        ${copyBox(d, v)}
+        ${copyBox(d, v)}${teamBox(v)}
       </div>`;
   }
 
@@ -205,7 +219,7 @@
     if (!a || !a.text.trim()) return;
     ui.before = view.data.note ? view.data.note.id : 0;
     ui.sent = true;
-    view.post({ type: 'rules:add', list: a.list, kind: a.kind, text: a.text });
+    view.post({ type: 'rules:add', project: a.at[0] === 'p', list: a.at.slice(2), kind: a.kind, text: a.text });
   }
   /** "a:allow:0" -> { project, list, rule } */
   function ruleAt(id) {
@@ -213,8 +227,10 @@
     const from = side === 'p' ? view.data.project : view.data.account;
     const l = from && from.lists.find((x) => x.id === list);
     const x = l && l.rules[Number(i)];
-    return x && { project: side === 'p', list, rule: x.rule };
+    return x && { project: side === 'p', list, rule: x.rule, text: x.text, shared: !!x.shared };
   }
+
+  const changeRule = (act, r) => view.post(act === 'ask' ? { type: 'rules:ask', project: r.project, rule: r.rule } : { type: 'rules:remove', project: r.project, list: r.list, rule: r.rule });
 
   document.addEventListener('click', (e) => {
     const el = e.target.closest('[data-act]');
@@ -251,7 +267,7 @@
       case 'open':
         return view.post({ type: 'rules:open', key: id });
       case 'add':
-        ui.adding = { list: id, kind: 'command', text: '' };
+        ui.adding = { at: id, kind: 'command', text: '' };
         return update(at('rule', id));
       case 'add-yes':
         return addRule();
@@ -261,8 +277,19 @@
       case 'remove':
       case 'ask': {
         const r = ruleAt(id);
-        if (!r || r.project) return;
-        return view.post(act === 'ask' ? { type: 'rules:ask', rule: r.rule } : { type: 'rules:remove', list: r.list, rule: r.rule });
+        if (!r) return;
+        if (!r.shared) return changeRule(act, r);
+        ui.team = { act, ...r };
+        return update();
+      }
+      case 'team-no':
+        ui.team = null;
+        return update();
+      case 'team-yes': {
+        const t = ui.team;
+        ui.team = null;
+        if (t) changeRule(t.act, t);
+        return update();
       }
       case 'keep':
       case 'check': {

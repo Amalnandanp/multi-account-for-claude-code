@@ -1,12 +1,13 @@
 // Rules & instructions section of the dashboard: what tells Claude how to work, for the picked account and for the open
 // project. Four tabs: Instructions, Rules, Hooks and Agents (src/project-files.js reads them, src/rule-risks.js marks
-// risky rules). Only the account's own permission rules can be changed here, in `<config folder>/settings.json`; a
-// project's files are only read and opened, since a team may share them. Buttons send a key from the last reading or a
+// risky rules). Permission rules can be changed here: the account's in `<config folder>/settings.json`, a project's new
+// ones in its `.claude/settings.local.json`, which is for this person only. A rule in the project's settings.json, which a
+// team may share, is changed only after a question. The other files are only read and opened. Buttons send a key from the last reading or a
 // rule that is in the file; never a path.
 //
 //   rules:open { key }              opens a file in the editor
-//   rules:add, rules:remove         the account's permission rules, with Undo (rules:undo)
-//   rules:ask { rule }              moves a rule from Always allowed to Always ask
+//   rules:add, rules:remove { project }   permission rules of the account or the project, with Undo (rules:undo)
+//   rules:ask { rule, project }     moves a rule from Always allowed to Always ask
 //   rules:keep, rules:check { rule, project }   closes a rule's mark, or brings it back (kept by this extension only)
 //   rules:copy { lists, to }        adds the account's rules to other accounts' settings, with one Undo; to: account ids
 //   rules:copy-doc { to }           copies the account's CLAUDE.md to accounts that have none; never over one
@@ -185,6 +186,8 @@ function createRulesSection({ host, watchMs = 2000 }) {
     pf.markSame([orgAgents, ...theirAgents, agents]);
     // The project's settings: the file only for this person first, since it wins.
     const theirs = project ? await Promise.all([...project.own.map(async (file) => ({ file, own: true, value: await quiet(file) })), quiet(project.shared).then((v) => ({ file: project.shared, own: false, value: v }))]) : [];
+    // Rules in the file a team may share: the page asks before it changes one.
+    const shared = theirs.filter((t) => !t.own).flatMap((t) => cs.LISTS.flatMap((id) => cs.rulesOf(t.value, id)));
     const denied = [org, value, ...theirs.map((t) => t.value)].flatMap((v) => cs.rulesOf(v, 'deny'));
     const doc = ({ file, ...e }) => {
       const key = keyOf(file);
@@ -212,7 +215,7 @@ function createRulesSection({ host, watchMs = 2000 }) {
         name: project.name,
         docs: theirDocs.map(doc),
         noDoc: !theirDocs.some((d) => d.kind === 'main' || d.kind === 'agents'),
-        lists: cs.LISTS.map((id) => ({ id, title: LIST_NAMES[id], rules: theirs.flatMap((t) => toRules(t.value, id, scopeOf(acc, project)).map((r) => ({ ...r, own: t.own }))).filter((r, i, all) => all.findIndex((x) => x.rule === r.rule) === i) })),
+        lists: cs.LISTS.map((id) => ({ id, title: LIST_NAMES[id], rules: theirs.flatMap((t) => toRules(t.value, id, scopeOf(acc, project)).map((r) => ({ ...r, ...(shared.includes(r.rule) && { shared: true }) }))).filter((r, i, all) => all.findIndex((x) => x.rule === r.rule) === i) })),
         files: theirs.filter((t) => cs.LISTS.some((id) => cs.rulesOf(t.value, id).length)).map((t) => ({ key: keyOf(t.file), name: path.basename(t.file), own: t.own })),
         hooks: theirs.flatMap((t) => hookRows(t.value, t.file, { own: t.own })),
         agents: theirAgents.flat().map(agent),
@@ -220,10 +223,38 @@ function createRulesSection({ host, watchMs = 2000 }) {
     };
   }
 
+  /** Changes the open project's settings files with edit(value), which gives null for a file it leaves alone; one note, one Undo. */
+  async function changeProject(acc, list, edit, done) {
+    const steps = [];
+    try {
+      for (const file of list) {
+        const step = await edits.writeFile(file, ['permissions'], edit);
+        if (step) steps.push(step);
+      }
+      if (steps.length) say(acc, 'ok', done, steps);
+    } catch (e) {
+      say(acc, 'error', `The project's settings: ${edits.whyNot(e, "the change couldn't be saved.")}`, steps.length ? steps : undefined);
+    }
+  }
+  /** Changes a rule in the account's file, or in every file of the project that has it. */
+  async function changeWhere(acc, m, edit, done) {
+    if (m.project !== true) return change(acc, ['permissions'], edit, done(acc.label));
+    const project = await projectOf(acc);
+    return project ? changeProject(acc, [...project.own, project.shared], edit, done(project.name)) : undefined;
+  }
+
   async function add(acc, m) {
     if (!cs.LISTS.includes(m.list) || !cs.RULE_KINDS.includes(m.kind)) return;
     const rule = cs.makeRule(m.kind, m.text);
     if (!rule) return void say(acc, 'error', `That rule wasn't added. ${BAD_RULE[m.kind] || 'Write what it is about on one line.'}`);
+    if (m.project === true) {
+      const project = await projectOf(acc);
+      if (!project) return;
+      const has = (await Promise.all([...project.own, project.shared].map(quiet))).some((v) => cs.rulesOf(v, m.list).includes(rule));
+      if (has) return void say(acc, 'ok', `${LIST_NAMES[m.list]} already has that rule.`);
+      // The top of the repository, where "don't ask again" saves too.
+      return changeProject(acc, [project.own[project.own.length - 1]], (v) => cs.changeRule(v, m.list, rule, true), `Added to ${LIST_NAMES[m.list]} for ${project.name}: ${cs.ruleText(rule)}.`);
+    }
     let there = false;
     await change(acc, ['permissions'], (v) => {
       const next = cs.changeRule(v, m.list, rule, true);
@@ -321,14 +352,14 @@ function createRulesSection({ host, watchMs = 2000 }) {
           break;
         case 'rules:remove':
           if (!cs.LISTS.includes(m.list) || typeof m.rule !== 'string') return;
-          await change(acc, ['permissions'], (v) => cs.changeRule(v, m.list, m.rule, false), `Removed from ${LIST_NAMES[m.list]} for ${acc.label}: ${cs.ruleText(m.rule)}.`);
+          await changeWhere(acc, m, (v) => cs.changeRule(v, m.list, m.rule, false), (who) => `Removed from ${LIST_NAMES[m.list]} for ${who}: ${cs.ruleText(m.rule)}.`);
           break;
         case 'rules:ask': {
           if (typeof m.rule !== 'string' || (riskOf(m.rule) || {}).level !== 'harm') return;
-          await change(acc, ['permissions'], (v) => {
+          await changeWhere(acc, m, (v) => {
             const without = cs.changeRule(v, 'allow', m.rule, false);
             return without && (cs.changeRule(without, 'ask', m.rule, true) || without);
-          }, `Moved to ${LIST_NAMES.ask} for ${acc.label}: ${cs.ruleText(m.rule)}.`);
+          }, (who) => `Moved to ${LIST_NAMES.ask} for ${who}: ${cs.ruleText(m.rule)}.`);
           break;
         }
         case 'rules:keep':
