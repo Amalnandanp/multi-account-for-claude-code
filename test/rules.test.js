@@ -497,8 +497,13 @@ const put = (rel, data) => {
   click('ask', 'a:allow:1');
   click('keep', 'p:allow:0');
   click('remove', 'a:allow:0');
-  click('remove', 'p:allow:0');
-  click('remove', 'a:allow:9');
+  assert(posted.length === 2 && /data-key="off"[^]*Remove this rule from Always allowed\?[^]*Run npm test/.test(draw(good)), 'removing a rule asks first');
+  click('off-no');
+  assert(posted.length === 2 && !/<dialog/.test(draw(good)));
+  for (const id of ['a:allow:0', 'p:allow:0', 'a:allow:9']) {
+    click('remove', id);
+    click('off-yes');
+  }
   assert.deepStrictEqual(posted.splice(0), [{ type: 'rules:ask', project: false, rule: 'Bash(git push *)' }, { type: 'rules:keep', rule: 'Bash(npx *)', project: true }, { type: 'rules:remove', project: false, list: 'allow', rule: 'Bash(npm test)' }, { type: 'rules:remove', project: true, list: 'allow', rule: 'Bash(npx *)' }]);
   click('remove', 'p:allow:1');
   assert(!posted.length && /<dialog[^>]*data-key="team"[^]*Run npm run build is in the project's settings\.json/.test(draw(good)), 'a rule a team may share asks first');
@@ -533,12 +538,14 @@ const put = (rel, data) => {
     draw(dead);
     click('fix', 'a:deny:0');
     click('remove', 'a:deny:0');
+    assert(/This rule has no effect/.test(draw(dead)));
+    click('off-yes');
     assert.deepStrictEqual(posted.splice(0), [{ type: 'rules:fix', project: false, list: 'deny', rule: 'Write(a)' }, { type: 'rules:remove', project: false, list: 'deny', rule: 'Write(a)' }]);
     click('remove', 'a:deny:1');
-    assert(!posted.length && /data-key="never"[^]*Read \.env/.test(draw(dead)));
-    click('never-no');
+    assert(!posted.length && /data-key="off"[^]*from Never\?[^]*Read \.env/.test(draw(dead)));
+    click('off-no');
     click('remove', 'a:deny:1');
-    click('never-yes');
+    click('off-yes');
     assert.deepStrictEqual(posted.splice(0), [{ type: 'rules:remove', project: false, list: 'deny', rule: 'Read(.env)' }]);
     assert(/start in the default mode\./.test(draw(good)) && /data-act="nav" data-id="claude"/.test(draw(good)));
     assert(/ri-off cs-warn[^]*Bypass permissions/.test(draw({ ...good, start: { mode: 'bypassPermissions', by: 'account', panel: '' } })));
@@ -606,6 +613,8 @@ const put = (rel, data) => {
   posted.length = 0;
   html = draw(theirHook);
   click('hook-remove', good.account.hooks[0].id);
+  assert(!posted.length && /data-key="off"[^]*Remove this hook\?/.test(draw(theirHook)), 'removing a hook asks first');
+  click('off-yes');
   assert.deepStrictEqual(posted.splice(0), [{ type: 'rules:hook-remove', id: good.account.hooks[0].id }]);
   click('hook-remove', 'h2');
   assert(!posted.length && /data-key="team"/.test(draw(theirHook)), 'a hook a team may share asks first');

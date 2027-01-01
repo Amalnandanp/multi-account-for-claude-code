@@ -18,12 +18,13 @@
   ];
   // ideas: the sides whose ideas for a hook or an agent were opened, { a, p }; a side without any always shows them.
   // team: a change to a rule or hook in the project's shared settings.json, waiting for a yes, { act, text, … }.
-  // never: a rule to take out of Never, waiting for a yes, { project, list, rule, text }.
+  // off: a rule or hook to remove, waiting for a yes, { act, text, … }.
   // gone: the agent to delete, waiting for a yes, { key, name, project }.
   // adding: the open form, { at: 'a:deny' (the account's or the project's list), kind, text }.
   // copy: the pop-up that copies to other accounts, { kind: 'rules' | 'docs', lists, to }.
-  const START = { ideas: {}, first: {}, gone: null, team: null, never: null, copy: null, adding: null, sent: false, before: 0 };
+  const START = { ideas: {}, first: {}, gone: null, team: null, off: null, copy: null, adding: null, sent: false, before: 0 };
   const ui = { ...START, tab: 'docs', side: 'a', account: '', closedNote: 0 };
+  const LIST_NAME = { allow: 'Always allowed', ask: 'Always ask', deny: 'Never' };
   const LIST_ABOUT = { allow: 'Claude does these without asking. Only common risks are marked, so a rule without a mark can still be risky.', ask: 'Claude asks each time.', deny: "Claude can't do these." };
   const KINDS = [
     ['command', 'Run a command', 'npm test', 'Only this exact command. End it with a space and * to include anything after it, such as npm test *'],
@@ -163,7 +164,7 @@
     const has = (l, rule) => side.lists.find((x) => x.id === l).rules.some((r) => r.rule === rule);
     const left = FIRST.map((x, i) => [x, i]).filter(([x]) => x[5].includes(s) && !has(x[0], x[1] === 'read' ? `Read(${x[2]})` : `Bash(${x[2]})`));
     if (!left.length) return '';
-    return `<div class="ri-first" data-key="first"><div class="ri-ideas-head"><h4>${ruleCount(side) ? 'More ideas' : 'No rules yet. Ideas to start with'}</h4>${ui.first[s] ? `<button type="button" class="link" data-act="ri-first-no" data-id="${s}">Close</button>` : ''}</div>${left.map(([x, i]) => row(`first-${i}`, x[3], about(`${x[4]} Goes under ${{ deny: 'Never', ask: 'Always ask', allow: 'Always allowed' }[x[0]]}.`), `<button type="button" class="btn ghost" data-act="ri-first" data-id="${s}:${i}" aria-label="Add: ${x[3]}">Add</button>`)).join('')}</div>`;
+    return `<div class="ri-first" data-key="first"><div class="ri-ideas-head"><h4>${ruleCount(side) ? 'More ideas' : 'No rules yet. Ideas to start with'}</h4>${ui.first[s] ? `<button type="button" class="link" data-act="ri-first-no" data-id="${s}">Close</button>` : ''}</div>${left.map(([x, i]) => row(`first-${i}`, x[3], about(`${x[4]} Goes under ${LIST_NAME[x[0]]}.`), `<button type="button" class="btn ghost" data-act="ri-first" data-id="${s}:${i}" aria-label="Add: ${x[3]}">Add</button>`)).join('')}</div>`;
   }
   function rules(d, side, project, v) {
     if (!project && d.failed) return failed(d, v);
@@ -187,14 +188,15 @@
       </dialog>`;
   }
 
-  /** Asked before a rule is taken out of Never, since it may protect something. */
-  function neverBox(v) {
-    const n = ui.never;
-    if (!n) return '';
-    return `<dialog class="sk-dialog sk-confirm" role="alertdialog" data-own="ask" data-key="never" aria-labelledby="ri-never-t" aria-describedby="ri-never-d">
-        <h2 id="ri-never-t">Remove this from Never?</h2>
-        <p id="ri-never-d">${v.esc(n.text)}: nothing in this list stops Claude from doing this any more.</p>
-        <div class="btns sk-dialog-btns"><button type="button" class="btn ghost" data-act="ri-never-no" data-cancel>Cancel</button><button type="button" class="btn" data-act="ri-never-yes">Remove</button></div>
+  /** Asked before every rule or hook is removed (teamBox() asks for one in a shared file). */
+  function offBox(v) {
+    const r = ui.off;
+    if (!r) return '';
+    const then = r.act === 'hook' ? 'It no longer runs. To stop it for now, turn it off instead.' : r.idle ? 'This rule has no effect, so nothing else changes.' : { allow: 'Claude no longer does this without asking, unless another rule or the mode of the chat allows it.', ask: 'Claude may then do this without asking, if another rule or the mode of the chat allows it.', deny: 'Nothing in this list stops Claude from doing this any more.' }[r.list];
+    return `<dialog class="sk-dialog sk-confirm" role="alertdialog" data-own="ask" data-key="off" aria-labelledby="ri-off-t" aria-describedby="ri-off-d">
+        <h2 id="ri-off-t">${r.act === 'hook' ? 'Remove this hook?' : `Remove this rule from ${LIST_NAME[r.list]}?`}</h2>
+        <p id="ri-off-d"><b>${v.esc(r.text)}</b><br>${then}</p>
+        <div class="btns sk-dialog-btns"><button type="button" class="btn ghost" data-act="ri-off-no" data-cancel>Cancel</button><button type="button" class="btn remove" data-act="ri-off-yes">Remove</button></div>
       </dialog>`;
   }
 
@@ -329,7 +331,7 @@
           </div>
         </div>
         ${FOOT[id] ? `<p class="cs-foot">${FOOT[id]}${id === 'docs' && d.excludes ? ' A setting here (claudeMdExcludes) tells Claude to skip some instruction files. Those still show as read.' : ''}</p>` : ''}
-        ${copyBox(d, v)}${teamBox(v)}${neverBox(v)}${goneBox(v)}
+        ${copyBox(d, v)}${teamBox(v)}${offBox(v)}${goneBox(v)}
       </div>`;
   }
 
@@ -380,8 +382,8 @@
       case 'hook-remove': {
         const h = [...view.data.account.hooks, ...((view.data.project || {}).hooks || [])].find((x) => x.id === id);
         if (!h) return;
-        if (h.own !== false) return changeRule('hook', h);
-        ui.team = { act: 'hook', id, text: `The hook "${h.when}"` };
+        if (h.own === false) ui.team = { act: 'hook', id, text: `The hook "${h.when}"` };
+        else ui.off = { act: 'hook', id, text: h.does ? `${h.when}: ${h.does.toLowerCase()}` : h.when };
         return update();
       }
       case 'side':
@@ -457,21 +459,18 @@
       case 'ask': {
         const r = ruleAt(id);
         if (!r) return;
-        if (!r.shared && !(act === 'remove' && r.list === 'deny' && !r.idle)) return changeRule(act, r);
-        if (!r.shared) {
-          ui.never = r;
-          return update();
-        }
-        ui.team = { act, ...r };
+        if (r.shared) ui.team = { act, ...r };
+        else if (act === 'remove') ui.off = { act, ...r };
+        else return changeRule(act, r);
         return update();
       }
-      case 'never-no':
-        ui.never = null;
+      case 'off-no':
+        ui.off = null;
         return update();
-      case 'never-yes': {
-        const n = ui.never;
-        ui.never = null;
-        if (n) changeRule('remove', n);
+      case 'off-yes': {
+        const r = ui.off;
+        ui.off = null;
+        if (r) changeRule(r.act, r);
         return update();
       }
       case 'team-no':
