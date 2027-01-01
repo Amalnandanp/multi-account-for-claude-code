@@ -633,6 +633,7 @@ const put = (rel, data) => {
     const d = { ...good, account: { ...good.account, lists: good.account.lists.map((l) => (l.id === 'deny' ? { ...l, rules: [{ rule: 'Read(.env)', text: 'Read .env' }] } : l)) } };
     posted.length = 0;
     html = draw(d);
+    assert(/data-act="ri-open"[^>]*>Open<\/button><span class="ri-kind allow"><select(?:(?!<\/td>)[^])*<\/select><\/span><button[^>]*data-act="ri-remove"/.test(html), 'a row: Open, its list, then the bin');
     assert(/<select[^>]*data-act="ri-move" data-id="a:Read\(\.env\)"[^>]*>[^]*?<option value="deny" selected>Never</.test(html));
     move('a:Bash(npm test)', 'deny', 'allow');
     assert.deepStrictEqual(posted.splice(0), [{ type: 'rules:move', project: false, list: 'allow', to: 'deny', rule: 'Bash(npm test)' }]);

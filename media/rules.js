@@ -137,8 +137,10 @@
         text: '',
         says: callout(x.instead ? `Claude Code checks files with Read and Edit rules only, so this one ${l.id === 'deny' ? 'protects nothing' : 'does nothing'}.` : '', v, 'warn') + callout(x.risk ? esc(x.why) : '', v, open ? 'warn' : '') + callout(x.instead ? '' : limits(l.id, x, d, s), v),
         facts: [['List', listPick({ list: l.id, org: x.org, key: `${s}:${x.rule}`, name: x.text }, v)], ['Used in', x.org ? 'Every project' : usedIn(d, project, v)], ['Rule', `<code>${esc(x.rule)}</code>`], ['Saved in', x.org ? "Your organization's settings" : esc((file || {}).name || '')]],
-        btns: [x.instead && !x.org ? act('fix', `Use ${esc(x.instead)}`, true) : '', open && x.canAsk ? act('ask', 'Ask each time', true) : '', open ? act('keep', 'Keep it') : '', x.kept ? act('check', 'Check again') : '', file ? openButton(file.key, file.name, v) : '', x.org ? '' : `<button type="button" class="btn ghost sk-delete" data-act="ri-remove" data-id="${id}" aria-label="Remove: ${esc(x.text)}">${v.icon('trash', 'xs')}Remove</button>`],
-        quick: `${file ? openButton(file.key, file.name, v) : ''}${remove}`,
+        btns: [file ? openButton(file.key, file.name, v) : '', x.instead && !x.org ? act('fix', `Use ${esc(x.instead)}`, true) : '', open && x.canAsk ? act('ask', 'Ask each time', true) : '', open ? act('keep', 'Keep it') : '', x.kept ? act('check', 'Check again') : '', x.org ? '' : `<button type="button" class="btn ghost sk-delete" data-act="ri-remove" data-id="${id}" aria-label="Remove: ${esc(x.text)}">${v.icon('trash', 'xs')}Remove</button>`],
+        quick: file ? openButton(file.key, file.name, v) : '',
+        // The bin is always last; a rule that can't be removed keeps its place free, so the lists line up.
+        last: remove || '<span class="ri-bin-gap"></span>',
       };
     })));
   }
@@ -163,7 +165,7 @@
         text: h.does ? esc(`${h.does}.`) : '',
         says: callout(h.canStop ? 'It can stop Claude from going on.' : '', v),
         facts: [['Used in', h.org ? 'Every project' : usedIn(d, project, v)], ['Limited to', esc(only)], ['Runs', `<code>${esc(h.runs.replace(/^Runs: /, ''))}</code>`]],
-        btns: [power, openButton(h.key, 'the file with this hook', v), remove],
+        btns: [openButton(h.key, 'the file with this hook', v), power, remove],
       };
     }));
   }
@@ -189,7 +191,7 @@
         text: esc(a.about),
         says: callout(esc(bad), v, 'warn') + (a.skipped ? '' : callout(esc(agentPowers(a)), v, /^(acceptEdits|auto|bypassPermissions)$/.test(a.mode) || a.hasHooks ? 'warn' : '')),
         facts: [['Model', a.skipped ? '' : esc(model)], ['Tools', a.skipped ? '' : esc(`${tools}${not}`)], ['Used in', a.org ? 'Every project' : usedIn(d, project, v)]],
-        btns: [power, openButton(a.key, a.name, v), del],
+        btns: [openButton(a.key, a.name, v), power, del],
       };
     }));
   }
@@ -361,7 +363,7 @@
   /** The list a rule is in, and where it can move to; the organization's rules stay where they are. */
   function listPick(x, v) {
     const pick = x.org ? LIST_NAME[x.list] : `<select class="sk-select" data-act="ri-move" data-id="${v.esc(x.key)}" aria-label="List for: ${v.esc(x.name)}">${Object.entries(LIST_NAME).map(([id, name]) => `<option value="${id}"${id === x.list ? ' selected' : ''}>${name}</option>`).join('')}</select>`;
-    return `<span class="ri-kind ${x.list}">${pick}</span>`;
+    return `<span class="ri-kind ${x.list}${x.org ? ' org' : ''}">${pick}</span>`;
   }
   function item(x, v) {
     const { esc } = v;
@@ -371,7 +373,7 @@
     const state = ui.tab === 'hooks' || ui.tab === 'agents';
     const marks = `${state ? '' : x.mark || ''}${x.org ? markOf('Organization', '', v) : x.team ? markOf('Team', '', v) : ''}`;
     return `<tr class="sk-row${on ? ' on' : ''}" data-key="${esc(x.key)}" aria-selected="${on}">
-        <td class="sk-c-name"><div class="ri-cell"><div class="ri-text"><button type="button" class="sk-name" data-act="ri-pick" data-id="${esc(x.id)}" aria-current="${on}">${esc(x.name)}</button>${x.sub ? `<span class="sk-desc">${esc(x.sub)}</span>` : ''}</div>${marks}<div class="ri-end">${x.quick || ''}${x.list ? listPick(x, v) : x.col || (state ? x.mark : '')}</div></div></td></tr>`;
+        <td class="sk-c-name"><div class="ri-cell"><div class="ri-text"><button type="button" class="sk-name" data-act="ri-pick" data-id="${esc(x.id)}" aria-current="${on}">${esc(x.name)}</button>${x.sub ? `<span class="sk-desc">${esc(x.sub)}</span>` : ''}</div>${marks}<div class="ri-end">${x.quick || ''}${x.list ? listPick(x, v) : x.col || (state ? x.mark : '')}${x.last || ''}</div></div></td></tr>`;
   }
   /** By tab, for a side that has nothing: what is missing, what that means (account, project), and the button. */
   const NONE = {

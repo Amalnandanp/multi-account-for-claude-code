@@ -1109,11 +1109,14 @@ button.cs-setup-btn { cursor: pointer; }
 .ri-cell { display: flex; align-items: center; gap: 10px; min-height: 20px; }
 .ri-cell .btn { position: relative; z-index: 1; flex: none; white-space: nowrap; }
 .ri-end { display: flex; flex: none; align-items: center; gap: 10px; margin-left: auto; color: var(--muted); font-size: 11px; }
-.ri-kind { display: inline-flex; align-items: center; gap: 6px; width: 139px; color: var(--ink); white-space: nowrap; }
-.ri-kind::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: color-mix(in srgb, var(--ok-bg) 55%, var(--ok-fg)); }
-.ri-kind.ask::before { background: var(--full-warm); }
-.ri-kind.deny::before { background: var(--full-max); }
-.ri-kind .sk-select { position: relative; z-index: 1; width: 126px; height: 24px; font-size: 11px; }
+.ri-kind { --list: color-mix(in srgb, var(--ok-bg) 55%, var(--ok-fg)); display: inline-flex; align-items: center; box-sizing: border-box; width: 126px; color: var(--ink); white-space: nowrap; }
+.ri-kind.ask { --list: var(--full-warm); }
+.ri-kind.deny { --list: var(--full-max); }
+.ri-kind .sk-select, .ri-kind.org { height: 24px; border: 1px solid color-mix(in srgb, var(--list) 65%, transparent); border-radius: 6px; background-color: color-mix(in srgb, var(--list) 24%, var(--bg)); color: var(--ink); font-size: 11px; }
+.ri-kind .sk-select { position: relative; z-index: 1; width: 100%; }
+.ri-kind .sk-select:hover { border-color: var(--list); }
+.ri-kind.org { padding: 0 8px; }
+.ri-bin-gap { flex: none; width: 22px; }
 .ri-cell .ri-bin { position: relative; z-index: 1; flex: none; color: var(--error); }
 .ri-table td.ri-wide { padding: 0; text-align: left; }
 .ri-table .ri-missing td { padding: 8px 24px 8px 46px; text-align: left; }
