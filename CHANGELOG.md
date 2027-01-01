@@ -23,6 +23,7 @@ All notable changes to Account Hub for Claude Code (formerly Account Hub for Cla
 - The permission rules moved from **Claude settings** to **Rules & instructions**. **Claude settings** says how many there are and links to them.
 - The arrow keys move between the tabs of every dashboard page.
 - In **Skills**, **Connectors**, **Plugins** and **Rules & instructions**, a filter that would show the same list as All is left out. When everything comes from one source, there are no source filters.
+- In a Git worktree, the dashboard shows the project's name instead of the worktree folder's, which is often the branch.
 
 ### Security and privacy
 - A rule or hook in a project's `settings.json`, which a team may share, is changed only after a question, and so is deleting an agent or removing a rule from **Never**. When a rule is saved in a project's `settings.local.json`, Git is told to ignore that file on your computer, and the page says so if Git already has it. A hook that sends to a website shows only the website's name, because the address can hold a key.

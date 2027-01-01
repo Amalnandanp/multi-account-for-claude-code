@@ -5,6 +5,7 @@
 const fsp = require('fs').promises;
 const path = require('path');
 const { parseFrontmatter } = require('./skills');
+const { projectName } = require('./project-name');
 
 /** Claude Code follows longer files less well (its docs), and warns at start-up over this many characters. */
 const LONG = { lines: 200, chars: 40000 };
@@ -120,7 +121,7 @@ async function projectInstructions(folder, { home }) {
   const files = [];
   const agents = [];
   for (const [i, dir] of above(folder).entries()) {
-    const from = i ? { from: path.basename(dir) } : {};
+    const from = i ? { from: projectName(dir) } : {};
     const add = async (list, rel, kind) => {
       const e = await entry(path.join(dir, ...rel.split('/')), kind, home, { ...from, ...(rel.includes('/') && { name: rel }) });
       if (e) list.push(e);

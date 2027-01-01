@@ -32,6 +32,7 @@ const crypto = require('crypto');
 const { readSettingsFile } = require('./skill-overrides');
 const { managedDir, projectChain, repoRoot } = require('./skills');
 const { READ_FAIL, createSettingsEdits } = require('./settings-edits');
+const { mainOf, projectName } = require('./project-name');
 const { riskOf, insteadOf } = require('./rule-risks');
 const git = require('./git-ignore');
 const { tilde } = require('./skills-section');
@@ -207,16 +208,7 @@ function createRulesSection({ host, watchMs = 2000 }) {
   async function topOf(folder) {
     const root = await repoRoot(folder);
     if (!root) return folder;
-    let top = root;
-    const link = await fs.promises.readFile(path.join(root, '.git'), 'utf8').catch(() => '');
-    const at = /^gitdir: (.+?)\r?\n?$/.exec(link);
-    if (at) {
-      // A worktree: both sides have to name each other, as Git writes them.
-      const dir = path.resolve(root, at[1]);
-      const read = (name) => fs.promises.readFile(path.join(dir, name), 'utf8').then((t) => path.resolve(dir, t.trim()), () => '');
-      const [common, back] = await Promise.all([read('commondir'), read('gitdir')]);
-      if (common && path.basename(common) === '.git' && path.dirname(dir) === path.join(common, 'worktrees') && back && (await realOf(back)) === (await realOf(path.join(root, '.git')))) top = path.dirname(common);
-    }
+    const top = mainOf(root) || root;
     return (await realOf(top)) === (await realOf(host.home)) ? folder : top;
   }
 
@@ -227,7 +219,7 @@ function createRulesSection({ host, watchMs = 2000 }) {
     const chain = await projectChain(folder, host.home);
     // Claude Code reads the file of the open folder and the one at the top of the repository, where "don't ask again" saves.
     const own = [...new Set([folder, await topOf(folder)].map((d) => path.join(d, '.claude', 'settings.local.json')))];
-    return { folder, name: path.basename(folder), chain, own, shared: path.join(folder, '.claude', 'settings.json') };
+    return { folder, name: projectName(folder), chain, own, shared: path.join(folder, '.claude', 'settings.json') };
   }
 
   // ---------- marks the person closed ----------

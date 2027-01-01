@@ -206,6 +206,8 @@ const put = (rel, data) => {
     put('home/fake/.git', `gitdir: ${main}/.git/worktrees/tree\n`);
     await addTo(tree);
     assert.deepStrictEqual([has(main), has(tree)], [true, false], "a worktree saves in the main checkout's file");
+    const { projectName } = require('../src/project-name');
+    assert.deepStrictEqual([main, tree, path.join(path.dirname(tree), 'fake'), path.join(tree, 'src'), ''].map(projectName), ['main', 'main', 'fake', 'src', ''], "a worktree goes by its repository's name, not its branch's");
     assert(last.project.lists[2].rules.some((r) => r.rule === 'Read(secret)'), 'and shows what is there');
     await addTo(fake);
     assert.deepStrictEqual([has(fake), last.project.lists[2].rules.length], [true, 1], 'a folder that only claims to be one keeps its own');

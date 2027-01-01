@@ -16,6 +16,7 @@ const skills = require('./skills');
 const overrides = require('./skill-overrides');
 const checks = require('./skills-checks');
 const skillUsage = require('./skill-usage');
+const { projectName } = require('./project-name');
 const { dataUri } = require('./skill-icons');
 const across = require('./skills-across');
 const { createContextSizes } = require('./context-size');
@@ -688,7 +689,7 @@ function createSkillsSection({ host, cache = skills.createCache(), usageCache = 
     const folderFor = (a) => show(a.folder || skills.folderOf(a, home), 'skills');
     return {
       account: { label: own.label || 'This account', folder: folderFor(own) },
-      project: root ? { label: path.basename(root), folder: show(root, '.claude', 'skills') } : null,
+      project: root ? { label: projectName(root), folder: show(root, '.claude', 'skills') } : null,
       local: { folder: show(home, LOCAL_SKILLS), links: [...new Set(all.map(folderFor))] },
     };
   }
@@ -703,7 +704,7 @@ function createSkillsSection({ host, cache = skills.createCache(), usageCache = 
     const folderFor = (a) => path.resolve(a.folder || skills.folderOf(a, home));
     return {
       account: { label: own.label || 'this account', base: folderFor(own), dir: path.join(folderFor(own), 'skills') },
-      project: root ? { label: path.basename(root), base: root, dir: path.join(root, '.claude', 'skills') } : null,
+      project: root ? { label: projectName(root), base: root, dir: path.join(root, '.claude', 'skills') } : null,
       local: { label: 'this computer', base: home, dir: path.join(home, LOCAL_SKILLS), links: [...new Set(all.map((a) => path.join(folderFor(a), 'skills')))] },
     };
   }

@@ -10,8 +10,8 @@
 // in Discover skills. Run: npm test
 'use strict';
 const crypto = require('crypto');
-const path = require('path');
 const { words } = require('./connectors');
+const { projectName } = require('./project-name');
 const { appIcon } = require('./app-icons');
 const { byClaude, PLUGIN_FAIL } = require('./discover');
 const { searchPlugins, PLUGIN_ID, SCOPES } = require('./plugins');
@@ -72,7 +72,7 @@ function toRow(p, { claudeIcon = '', busy = '', known = null } = {}) {
     version: versionOf(p.version),
     on: p.enabled,
     img: p.builtin ? claudeIcon : p.icon === 'claude' ? claudeIcon : p.icon || (group === 'claudeai' || String(p.id).endsWith(`@${OFFICIAL}`) ? appIcon(p.label) : ''),
-    project: project ? path.basename(p.projectPath || '') || 'this project' : '',
+    project: project ? projectName(p.projectPath) || 'this project' : '',
     byProject,
     canSet: p.builtin ? !p.locked : mine && !byProject,
     canChange: mine,

@@ -11,6 +11,7 @@ const crypto = require('crypto');
 const { execFile, spawn } = require('child_process');
 const history = require('./history');
 const usageStats = require('./usage-stats');
+const { projectName } = require('./project-name');
 const { readOwners, belongs, entryOf, DESKTOP_ENTRY } = require('./desktop-chats');
 const look = require('./look');
 const { Dashboard, serializer: dashboardSerializer, VIEW_TYPE: DASHBOARD_VIEW } = require('./dashboard');
@@ -3222,7 +3223,7 @@ function activate(context) {
       },
       watch: (acc, onChange) => createWatcher(pluginTargets(acc), onChange),
       accountPlugins: (acc) => accountPlugins({ account: { id: acc.id, configDir: acc.configDir || '', accountUuid: acc.accountUuid || '' }, workspaceFolders: openFolders() }),
-      project: () => (openFolders().length ? { label: path.basename(openFolders()[0]), base: openFolders()[0] } : null),
+      project: () => (openFolders().length ? { label: projectName(openFolders()[0]), base: openFolders()[0] } : null),
       trusted: () => vscode.workspace.isTrusted === true,
       webOn: () => context.globalState.get(WEB_KEY) !== false,
       openUrl: (url) => safeUrl(url) && vscode.env.openExternal(vscode.Uri.parse(url, true)),
