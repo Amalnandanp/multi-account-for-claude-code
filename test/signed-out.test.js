@@ -232,6 +232,9 @@ async function loading() {
   const w2 = sk.createWatcher(sk.pluginTargets(opts.account), () => plugins++);
   const bucket = '22222222-2222-2222-2222-222222222222_11111111-1111-1111-1111-111111111111';
   for (const k of ['skills', 'plugins']) fs.mkdirSync(path.join(dir, k, 'synced', bucket), { recursive: true });
+  // A slow machine reports the new folders late: wait until both are watched, then until the watching has started.
+  const watches = (w, k) => w.watched().includes(path.join(dir, k, 'synced', bucket));
+  await until(() => watches(w1, 'skills') && watches(w2, 'plugins'), 'the new folders are watched');
   await sleep(900);
   const early = plugins;
   for (const n of ['a', 'b', 'c']) {
