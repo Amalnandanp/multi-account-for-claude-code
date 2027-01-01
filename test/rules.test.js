@@ -727,7 +727,9 @@ const put = (rel, data) => {
   }
   {
     const strong = { ...good, account: { ...good.account, agents: [{ ...good.account.agents[0], skipped: '', mode: 'acceptEdits', hasHooks: true, connectors: ['<b>'] }] } };
-    assert(/edits files without asking\. It runs its own hooks\. It uses its own connectors: &#60;b&#62;/.test(open(strong, strong.account.agents[0].name)) && /auto memory/.test((click('tab', 'docs'), draw(good))));
+    assert(/edits files without asking\. It runs its own hooks\. It uses its own connectors: &#60;b&#62;/.test(open(strong, strong.account.agents[0].name)));
+    click('tab', 'docs');
+    assert(!/ri-foot/.test(draw({ ...good, excludes: false })) && /ri-foot[^]*claudeMdExcludes/.test(draw({ ...good, excludes: true })), 'nothing under the files but what matters');
   }
   // Copying to other accounts asks first, in a pop-up; without another account there is no button.
   posted.length = 0;

@@ -347,7 +347,7 @@
       </dialog>` : '');
 
   const FOOT = {
-    docs: 'A CLAUDE.md in a folder inside the project is read when Claude works in that folder. It isn\'t listed here. Claude also keeps its own notes about each project (auto memory). To see them, type /memory in a chat.',
+    docs: '',
     rules: 'Only common risks are marked, so a rule without a mark can still be risky.',
     hooks: 'Hooks that come with a plugin or a skill aren\'t listed here, and neither are Git\'s own hooks, which Git runs when you pull or change branch.',
     agents: 'Claude Code also has its own agents, such as Explore and Plan. Those, and agents from plugins, aren\'t listed here. When two have the same name, the project\'s is used. To use one, ask Claude for it by name.',
@@ -429,10 +429,12 @@
   }
   function foot(d, id, v) {
     const p = d.project;
-    const more = id === 'docs' && d.excludes ? ' A setting here (claudeMdExcludes) tells Claude to skip some instruction files. Those still show as read.' : '';
+    const more = id === 'docs' && d.excludes ? 'A setting here (claudeMdExcludes) tells Claude to skip some instruction files. Those still show as read.' : '';
     const files = id === 'rules' && p ? `<p class="cs-hint">New rules for ${v.esc(p.name)} are saved in settings.local.json, for you only.${GIT[p.git] || ''}</p>${p.git === 'tracked' ? '<p class="cs-warn">Git already has this project\'s settings.local.json, so your team can get these rules too.</p>' : ''}` : '';
     const none = p ? '' : `<p>${d.homeOpen ? 'The home folder isn\'t a project.' : 'No project is open.'} Open a folder to see its instructions, permissions, hooks and agents here too.</p>`;
-    return `<div class="ri-foot">${none}<p>${FOOT[id]}${more}</p>${files}</div>`;
+    const says = FOOT[id] || more;
+    const all = `${none}${says ? `<p>${says}</p>` : ''}${files}`;
+    return all && `<div class="ri-foot">${all}</div>`;
   }
 
   function render(v) {
