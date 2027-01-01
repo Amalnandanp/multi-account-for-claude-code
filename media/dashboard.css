@@ -1117,6 +1117,7 @@ button.cs-setup-btn { cursor: pointer; }
 .ri-kind.ask::before { background: var(--full-warm); }
 .ri-kind.deny::before { background: var(--full-max); }
 .ri-kind .sk-select { position: relative; z-index: 1; width: 126px; height: 24px; font-size: 11px; }
+.ri-cell .ri-bin { position: relative; z-index: 1; flex: none; color: var(--error); }
 .ri-group-i { display: inline-flex; flex: none; color: var(--lilac-text); }
 .ri-table td.ri-wide { padding: 0; text-align: left; }
 .ri-table .ri-missing td { padding: 8px 24px 8px 46px; text-align: left; }

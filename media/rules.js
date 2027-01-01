@@ -121,7 +121,7 @@
       const id = `${s}:${l.id}:${i}`;
       const open = !!x.risk && !x.kept;
       const act = (name, label, main) => `<button type="button" class="btn${main ? '' : ' ghost'}" data-act="ri-${name}" data-id="${id}">${label}</button>`;
-      const remove = x.org ? '' : `<button type="button" class="btn ghost sk-delete" data-act="ri-remove" data-id="${id}" aria-label="Remove: ${esc(x.text)}">${v.icon('trash', 'xs')}Remove</button>`;
+      const remove = x.org ? '' : `<button type="button" class="icon-btn ri-bin" data-act="ri-remove" data-id="${id}" data-tip="Remove" aria-label="Remove: ${esc(x.text)}">${v.icon('trash', 'xs')}</button>`;
       const file = x.org ? null : !project ? { key: d.settingsKey, name: 'settings.json' } : side.files.find((f) => f.own === !x.shared);
       return {
         // Without its list, so it stays picked when it moves.
@@ -130,7 +130,8 @@
         text: '',
         says: callout(x.instead ? `Claude Code checks files with Read and Edit rules only, so this one ${l.id === 'deny' ? 'protects nothing' : 'does nothing'}.` : '', v, 'warn') + callout(x.risk ? esc(x.why) : '', v, open ? 'warn' : '') + callout(x.instead ? '' : limits(l.id, x, d, s), v),
         facts: [['List', LIST_NAME[l.id]], ['Used in', x.org ? 'Every project' : usedIn(d, project, v)], ['Rule', `<code>${esc(x.rule)}</code>`], ['Saved in', x.org ? "Your organization's settings" : esc((file || {}).name || '')]],
-        btns: [x.instead && !x.org ? act('fix', `Use ${esc(x.instead)}`, true) : '', open && x.canAsk ? act('ask', 'Ask each time', true) : '', open ? act('keep', 'Keep it') : '', x.kept ? act('check', 'Check again') : '', file ? openButton(file.key, file.name, v, 'Open file') : '', remove],
+        btns: [x.instead && !x.org ? act('fix', `Use ${esc(x.instead)}`, true) : '', open && x.canAsk ? act('ask', 'Ask each time', true) : '', open ? act('keep', 'Keep it') : '', x.kept ? act('check', 'Check again') : ''],
+        quick: `${file ? openButton(file.key, file.name, v) : ''}${remove}`,
       };
     })));
   }

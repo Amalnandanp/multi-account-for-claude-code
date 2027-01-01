@@ -512,7 +512,7 @@ const put = (rel, data) => {
   assert(/[23] to check<\/span>/.test(html), 'the Permissions tab says there is something to check');
   click('tab', 'rules');
   html = draw(good);
-  assert(/Too wide/.test(html) && /Can do harm/.test(html) && /no-details/.test(html) && !/data-act="ri-remove"/.test(html));
+  assert(/Too wide/.test(html) && /Can do harm/.test(html) && /no-details/.test(html) && /class="icon-btn ri-bin" data-act="ri-remove"/.test(html), 'a rule is removed from its row, without opening its details');
   {
     // Two groups, the account and the project; the filter shows either one, or what needs a look.
     assert.deepStrictEqual([...html.matchAll(/data-act="ri-group" data-id="(\w)" aria-expanded="(\w+)"/g)].map((m) => m[1] + m[2]), ['atrue', 'ptrue']);
