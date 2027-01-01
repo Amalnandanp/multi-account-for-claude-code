@@ -781,6 +781,7 @@ const put = (rel, data) => {
   }
   const some = { ...more, audit: true, account: { ...more.account, docs: [{ ...more.account.docs.find((x) => !x.org), key: 'c1', canCheck: true }, { ...more.account.docs.find((x) => !x.org), key: 'c2', canCheck: false }] } };
   assert(/"ri-audit" data-id="c1"/.test(draw(some)) && !/"ri-audit" data-id="c2"/.test(draw(some)) && !/"ri-audit"/.test(draw({ ...some, audit: false })), 'one button for each file that can be checked');
+  assert(/data-act="ri-open" data-id="c1"[^>]*>Open<\/button><button[^>]*data-act="ri-audit" data-id="c1"/.test(draw(some)), 'Open first, then the check');
   click('pick', 'a:docs:0');
   assert(draw(some).split('"ri-audit" data-id="c1"').length === 3 && draw(some).split('"ri-open" data-id="c1"').length === 3, "the row's buttons are in the details too");
   assert(!/ri-group-about|in every project<\/span>/.test(draw(some)));

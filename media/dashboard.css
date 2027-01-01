@@ -1117,6 +1117,7 @@ button.cs-setup-btn { cursor: pointer; }
 .ri-kind .sk-select:hover { border-color: var(--list); }
 .ri-kind.org { padding: 0 8px; }
 .ri-bin-gap { flex: none; width: 22px; }
+.ri-cell .ri-blank { visibility: hidden; }
 .ri-cell .ri-bin { position: relative; z-index: 1; flex: none; color: var(--error); }
 .ri-table td.ri-wide { padding: 0; text-align: left; }
 .ri-table .ri-missing td { padding: 8px 24px 8px 46px; text-align: left; }
@@ -1161,6 +1162,7 @@ div.cs-card-head h3 { display: flex; flex: 1; align-items: center; gap: 8px; min
   .ri-tab:has(.sk-tab:not(.on)) .info { display: none; }
   .ri .sk-filters { margin-left: 0; }
   .ri-group > .btn { margin-right: 16px; }
+  .ri-cell .ri-blank { display: none; }
   .ri-table .sk-group-btn { padding: 6px 16px; }
   .ri-table .sk-c-name, .ri-table .sk-row td.sk-c-name { padding-left: 16px; }
   .ri-table .sk-row td.sk-c-name { padding-right: 16px; padding-left: 36px; }

@@ -113,10 +113,11 @@
           text: what,
           says: callout(long, v, 'warn'),
           facts: [['Length', plural(f.lines, 'line')], ['Used in', f.org ? 'Every project' : usedIn(d, project, v)], ['Folder', f.from ? esc(`${f.from} (above the open folder)`) : ''], ['Also loads', f.imports ? plural(f.imports, 'more file') : '']],
-          btns: [shorten, audit, openButton(f.key, f.name, v),
+          btns: [openButton(f.key, f.name, v), audit, shorten,
             d.canShow ? `<button type="button" class="btn ghost" data-act="ri-reveal" data-id="${esc(f.key)}" aria-label="Show the folder of ${esc(f.name)}">${v.icon('folder', 'xs')}Show</button>` : '',
             d.canTrash && !f.org ? `<button type="button" class="btn ghost sk-delete" data-act="ri-doc-remove" data-id="${esc(f.key)}" aria-label="Delete ${esc(f.name)}">${v.icon('trash', 'xs')}Delete</button>` : ''],
-          quick: shorten + audit + openButton(f.key, f.name, v),
+          // A file without a check keeps its place free, so the Open buttons line up.
+          quick: openButton(f.key, f.name, v) + (audit || (d.audit ? `<span class="btn line ri-blank" aria-hidden="true">${v.icon('sparkle', 'xs')}Check with Claude</span>` : '')) + shorten,
         };
       }));
     });
