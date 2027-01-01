@@ -1091,7 +1091,8 @@ button.cs-setup-btn { cursor: pointer; }
 .ri-none p { margin: 0; }
 .ri-none b { color: var(--ink); font-weight: 500; }
 .ri-fail { margin: 0; padding: 12px 14px; font-size: 12px; line-height: 18px; }
-div.cs-card-head h3 { display: flex; flex: 1; align-items: center; gap: inherit; min-width: 0; margin: 0; font: inherit; }
+.ri div.cs-card-head { column-gap: 14px; }
+div.cs-card-head h3 { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; margin: 0; font: inherit; }
 .ri-link { font-size: 11px; }
 .ri-text .ri-link { align-self: flex-start; }
 .ri-pick { display: grid; gap: 6px; }

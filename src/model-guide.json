@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-12-31",
+  "updated": "2027-01-01",
   "advice": [
     {
       "id": "holiday-2x-2026-12",
@@ -31,7 +31,7 @@
       "title": "Clean up old allow rules",
       "from": "2026-12-16",
       "until": "2027-02-16",
-      "text": "A rule such as Bash(git *) allows every git command, also the ones that are hard to undo. Look through your rules with /permissions and remove those you don't need.",
+      "text": "A rule such as Bash(git *) allows every git command, also the ones that are hard to undo. Look through your rules with /permissions in a terminal and remove those you don't need.",
       "url": "https://code.claude.com/docs/en/permissions#wildcard-patterns"
     }
   ],

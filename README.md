@@ -149,6 +149,7 @@ What tells Claude how to work, with your account on one side and the open projec
 - **Rules:** Permission rules in plain words: **Always allowed**, **Always ask** and **Never**. Rules that allow more than you may want are marked **Too wide** or **Can do harm**, with the reason. Only common risks are checked.
 - **Hooks and agents:** The commands Claude Code runs by itself, and the helpers Claude can hand a job to.
 - **Copy to other accounts:** Copy your rules or your `CLAUDE.md` to your other accounts. Rules are only added, and an account's own `CLAUDE.md` is never replaced.
+- **Check with Claude:** Open a Claude chat with Claude Code's own check, `/doctor prompt-audit`, filled in. It looks for old instructions, missing files and contradictions.
 - **Create or shorten with Claude:** When a `CLAUDE.md` is missing or too long, open a Claude chat with the request filled in. Claude asks before it changes a file.
 
 You change your account's rules on the page. A project's files open in the editor, since a team may share them.

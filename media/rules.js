@@ -2,6 +2,7 @@
 // sentence about what it is, then the picked account's part and the open project's part side by side. Data comes from
 // src/rules-section.js; buttons send { type: 'rules:open', key }, { type: 'rules:add', list, kind, text },
 // { type: 'rules:copy', lists, to }, { type: 'rules:copy-doc', to }, { type: 'rules:create', project },
+// { type: 'rules:audit', project },
 // { type: 'rules:shorten', key }, { type: 'rules:remove', list, rule }, { type: 'rules:ask', rule }, { type: 'rules:keep' | 'rules:check', rule, project }
 // or { type: 'rules:undo', id }, never a path.
 (function () {
@@ -100,6 +101,13 @@
     const some = id === 'rules' ? !d.failed && ruleCount(d.account) : id === 'docs' ? !d.account.noDoc : 0;
     return some && d.others.length ? '<button type="button" class="link ri-link" data-act="ri-copy">Copy to other accounts</button>' : '';
   }
+  /** Claude Code's own check of instruction files (/doctor prompt-audit), for the side that has some. */
+  function auditButton(d, id, project) {
+    const side = project ? d.project : d.account;
+    if (id !== 'docs' || !d.audit || (project ? !side.docs.length : side.noDoc)) return '';
+    const what = project ? "this project's instruction files, rules, skills and agents, and the ones in ~/.claude," : "this account's CLAUDE.md";
+    return `<button type="button" class="link ri-link" data-act="ri-audit" data-id="${project ? 'project' : 'account'}" data-tip="Opens a Claude chat with /doctor prompt-audit filled in. It checks ${what} for old instructions, missing files and contradictions. Nothing is sent or changed yet." data-tip-wide>Check with Claude</button>`;
+  }
   function copyBox(d, v) {
     const { esc } = v;
     const c = ui.copy;
@@ -174,8 +182,8 @@
         <div role="tabpanel" data-key="${id}" aria-label="${title}">
           <p class="ri-says">${says}</p>${off}
           <div class="cs-cols">
-            <div data-key="account">${head(icon('account', ''), v.account.label, 'Used in every project you open with this account')}${card(ico, title, draw(d.account, false), v, copyButton(d, id))}</div>
-            <div data-key="project">${d.project ? `${head(icon('folder', ''), d.project.name, 'The open project. Used with any account')}${card(ico, title, draw(d.project, true), v)}` : `${head(icon('folder', ''), 'No project is open', 'The open project\'s part shows here')}<section class="cs-card" data-key="card">${nothing('No project is open', 'Open a folder to see its instructions, rules, hooks and agents.')}</section>`}</div>
+            <div data-key="account">${head(icon('account', ''), v.account.label, 'Used in every project you open with this account')}${card(ico, title, draw(d.account, false), v, auditButton(d, id, false) + copyButton(d, id))}</div>
+            <div data-key="project">${d.project ? `${head(icon('folder', ''), d.project.name, 'The open project. Used with any account')}${card(ico, title, draw(d.project, true), v, auditButton(d, id, true))}` : `${head(icon('folder', ''), 'No project is open', 'The open project\'s part shows here')}<section class="cs-card" data-key="card">${nothing('No project is open', 'Open a folder to see its instructions, rules, hooks and agents.')}</section>`}</div>
           </div>
         </div>
         <p class="cs-foot">${FOOT[id]}</p>
@@ -219,6 +227,8 @@
         return update(at('tab', id));
       case 'shorten':
         return view.post({ type: 'rules:shorten', key: id });
+      case 'audit':
+        return view.post({ type: 'rules:audit', project: id === 'project' });
       case 'create':
         return view.post({ type: 'rules:create', project: id === 'project' });
       case 'copy': {

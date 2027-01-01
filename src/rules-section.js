@@ -11,6 +11,7 @@
 //   rules:copy { lists, to }        adds the account's rules to other accounts' settings, with one Undo; to: account ids
 //   rules:copy-doc { to }           copies the account's CLAUDE.md to accounts that have none; never over one
 //   rules:create { project }        a chat that writes the missing CLAUDE.md (/init for a project)
+//   rules:audit { project }         a chat with Claude Code's own check of instruction files, /doctor prompt-audit
 //   rules:shorten { key }           a chat that shortens a long file; both only fill in the request, nothing is sent
 //
 // The files are watched while the section shows. Run: npm test
@@ -66,7 +67,20 @@ const shortenPrompt = (file) =>
     "Don't change any file yet. End with the question what to do: Apply all, Let me pick, Change nothing. Then make only the changes I chose.",
   ].join('\n');
 
-/** host: { projectFolder(): string, accounts(): [{ id, label, folder }], openFile(file), openChat(text), changed(), state: { get, update }, home, managedDir? } */
+/**
+ * `/doctor prompt-audit` came in Claude Code 2.1.283. Without a path it checks the open project and `~/.claude`, whichever
+ * folder the account has, so for an account it names that account's own CLAUDE.md.
+ */
+const AUDIT = '/doctor prompt-audit';
+const AUDIT_SINCE = [2, 1, 283];
+function canAudit(version) {
+  const v = /^(\d+)\.(\d+)\.(\d+)/.exec(version || '');
+  if (!v) return true;
+  const i = AUDIT_SINCE.findIndex((n, k) => Number(v[k + 1]) !== n);
+  return i < 0 || Number(v[i + 1]) > AUDIT_SINCE[i];
+}
+
+/** host: { claudeVersion(): string (of the Claude Code extension, '' when unknown), projectFolder(): string, accounts(): [{ id, label, folder }], openFile(file), openChat(text), changed(), state: { get, update }, home, managedDir? } */
 function createRulesSection({ host, watchMs = 2000 }) {
   const fileOf = (acc) => path.join(acc.folder, 'settings.json');
   const edits = createSettingsEdits({ fileOf });
@@ -185,6 +199,7 @@ function createRulesSection({ host, watchMs = 2000 }) {
       failed,
       hooksOff: orgHooksOnly ? 'org' : off === true ? 'off' : '',
       settingsKey: keyOf(settingsFile),
+      audit: canAudit(host.claudeVersion && host.claudeVersion()),
       others: (await others(acc)).map(({ folder, ...a }) => a),
       account: {
         docs: docs.map(doc),
@@ -283,6 +298,13 @@ function createRulesSection({ host, watchMs = 2000 }) {
     return (await isThere(file)) ? host.changed() : host.openChat(createPrompt(tilde(file, host.home)));
   }
 
+  async function audit(acc, inProject) {
+    if (!canAudit(host.claudeVersion && host.claudeVersion())) return;
+    if (inProject) return (await projectOf(acc)) ? host.openChat(AUDIT) : undefined;
+    const file = path.join(acc.folder, 'CLAUDE.md');
+    return (await isThere(file)) ? host.openChat(`${AUDIT} ${plain(tilde(file, host.home))}`) : host.changed();
+  }
+
   return {
     async load(acc) {
       const data = await read(acc);
@@ -325,6 +347,8 @@ function createRulesSection({ host, watchMs = 2000 }) {
           break;
         case 'rules:create':
           return create(acc, m.project === true);
+        case 'rules:audit':
+          return audit(acc, m.project === true);
         case 'rules:shorten':
           return long.has(m.key) ? host.openChat(shortenPrompt(tilde(files.get(m.key), host.home))) : undefined;
         case 'rules:undo':
@@ -347,4 +371,4 @@ function createRulesSection({ host, watchMs = 2000 }) {
   };
 }
 
-module.exports = { createRulesSection, createPrompt, shortenPrompt };
+module.exports = { createRulesSection, createPrompt, shortenPrompt, canAudit };

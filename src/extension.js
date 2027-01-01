@@ -3281,6 +3281,7 @@ function activate(context) {
       home: HOME,
       projectFolder: () => openFolders()[0] || '',
       accounts: () => dashboard.accounts(),
+      claudeVersion: () => ((vscode.extensions.getExtension(CLAUDE_EXT_ID) || {}).packageJSON || {}).version || '',
       state: context.globalState,
       openFile: (file) => vscode.commands.executeCommand('vscode.open', vscode.Uri.file(file)),
       openChat: openClaudeChat,

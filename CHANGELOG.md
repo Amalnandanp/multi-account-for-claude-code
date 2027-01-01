@@ -2,7 +2,7 @@
 
 All notable changes to Account Hub for Claude Code (formerly Account Hub for Claude, and Account Switcher for Claude). Each release groups its changes under **New features**, **Design and usability**, **Fixes**, **Security and privacy** and **Under the hood**.
 
-## 2.26.0 — 2026-12-31
+## 2.26.0 — 2027-01-01
 
 ### New features
 - **Rules & instructions**: a new page in the dashboard for what tells Claude how to work. Your account is on the left and the open project on the right, in four tabs:
@@ -11,6 +11,7 @@ All notable changes to Account Hub for Claude Code (formerly Account Hub for Cla
   - **Hooks**: the commands Claude Code runs by itself, and when.
   - **Agents**: the helpers Claude can hand a job to, with their model and tools.
 - **Copy to other accounts**: copy your rules, or your `CLAUDE.md`, from one account to the others. Rules are only added, with **Undo**, and never make another account less strict about a rule it already has. An account's own `CLAUDE.md` is never replaced.
+- **Check with Claude**: opens a Claude chat with Claude Code's own check, `/doctor prompt-audit`, filled in. It looks for old instructions, files that don't exist and contradictions, in the project or in your account's `CLAUDE.md`.
 - **Create with Claude** and **Shorten with Claude**: when a `CLAUDE.md` is missing or too long, a click opens a Claude chat with the request filled in. Claude shows you its suggestion before it changes a file.
 - Two new **Claude tips**: check your old instructions, and clean up old allow rules.
 - **Risky rules are marked.** A rule under **Always allowed** that lets nearly anything run says **Too wide**, and one that also covers a step that is hard to undo, such as a force push, says **Can do harm**. Each mark has the reason, and you can remove the rule, pick **Ask each time**, or **Keep it**. Only common risks are checked.

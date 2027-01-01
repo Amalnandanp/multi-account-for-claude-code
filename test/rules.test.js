@@ -5,7 +5,7 @@
 const fs = require('fs'), path = require('path'), os = require('os'), vm = require('vm'), assert = require('assert');
 const { riskOf } = require('../src/rule-risks');
 const pf = require('../src/project-files');
-const { createRulesSection, createPrompt, shortenPrompt } = require('../src/rules-section');
+const { createRulesSection, createPrompt, shortenPrompt, canAudit } = require('../src/rules-section');
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'rules-')));
 const put = (rel, data) => {
   const f = path.join(tmp, rel);
@@ -141,8 +141,9 @@ const put = (rel, data) => {
     fs.symlinkSync(path.join(tmp, 'one'), path.join(tmp, 'same'));
     const list = ['one', 'two', 'three', 'same', 'gone'].map((id) => ({ id, label: id.toUpperCase(), folder: path.join(tmp, id) }));
     const one = list[0], chats = [];
-    let open = '', now;
-    const s = createRulesSection({ watchMs: 0, host: { home: tmp, managedDir: null, projectFolder: () => open, accounts: () => list, openFile() {}, openChat: (t) => chats.push(t), changed() {}, state: { get() {}, update() {} } } });
+    let open = '', now, version = '2.1.358';
+    assert.deepStrictEqual(['2.1.282', '2.1.283', '2.2.0', '3.0.0', '1.9.999', '2.0.400', ''].map(canAudit), [false, true, true, true, false, false, true]);
+    const s = createRulesSection({ watchMs: 0, host: { home: tmp, managedDir: null, claudeVersion: () => version, projectFolder: () => open, accounts: () => list, openFile() {}, openChat: (t) => chats.push(t), changed() {}, state: { get() {}, update() {} } } });
     const d = { load: async () => (now = await s.load(one)) };
     const tell = (m) => s.onMessage(m, one, d);
     await d.load();
@@ -181,6 +182,9 @@ const put = (rel, data) => {
     await tell({ type: 'rules:shorten', key: now.account.docs[0].key });
     assert.deepStrictEqual(chats.splice(0), [shortenPrompt('~/one/CLAUDE.md')]);
     assert(/Don't change any file yet/.test(shortenPrompt('x')) && !/\n.*evil/.test(shortenPrompt('a\nevil').split('\n').slice(1).join('\n')) && /a evil/.test(shortenPrompt('a\nevil')), 'a file name cannot add a line');
+    await tell({ type: 'rules:audit', project: false });
+    await tell({ type: 'rules:audit', project: true });
+    assert.deepStrictEqual(chats.splice(0), ['/doctor prompt-audit ~/one/CLAUDE.md'], "the account's own file by name, since the command itself looks in ~/.claude; nothing without a project");
     fs.unlinkSync(path.join(tmp, 'one/CLAUDE.md'));
     open = path.join(tmp, 'one-project');
     fs.mkdirSync(open);
@@ -189,6 +193,14 @@ const put = (rel, data) => {
     await tell({ type: 'rules:create', project: false });
     await tell({ type: 'rules:create', project: true });
     assert.deepStrictEqual(chats, [createPrompt('~/one/CLAUDE.md'), '/init']);
+    chats.length = 0;
+    await tell({ type: 'rules:audit', project: false });
+    await tell({ type: 'rules:audit', project: true });
+    assert.deepStrictEqual([chats.splice(0), now.audit], [['/doctor prompt-audit'], true]);
+    version = '2.1.200';
+    await tell({ type: 'rules:audit', project: true });
+    await d.load();
+    assert.deepStrictEqual([chats.length, now.audit], [0, false], 'not for a Claude Code without it');
     console.log('PASS copying only adds, never loosens or replaces; create and shorten only fill in a chat');
   }
 
@@ -253,6 +265,10 @@ const put = (rel, data) => {
   assert(/data-key="copy-docs"/.test(html) && /data-id="b" disabled/.test(html) && /data-id="c" checked/.test(html), 'an account with its own CLAUDE.md cannot be picked');
   click('copy-no');
   assert(!posted.length && !/<dialog/.test(draw(more)));
+  assert(draw(more).match(/data-act="ri-audit"/g).length === 2 && !/"ri-audit"/.test(draw({ ...more, audit: false })));
+  click('audit', 'project');
+  click('audit', 'account');
+  assert.deepStrictEqual(posted.splice(0), [{ type: 'rules:audit', project: true }, { type: 'rules:audit', project: false }]);
   const without = { ...more, account: { ...more.account, docs: [], noDoc: true } };
   assert(/No CLAUDE\.md yet[^]*data-act="ri-create" data-id="account"/.test(draw(without)) && !/"ri-copy"/.test(draw(without)));
   const longDoc = { ...good.account.docs[1], long: 'lines', key: 'k1' };
