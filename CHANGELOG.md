@@ -5,7 +5,7 @@ All notable changes to Account Hub for Claude Code (formerly Account Hub for Cla
 ## 2.26.0 — 2027-01-01
 
 ### New features
-- **Rules & instructions**: a new page in the dashboard for what tells Claude how to work. Each of its four tabs is one list with your account's entries and the open project's. Filter it by account, project or what to check, and click a row for its details and buttons:
+- **Rules & instructions**: a new page in the dashboard for what tells Claude how to work. Each of its four tabs has two groups that open and close, one for your account and one for the open project. When one of them has nothing yet, a dashed box says so and has the button to create or add it. Filter by account, project or what to check, and click a row for its details and buttons:
   - **Instructions**: the `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and extra files Claude reads, how long each one is, and a mark on files that are too long. **Open** shows the file in the editor.
   - **Permissions**: what Claude may always do, must ask about, or may never do. The open project's rules show here too, and **Add a rule** works for both. The mode new chats start in shows above them, since it decides about everything without a rule. New project rules are saved in `.claude/settings.local.json`, for you only. An empty list has a few ideas to start with, added with one click.
   - **Hooks**: the commands Claude Code runs by itself, when, and what they do in plain words. Ideas to start with, such as a notification when Claude needs you, have a **Create with Claude** button that opens a chat with the request filled in. You can turn one hook off and on again, or remove it, with **Undo**.

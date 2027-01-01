@@ -498,13 +498,14 @@ const put = (rel, data) => {
   const names = (data) => [...draw(data).matchAll(/data-act="ri-pick"[^>]*>([^<]*)</g)].map((m) => m[1]);
   let html = draw(good);
   assert(/Work &#60;b&#62;/.test(html) && !/<b>Work|\sstyle=|\son[a-z]+=/.test(html));
-  assert(/It guides Claude, but it blocks nothing/.test(html) && /CLAUDE\.local\.md/.test(html) && /Extra file, read when Claude works on src\/api\/\*\*/.test(html) && /no-details/.test(html));
+  assert(/It guides Claude, but it blocks nothing/.test(html) && /CLAUDE\.local\.md/.test(html) && /Some files/.test(html) && /no-details/.test(html));
   assert(/[23] to check<\/span>/.test(html), 'the Permissions tab says there is something to check');
   click('tab', 'rules');
   html = draw(good);
   assert(/Too wide/.test(html) && /Can do harm/.test(html) && /no-details/.test(html) && !/data-act="ri-remove"/.test(html));
   {
-    // The filter: both sides in one list, either one, or what needs a look.
+    // Two groups, the account and the project; the filter shows either one, or what needs a look.
+    assert.deepStrictEqual([...html.matchAll(/data-act="ri-group" data-id="(\w)" aria-expanded="(\w+)"/g)].map((m) => m[1] + m[2]), ['atrue', 'ptrue']);
     const both = names(good), chips = [...html.matchAll(/data-act="ri-from" data-id="(\w+)"[^>]*>[^<]*<span[^>]*>(\d+)</g)].map((m) => [m[1], Number(m[2])]);
     assert.deepStrictEqual(chips.map(([x]) => x), ['all', 'a', 'p', 'check']);
     for (const [from, n] of chips) {
@@ -517,9 +518,12 @@ const put = (rel, data) => {
     click('from', 'all');
     html = open(good, 'Run git push *');
     assert(/class="sk-split"/.test(html) && /<dt>Used in<\/dt><dd>Every project, with the account Work/.test(html) && /<code>Bash\(git push \*\)<\/code>/.test(html) && /data-act="ri-ask" data-id="a:allow:1"/.test(html));
-    click('group', 'allow');
-    assert(!names(good).includes('Run git push *') && /no-details/.test(draw(good)), 'a folded list hides its rules and their details');
-    click('group', 'allow');
+    click('group', 'a');
+    assert(!names(good).includes('Run git push *') && names(good).includes('Run npm run build') && /no-details/.test(draw(good)), 'a closed group hides its rules and their details, and leaves the other open');
+    click('tab', 'hooks');
+    assert(/data-id="a" aria-expanded="true"/.test(draw(good)), 'the other tabs keep their own');
+    click('tab', 'rules');
+    click('group', 'a');
     open(good, 'Run git push *');
     click('pick', 'a:allow:1');
     assert(/no-details/.test(draw(good)), 'a second click closes the details');
@@ -549,6 +553,12 @@ const put = (rel, data) => {
     const none = { ...good, failed: '', account: bare(good.account), project: bare(good.project) };
     const offered = (d) => [...draw(d).matchAll(/data-act="ri-first" data-id="([^"]+)"/g)].map((m) => m[1]);
     assert.deepStrictEqual([offered(good), offered(none)], [[], ['a:0', 'a:1', 'a:2']]);
+    // A side without anything stays in the list, as a box that says so, with the button that adds to it.
+    const half = { ...good, project: bare(good.project) };
+    assert(/data-key="none-p"[^]*No rules yet[^]*data-act="ri-add" data-id="p"/.test(draw(half)) && !/data-key="none-a"/.test(draw(half)));
+    click('add', 'p');
+    assert(/data-act="ri-where" data-id="p" aria-pressed="true"/.test(draw(half)));
+    click('add-no');
     click('where', 'p');
     assert.deepStrictEqual(offered(none), ['p:0', 'p:1', 'p:3']);
     click('first', 'a:0');
@@ -724,7 +734,7 @@ const put = (rel, data) => {
   posted.length = 0;
   click('open', good.settingsKey);
   assert.deepStrictEqual(posted, [{ type: 'rules:open', key: good.settingsKey }]);
-  console.log('PASS the view: four tabs, one list with a filter and details, marks and their buttons');
+  console.log('PASS the view: four tabs, two groups with a filter and details, marks and their buttons');
   fs.rmSync(tmp, { recursive: true, force: true });
 })().catch((e) => {
   console.error(e);

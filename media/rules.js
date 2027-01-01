@@ -1,6 +1,6 @@
 // Rules & instructions section of the dashboard, four tabs: Instructions, Permissions (id `rules`), Hooks and Agents. Each starts with one
-// sentence about what it is, then one list with the picked account's entries and the open project's, a filter for either, and
-// the details of the one that is picked. Laid out with the Skills section's styles. Data comes from src/rules-section.js;
+// sentence about what it is, then a list in two groups that open and close, the picked account's entries and the open project's,
+// a filter for either, and the details of the one that is picked. Laid out with the Skills section's styles. Data comes from src/rules-section.js;
 // buttons send { type: 'rules:open', key }, { type: 'rules:add', list, kind, text },
 // { type: 'rules:copy', lists, to }, { type: 'rules:copy-doc', to }, { type: 'rules:create', project },
 // { type: 'rules:audit', project },
@@ -28,7 +28,6 @@
   const START = { selected: '', where: '', ideas: false, first: false, gone: null, team: null, off: null, copy: null, adding: null, refused: false, sent: false, before: 0 };
   const ui = { ...START, tab: 'docs', from: 'all', closed: new Set(), account: '', closedNote: 0 };
   const LIST_NAME = { allow: 'Always allowed', ask: 'Always ask', deny: 'Never' };
-  const LIST_ABOUT = { allow: 'Claude does these without asking.', ask: 'Claude asks each time.', deny: "Claude can't do these." };
   const KINDS = [
     ['command', 'Run a command', 'npm test', 'Only this exact command. End it with a space and * to include anything after it, such as npm test *'],
     ['read', 'Read a file', '.env', 'A file or folder in the project, or a full path. ** means everything inside, such as docs/**. A script that Claude runs can still open the file by itself.'],
@@ -78,12 +77,11 @@
   /** One line of a list of ideas: a name, a sentence, and its button. */
   const row = (key, name, about, right) => `<div class="cs-row ri-row" data-key="${key}"><div class="ri-text"><h4>${name}</h4>${about}</div><div class="cs-control">${right}</div></div>`;
   const about = (text, bad) => (text ? `<p class="${bad ? 'cs-warn' : 'cs-hint'}">${text}</p>` : '');
-  const nothing = (title, text) => `<div class="ri-none"><p><b>${title}</b></p><p>${text}</p></div>`;
   const callout = (text, v, tone = '') => (text ? `<p class="sk-callout${tone ? ` ${tone}` : ''}">${v.icon(tone ? 'alert' : 'info', 'xs')}<span>${text}</span></p>` : '');
 
   // ---------- The entries of a tab ----------
   // Each is { id: what a click sends, key: what it is, side, name, sub, mark, org, team, check } with what its details show:
-  // { text, says (callouts), facts: [[name, html]], btns: [html] }. One with `button` is a file that is missing: nothing to pick.
+  // `col` is the second column's html. { text, says (callouts), facts: [[name, html]], btns: [html] }. One with `button` is a file that is missing: nothing to pick.
   const sidesOf = (d) => [['a', d.account, false], ['p', d.project, true]].filter(([, side]) => side);
   const usedIn = (d, project, v) => v.esc(project ? `${d.project.name}, with any account` : `Every project, with the account ${v.account.label}`);
   function docItems(d, v) {
@@ -104,7 +102,8 @@
         const long = f.long === 'lines' ? 'Over 200 lines. Claude follows long files less well.' : f.long === 'chars' ? 'Over 40,000 characters. Long files use more of your limit, and Claude follows them less well.' : '';
         const shorten = long && !f.org ? `<button type="button" class="btn" data-act="ri-shorten" data-id="${esc(f.key)}" data-tip="Opens a Claude chat with the request filled in. Nothing is sent or changed yet." data-tip-wide>Shorten with Claude</button>` : '';
         return {
-          id: `${s}:docs:${i}`, key: f.key, side: s, org: f.org, name: f.name, sub: what, check: !!long && !f.org,
+          id: `${s}:docs:${i}`, key: f.key, side: s, org: f.org, name: f.name, sub: '', check: !!long && !f.org,
+          col: f.kind === 'extra' && f.paths && f.paths.length ? 'Some files' : f.read === 'no' ? 'Not read' : 'Every chat',
           mark: long ? markOf('Long', 'harm', v) : '',
           text: what,
           says: callout(long, v, 'warn'),
@@ -124,7 +123,7 @@
       const remove = x.org ? '' : `<button type="button" class="btn ghost sk-delete" data-act="ri-remove" data-id="${id}" aria-label="Remove: ${esc(x.text)}">${v.icon('trash', 'xs')}Remove</button>`;
       const file = x.org ? null : !project ? { key: d.settingsKey, name: 'settings.json' } : side.files.find((f) => f.own === !x.shared);
       return {
-        id, key: `${s}:${l.id}:${x.rule}`, side: s, group: l.id, org: x.org, team: x.shared, name: x.text, sub: '', check: open || (!!x.instead && !x.org),
+        id, key: `${s}:${l.id}:${x.rule}`, side: s, col: `<span class="ri-kind ${l.id}">${LIST_NAME[l.id]}</span>`, org: x.org, team: x.shared, name: x.text, sub: '', check: open || (!!x.instead && !x.org),
         mark: `${x.instead ? markOf('Has no effect', 'harm', v) : ''}${open ? markOf(RISK[x.risk], x.risk, v) : x.kept ? markOf('Kept by you', 'kept', v) : ''}`,
         text: '',
         says: callout(x.instead ? `Claude Code checks files with Read and Edit rules only, so this one ${l.id === 'deny' ? 'protects nothing' : 'does nothing'}.` : '', v, 'warn') + callout(x.risk ? esc(x.why) : '', v, open ? 'warn' : '') + callout(x.instead ? '' : limits(l.id, x, d, s), v),
@@ -149,6 +148,7 @@
       return {
         // Without its id, so it stays picked when it is turned off or on.
         id: `${s}:hooks:${i}`, key: `${s}:${h.when}:${h.only}:${h.runs}`, side: s, org: h.org, team: h.own === false && !h.org, name: h.when, sub: [h.does ? `${h.does}.` : h.runs, only].filter(Boolean).join(' '),
+        col: h.off ? markOf('Off', '', v) : d.hooksOff && !(h.org && d.orgHooksRun) && !(h.org && d.hooksOff === 'org') ? markOf("Doesn't run", '', v) : 'On',
         mark: h.off ? markOf('Off', '', v) : '',
         text: h.does ? esc(`${h.does}.`) : '',
         says: callout(h.canStop ? 'It can stop Claude from going on.' : '', v),
@@ -174,6 +174,7 @@
       const bad = a.skipped || (a.off ? 'Off: a rule under Never blocks it.' : a.hidden ? 'Not used here: another agent with this name comes first.' : '');
       return {
         id: `${s}:agents:${i}`, key: a.key, side: s, org: a.org, name: a.name, sub: a.about,
+        col: a.skipped || a.off || a.hidden ? '' : 'On',
         mark: a.skipped ? markOf('Not loaded', 'harm', v) : a.off ? markOf('Off', '', v) : a.hidden ? markOf('Not used', '', v) : '',
         text: esc(a.about),
         says: callout(esc(bad), v, 'warn') + (a.skipped ? '' : callout(esc(agentPowers(a)), v, /^(acceptEdits|auto|bypassPermissions)$/.test(a.mode) || a.hasHooks ? 'warn' : '')),
@@ -351,7 +352,8 @@
   }
 
   // ---------- The list and the details ----------
-  const isOpen = (group) => ui.from === 'check' || !ui.closed.has(group);
+  /** Account and project open and close on their own in every tab; while the filter shows what to check, both are open. */
+  const isOpen = (side) => ui.from === 'check' || !ui.closed.has(`${ui.tab}:${side}`);
   function toolbar(d, all, v) {
     const real = all.filter((x) => !x.button);
     const checks = real.filter((x) => x.check).length;
@@ -361,34 +363,45 @@
     const add = canAdd(d) ? `<button type="button" class="btn" data-act="ri-${ui.tab === 'rules' ? 'add' : 'ideas'}">${v.icon('add', 'xs')}Add ${{ rules: 'a rule', hooks: 'a hook', agents: 'an agent' }[ui.tab]}</button>` : '';
     return `<div class="sk-toolbar"><div class="sk-chips" role="group" aria-label="Show">${chips}</div><div class="sk-filters">${copyButton(d, ui.tab)}${add}</div></div>`;
   }
-  function item(x, d, v) {
-    const { esc, icon } = v;
+  /** A dashed box where something could be, with the button that makes it. */
+  const missing = (key, name, text, button) => `<tr class="ri-missing" data-key="${key}"><td colspan="2"><div class="ri-gap"><div class="ri-text"><b>${name}</b>${text ? `<span class="sk-desc">${text}</span>` : ''}</div>${button}</div></td></tr>`;
+  function item(x, v) {
+    const { esc } = v;
+    if (x.button) return missing(x.key, esc(x.name), esc(x.sub), x.button);
     const on = x.key === ui.selected;
-    const from = x.org ? 'Organization' : x.side === 'p' ? d.project.name : v.account.label;
-    const name = x.button ? `<b class="ri-gap">${esc(x.name)}</b>` : `<button type="button" class="sk-name" data-act="ri-pick" data-id="${esc(x.id)}" aria-current="${on}">${esc(x.name)}</button>`;
-    return `<tr class="${x.button ? 'ri-missing' : `sk-row${on ? ' on' : ''}`}" data-key="${esc(x.key)}"${x.button ? '' : ` aria-selected="${on}"`}>
-        <td class="sk-c-name"><div class="ri-cell"><div class="ri-text">${name}${x.sub ? `<span class="sk-desc">${esc(x.sub)}</span>` : ''}</div>${x.mark || ''}${x.button || ''}</div></td>
-        <td class="ri-from"><span>${icon(x.org ? 'organization' : x.side === 'p' ? 'folder' : 'account', 'xs')}<span class="ri-from-t">${esc(from)}${x.team ? ' · Team' : ''}</span></span></td></tr>`;
+    // For hooks and agents the mark is their state, so it stands in the column instead of by the name.
+    const state = ui.tab === 'hooks' || ui.tab === 'agents';
+    const marks = `${state ? '' : x.mark || ''}${x.org ? markOf('Organization', '', v) : x.team ? markOf('Team', '', v) : ''}`;
+    return `<tr class="sk-row${on ? ' on' : ''}" data-key="${esc(x.key)}" aria-selected="${on}">
+        <td class="sk-c-name"><div class="ri-cell"><div class="ri-text"><button type="button" class="sk-name" data-act="ri-pick" data-id="${esc(x.id)}" aria-current="${on}">${esc(x.name)}</button>${x.sub ? `<span class="sk-desc">${esc(x.sub)}</span>` : ''}</div>${marks}</div></td>
+        <td class="ri-col">${x.col || x.mark}</td></tr>`;
   }
-  function list(d, all, items, v) {
-    const { icon } = v;
-    const failedHere = ['rules', 'hooks'].includes(ui.tab) ? `${d.failed && ui.from !== 'p' ? failed(d, v) : ''}${d.project && ui.from !== 'a' ? badFiles(d.project, v) : ''}` : '';
-    const head = { docs: 'File', rules: 'Rule', hooks: 'Hook', agents: 'Agent' }[ui.tab];
-    const table = (body) => `<table class="sk-table ri-table"><thead><tr><th scope="col">${head}</th><th scope="col">From</th></tr></thead>${body}</table>`;
-    const start = ui.tab === 'rules' && (ui.first || !items.length) ? first(d, v) : '';
-    if (ui.tab === 'rules') {
-      const group = ([g, name]) => {
-        const rows = items.filter((x) => x.group === g);
-        if (ui.from === 'check' && !rows.length) return '';
-        const open = isOpen(g);
-        return `<tbody data-key="${g}"><tr><th class="sk-group-head" scope="rowgroup" colspan="2"><button type="button" class="sk-group-btn" data-act="ri-group" data-id="${g}" aria-expanded="${open}"><span>${icon('chevron-right', 'xs')}</span><span>${name}</span><span class="cn-n">${rows.length}</span><span class="ri-group-about">${LIST_ABOUT[g]}</span></button></th></tr>${open ? rows.map((x) => item(x, d, v)).join('') : ''}</tbody>`;
-      };
-      return failedHere + (items.length ? table(Object.entries(LIST_NAME).map(group).join('')) : failedHere ? '' : nothing('No rules yet', 'Claude then follows the mode of the chat for everything.')) + start;
-    }
-    if (items.length) return failedHere + table(`<tbody>${items.map((x) => item(x, d, v)).join('')}</tbody>`);
-    if (ui.tab === 'docs') return nothing('No instruction files here', 'Nothing tells Claude how to work here yet.');
-    const some = canAdd(d) ? `<section class="ri-start" data-key="start"><div class="ri-ideas-head"><h3>Ideas to start with</h3></div>${ideas(kindOf(), d, v)}</section>` : '';
-    return failedHere + (failedHere ? '' : nothing(ui.tab === 'hooks' ? 'No hooks yet' : 'No agents yet', `${ui.tab === 'hooks' ? 'Nothing runs by itself.' : 'Claude uses only its built-in agents and those from plugins.'}${some ? ` Pick one to start with. Claude shows you the ${kindOf()} before it adds it.` : ''}`)) + some;
+  /** By tab, for a side that has nothing: what is missing, what that means (account, project), and the button. */
+  const NONE = {
+    docs: ['No instruction files yet', 'Nothing tells Claude how to work here.', 'Nothing tells Claude how this project works.', ''],
+    rules: ['No rules yet', 'Claude follows the mode of the chat, in every project.', 'This project adds nothing to your account\'s rules.', 'Add a rule'],
+    hooks: ['No hooks yet', 'Nothing runs by itself with this account.', 'Nothing runs by itself for this project only.', 'Add a hook'],
+    agents: ['No agents yet', 'Claude uses only its built-in agents and those from plugins.', 'This project has no helpers of its own.', 'Add an agent'],
+  };
+  function list(d, items, v) {
+    const { esc, icon } = v;
+    const tab = ui.tab;
+    const files = tab === 'rules' || tab === 'hooks';
+    const wide = (html) => `<tr><td class="ri-wide" colspan="2">${html}</td></tr>`;
+    const group = ([s, side, project]) => {
+      const rows = items.filter((x) => x.side === s);
+      if (ui.from === 'check' ? !rows.length : ui.from !== 'all' && ui.from !== s) return '';
+      const bad = !files ? '' : project ? badFiles(side, v) : d.failed ? failed(d, v) : '';
+      const open = isOpen(s);
+      const [none, forAccount, forProject, add] = NONE[tab];
+      const empty = rows.length || bad ? '' : missing(`none-${s}`, none, project ? forProject : forAccount, add && canAdd(d) ? `<button type="button" class="btn ghost" data-act="ri-${tab === 'rules' ? 'add' : 'ideas'}" data-id="${s}">${icon('add', 'xs')}${add}</button>` : '');
+      return `<tbody data-key="g-${s}"><tr><th class="sk-group-head" scope="rowgroup" colspan="2"><button type="button" class="sk-group-btn" data-act="ri-group" data-id="${s}" aria-expanded="${open}"><span>${icon('chevron-right', 'xs')}</span><span class="ri-group-i">${icon(project ? 'folder' : 'account', 'xs')}</span><span>${esc(project ? d.project.name : v.account.label)}</span><span class="sk-chip-n">${rows.filter((x) => !x.button).length}</span><span class="ri-group-about">${project ? 'This project only, with any account' : 'Your account, in every project'}</span></button></th></tr>${open ? (bad ? wide(bad) : '') + rows.map((x) => item(x, v)).join('') + empty : ''}</tbody>`;
+    };
+    const head = { docs: ['File', 'Read in'], rules: ['Rule', 'List'], hooks: ['Hook', 'State'], agents: ['Agent', 'State'] }[tab];
+    const table = `<table class="sk-table ri-table"><thead><tr><th scope="col">${head[0]}</th><th scope="col">${head[1]}</th></tr></thead>${sidesOf(d).map(group).join('')}</table>`;
+    if (tab === 'rules') return table + (ui.first || !items.length ? first(d, v) : '');
+    if (tab === 'docs' || items.length || !canAdd(d)) return table;
+    return `${table}<section class="ri-start" data-key="start"><div class="ri-ideas-head"><h3>Ideas to start with</h3></div><p class="cs-hint">Claude shows you the ${kindOf()} before it adds it.</p>${ideas(kindOf(), d, v)}</section>`;
   }
   function details(x, v) {
     const { esc, icon } = v;
@@ -428,7 +441,7 @@
     // A filter whose last entry is gone would leave an empty list behind.
     if ((ui.from === 'check' && !all.some((x) => x.check)) || (!d.project && ui.from !== 'check')) ui.from = 'all';
     const items = all.filter((x) => ui.from === 'all' || (ui.from === 'check' ? x.check : x.side === ui.from));
-    const picked = items.find((x) => x.key === ui.selected && !x.button && !(x.group && !isOpen(x.group)));
+    const picked = items.find((x) => x.key === ui.selected && !x.button && isOpen(x.side));
     if (!picked) ui.selected = '';
     return `
       <div class="sk sk-on-all cs ri" data-scroll="ri-page">
@@ -437,7 +450,7 @@
         <div class="ri-top" data-key="top-${id}"><p class="ri-says">${says}</p>${off}${id === 'rules' ? starts(d, v) : ''}</div>
         ${toolbar(d, all, v)}
         <div class="sk-split${picked ? '' : ' no-details'}" role="tabpanel" data-key="${id}" aria-label="${title}">
-          <div class="sk-list"><div class="sk-table-wrap" data-scroll="ri-list">${list(d, all, items, v)}${foot(d, id, v)}</div></div>
+          <div class="sk-list"><div class="sk-table-wrap" data-scroll="ri-list">${list(d, items, v)}${foot(d, id, v)}</div></div>
           <div class="sk-side" data-scroll="ri-side">${picked ? details(picked, v) : ''}</div>
         </div>
         ${addBox(d, v)}${ideasBox(d, v)}${copyBox(d, v)}${teamBox(v)}${offBox(v)}${goneBox(v)}
@@ -505,10 +518,11 @@
         return close();
       case 'from':
         Object.assign(ui, { from: id, where: '', first: false });
+        ui.closed.delete(`${ui.tab}:${id}`);
         return update(at('from', id));
       case 'group':
         if (ui.from === 'check') return;
-        if (!ui.closed.delete(id)) ui.closed.add(id);
+        if (!ui.closed.delete(`${ui.tab}:${id}`)) ui.closed.add(`${ui.tab}:${id}`);
         return update(at('group', id));
       case 'where':
         ui.where = id;
@@ -518,7 +532,7 @@
         return view.post({ type: 'rules:shorten', key: id });
       case 'ideas':
         ui.ideas = true;
-        ui.where = '';
+        ui.where = id || '';
         return update();
       case 'ideas-no':
         ui.ideas = false;
@@ -591,7 +605,7 @@
       case 'open':
         return view.post({ type: 'rules:open', key: id });
       case 'add':
-        Object.assign(ui, { adding: { list: 'allow', kind: 'command', text: '' }, where: '', refused: false });
+        Object.assign(ui, { adding: { list: 'allow', kind: 'command', text: '' }, where: id || '', refused: false });
         return update();
       case 'list':
       case 'kind':

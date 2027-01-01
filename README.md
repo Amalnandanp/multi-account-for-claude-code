@@ -143,7 +143,7 @@ Click **Open Dashboard** under your accounts to open Account Hub in an editor ta
 
 **Rules & instructions**
 
-What tells Claude how to work, from your account and the open project in one list. Filter it by account, project or what to check, and click a row for its details.
+What tells Claude how to work, in two groups: your account and the open project. When one has nothing yet, a dashed box says so, with a button to create or add it. Filter by account, project or what to check, and click a row for its details.
 
 - **Instructions:** The `CLAUDE.md` and other files Claude reads, with a mark on files that are too long.
 - **Permissions:** What Claude may do, in plain words: **Always allowed**, **Always ask** and **Never**. Rules that allow more than you may want are marked **Too wide** or **Can do harm**, with the reason, and rules Claude Code ignores say **Has no effect**. Only common risks are checked. The mode new chats start in shows above the rules. A file rule under **Never** stops Claude's own tools, but a script Claude runs can still open the file.
