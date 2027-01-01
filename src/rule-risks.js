@@ -34,7 +34,13 @@ const openAfter = (words, name) => name.every((n, i) => words[i] === n) && isWil
 function commandRisk(what) {
   // "ls:*" is Claude Code's other way to write "ls *".
   const text = what.replace(/:\*$/, ' *').trim();
-  if (!text.includes('*')) return null; // One exact command: what it says is what it allows.
+  if (!text.includes('*')) {
+    // One exact command: what it says is what it allows. But "python3 -", "python3" or "bash -s" runs the code it is
+    // given through a pipe, and Claude Code checks each side of a pipe by itself.
+    const [program, ...options] = text.split(/\s+/);
+    const name = program.split(/[\\/]/).pop().replace(/\.exe$/i, '');
+    return INTERPRETER.test(name) && options.every((o) => /^(-|-s|\/dev\/stdin)$/.test(o)) ? wide(`${name} runs any code that is passed to it, so this rule allows almost everything.`) : null;
+  }
   if (/^\*/.test(text)) return wide('It starts with *, so it can match almost any command.');
   const words = text.split(/\s+/);
   while (words.length > 1 && /^[A-Za-z_]\w*=/.test(words[0])) words.shift();
@@ -64,6 +70,7 @@ function commandRisk(what) {
   if (first === 'git') {
     if (words.includes('--dry-run')) return null;
     if (isWild(rest[0]) || rest[0] === '-C' || rest[0] === '-c') return harm('This allows every git command, also a force push and throwing changes away.');
+    if (rest[0] === 'stash' && (isWild(rest[1]) || /^(drop|clear)\*?$/.test(rest[1]))) return harm('This can also delete changes you put aside with git stash. They are hard to get back.');
     return Object.prototype.hasOwnProperty.call(GIT, rest[0]) ? harm(GIT[rest[0]]) : null;
   }
   if (DELETE.test(first)) return harm("Deleted files don't go to the Trash, so they can't be brought back.");
