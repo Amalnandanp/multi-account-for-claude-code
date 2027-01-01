@@ -71,7 +71,7 @@
   const info = (label, says, v) => `<span class="info" tabindex="0" role="img" aria-label="${label}: ${says.join(' ')}">${v.icon('info', 'xs')}<span class="tipbox">${says.map((p) => `<p>${p}</p>`).join('')}</span></span>`;
   function tabs(d, v) {
     const risks = toCheck(d.account) + toCheck(d.project);
-    const one = ([id, label, says]) => `<span class="ri-tab" role="presentation"><button type="button" class="sk-tab${ui.tab === id ? ' on' : ''}" role="tab" data-act="ri-tab" data-id="${id}" aria-selected="${ui.tab === id}"${id === 'rules' && risks ? ` aria-label="${label}, ${count(d, id)}, ${risks} to check"` : ''}>${id === 'rules' && risks ? `<span class="ri-warn" data-tip="${risks} to check">${v.icon('warning', 'xs')}</span>` : ''}${label}${count(d, id) ? `<span class="sk-tab-count">${count(d, id)}</span>` : ''}</button>${info(label, says, v)}</span>`;
+    const one = ([id, label, says]) => `<span class="ri-tab" role="presentation"><button type="button" class="sk-tab${ui.tab === id ? ' on' : ''}" role="tab" data-act="ri-tab" data-id="${id}" aria-selected="${ui.tab === id}"${id === 'rules' && risks ? ` aria-label="${label}, ${count(d, id)}, ${risks} to check" data-tip="${plural(risks, 'rule')} to check"` : ''}>${id === 'rules' && risks ? `<span class="ri-warn">${v.icon('warning', 'xs')}</span>` : ''}${label}${count(d, id) ? `<span class="sk-tab-count">${count(d, id)}</span>` : ''}</button>${info(label, says, v)}</span>`;
     return `<div class="sk-tabs" role="tablist" aria-label="Rules and instructions views">${TABS.map(one).join('')}</div>`;
   }
   const openButton = (key, name, v) => `<button type="button" class="btn ghost" data-act="ri-open" data-id="${v.esc(key)}" aria-label="Open ${v.esc(name)}">Open</button>`;
