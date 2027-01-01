@@ -1145,6 +1145,10 @@ button.cs-setup-btn { cursor: pointer; }
 .ri-mark { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 0 7px; border: 1px solid color-mix(in srgb, currentColor 60%, transparent); border-radius: 8px; color: var(--muted); font-size: 10px; font-weight: 500; line-height: 15px; white-space: nowrap; }
 .ri-mark.harm { color: var(--full-warm); }
 .ri-mark.wide { color: var(--full-max); }
+.ri-tab { display: inline-flex; align-items: center; gap: 5px; }
+.ri-tab .info { margin-top: -2px; }
+.float-tip p { margin: 0; }
+.float-tip p + p { margin-top: 6px; }
 .ri-tocheck { margin-left: 6px; color: var(--full-warm); font-size: 11px; font-weight: 400; white-space: nowrap; }
 .ri-fail { margin: 0; padding: 12px 24px; font-size: 12px; line-height: 18px; }
 div.cs-card-head h3 { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; margin: 0; font: inherit; }
@@ -1155,6 +1159,7 @@ div.cs-card-head h3 { display: flex; flex: 1; align-items: center; gap: 8px; min
   .ri-top, .ri .sk-note-bar, .ri-foot, .ri-start { padding-right: 16px; padding-left: 16px; }
   .ri .sk-tabs { flex-wrap: wrap; row-gap: 0; }
   .ri .sk-tabs .ri-tocheck { display: none; }
+  .ri-tab:has(.sk-tab:not(.on)) .info { display: none; }
   .ri .sk-filters { margin-left: 0; }
   .sk-table.ri-table th:last-child { width: 96px; }
   .ri-table:has(.ri-kind) th:last-child { width: 150px; }

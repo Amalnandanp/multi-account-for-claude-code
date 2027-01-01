@@ -508,7 +508,7 @@ const put = (rel, data) => {
   const names = (data) => [...draw(data).matchAll(/data-act="ri-pick"[^>]*>([^<]*)</g)].map((m) => m[1]);
   let html = draw(good);
   assert(/Work &#60;b&#62;/.test(html) && !/<b>Work|\sstyle=|\son[a-z]+=/.test(html));
-  assert(/role="tab"[^>]*data-tip="[^"]*blocks nothing/.test(html) && !/>[^<]*blocks nothing/.test(html) && /data-act="ri-open"/.test(html) && /CLAUDE\.local\.md/.test(html) && /Some files/.test(html) && /no-details/.test(html));
+  assert((html.match(/class="ri-tab"[^]*?class="info" tabindex="0"[^]*?class="tipbox"><p>/g) || []).length === 4 && !/ri-foot/.test(html) && /data-act="ri-open"/.test(html) && /CLAUDE\.local\.md/.test(html) && /Some files/.test(html) && /no-details/.test(html));
   assert(/[23] to check<\/span>/.test(html), 'the Permissions tab says there is something to check');
   click('tab', 'rules');
   html = draw(good);

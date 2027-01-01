@@ -11,11 +11,12 @@
 // or { type: 'rules:undo', id }, never a path.
 (function () {
   'use strict';
+  // Id, name, what its info icon explains (one paragraph each), icon.
   const TABS = [
-    ['docs', 'Instructions', 'Text that Claude reads before it starts. It guides Claude, but it blocks nothing.', 'book'],
-    ['rules', 'Permissions', 'What Claude may do without asking, must ask about, or may never do. Claude Code enforces these. The account\'s and the project\'s lists count together: Never beats Always ask, and both beat Always allowed.', 'shield'],
-    ['hooks', 'Hooks', 'Commands that Claude Code runs by itself at certain moments. Some can stop an action.', 'terminal'],
-    ['agents', 'Agents', 'Helpers that Claude can hand a job to. Each has its own instructions and can use its own model.', 'accounts'],
+    ['docs', 'Instructions', ['Your notes for Claude: how to run the tests, how you like the code, what to leave alone. Claude reads them before it starts, so you don\'t have to repeat yourself.', 'They guide Claude, but they block nothing. To stop Claude from doing something, use Permissions.'], 'book'],
+    ['rules', 'Permissions', ['What Claude may do without asking, what it must ask about first, and what it may never do. Claude Code enforces these.', 'The account\'s and the project\'s rules count together: Never beats Always ask, and both beat Always allowed.', 'Only common risks are marked, so a rule without a mark can still be risky.'], 'shield'],
+    ['hooks', 'Hooks', ['Commands that Claude Code runs by itself at certain moments, such as formatting a file after each edit. Some can stop an action.', 'Hooks from plugins and skills aren\'t listed here, and neither are Git\'s own hooks.'], 'terminal'],
+    ['agents', 'Agents', ['Helpers that Claude can hand a job to, such as reviewing code. Each has its own instructions and can use its own model. To use one, ask Claude for it by name.', 'When two have the same name, the project\'s is used. Claude Code\'s own agents and agents from plugins aren\'t listed here.'], 'accounts'],
   ];
   // from: whose entries show, 'all' | 'a' (the account) | 'p' (the project) | 'check'. selected: the picked entry's key.
   // closed: the lists of rules that are folded. where: the side something new is for, 'a' | 'p', or '' to follow the filter.
@@ -67,9 +68,10 @@
   const count = (d, tab) => [d.account, d.project].reduce((n, s) => n + (!s ? 0 : tab === 'rules' ? ruleCount(s) : s[tab].length), 0);
   const plural = (n, word) => `${n.toLocaleString('en-US')} ${word}${n === 1 ? '' : 's'}`;
 
-  function tabs(d) {
+  const info = (label, says, v) => `<span class="info" tabindex="0" role="img" aria-label="${label}: ${says.join(' ')}">${v.icon('info', 'xs')}<span class="tipbox">${says.map((p) => `<p>${p}</p>`).join('')}</span></span>`;
+  function tabs(d, v) {
     const risks = toCheck(d.account) + toCheck(d.project);
-    const one = ([id, label, says]) => `<button type="button" class="sk-tab${ui.tab === id ? ' on' : ''}" role="tab" data-act="ri-tab" data-id="${id}" aria-selected="${ui.tab === id}" data-tip="${says}" data-tip-wide>${label}${count(d, id) ? `<span class="sk-tab-count">${count(d, id)}</span>` : ''}${id === 'rules' && risks ? `<span class="ri-tocheck">${risks} to check</span>` : ''}</button>`;
+    const one = ([id, label, says]) => `<span class="ri-tab" role="presentation"><button type="button" class="sk-tab${ui.tab === id ? ' on' : ''}" role="tab" data-act="ri-tab" data-id="${id}" aria-selected="${ui.tab === id}">${label}${count(d, id) ? `<span class="sk-tab-count">${count(d, id)}</span>` : ''}${id === 'rules' && risks ? `<span class="ri-tocheck">${risks} to check</span>` : ''}</button>${info(label, says, v)}</span>`;
     return `<div class="sk-tabs" role="tablist" aria-label="Rules and instructions views">${TABS.map(one).join('')}</div>`;
   }
   const openButton = (key, name, v, label) => `<button type="button" class="btn ghost" data-act="ri-open" data-id="${v.esc(key)}" aria-label="Open ${v.esc(name)}">${label || 'Open'}</button>`;
@@ -346,12 +348,6 @@
         <div class="btns sk-dialog-btns"><button type="button" class="btn ghost" data-act="ri-ideas-no" data-cancel>Close</button></div>
       </dialog>` : '');
 
-  const FOOT = {
-    docs: '',
-    rules: 'Only common risks are marked, so a rule without a mark can still be risky.',
-    hooks: 'Hooks that come with a plugin or a skill aren\'t listed here, and neither are Git\'s own hooks, which Git runs when you pull or change branch.',
-    agents: 'Claude Code also has its own agents, such as Explore and Plan. Those, and agents from plugins, aren\'t listed here. When two have the same name, the project\'s is used. To use one, ask Claude for it by name.',
-  };
   function note(n, v) {
     const bar = (inner) => `<div class="sk-note-bar" role="status" aria-live="polite">${inner}</div>`;
     if (!n || n.id === ui.closedNote) return bar('');
@@ -427,13 +423,13 @@
         ${btns.length ? `<div class="btns">${btns.join('')}</div>` : ''}
       </div>`;
   }
-  function foot(d, id, v) {
+  /** Under the list: only what is true right now and matters. What a tab is for is in its info icon. */
+  function foot(d, id) {
     const p = d.project;
-    const more = id === 'docs' && d.excludes ? 'A setting here (claudeMdExcludes) tells Claude to skip some instruction files. Those still show as read.' : '';
-    const files = id === 'rules' && p ? `<p class="cs-hint">New rules for ${v.esc(p.name)} are saved in settings.local.json, for you only.${GIT[p.git] || ''}</p>${p.git === 'tracked' ? '<p class="cs-warn">Git already has this project\'s settings.local.json, so your team can get these rules too.</p>' : ''}` : '';
+    const more = id === 'docs' && d.excludes ? '<p>A setting here (claudeMdExcludes) tells Claude to skip some instruction files. Those still show as read.</p>' : '';
+    const files = id === 'rules' && p && p.git === 'tracked' ? '<p class="cs-warn">Git already has this project\'s settings.local.json, so your team can get these rules too.</p>' : '';
     const none = p ? '' : `<p>${d.homeOpen ? 'The home folder isn\'t a project.' : 'No project is open.'} Open a folder to see its instructions, permissions, hooks and agents here too.</p>`;
-    const says = FOOT[id] || more;
-    const all = `${none}${says ? `<p>${says}</p>` : ''}${files}`;
+    const all = none + more + files;
     return all && `<div class="ri-foot">${all}</div>`;
   }
 
@@ -461,12 +457,12 @@
     if (!picked) ui.selected = '';
     return `
       <div class="sk sk-on-all cs ri" data-scroll="ri-page">
-        ${tabs(d)}
+        ${tabs(d, v)}
         ${note(ui.refused && ui.adding ? null : d.note, v)}
         ${top ? `<div class="ri-top" data-key="top-${id}">${top}</div>` : ''}
         ${toolbar(d, all, v)}
         <div class="sk-split${picked ? '' : ' no-details'}" role="tabpanel" data-key="${id}" aria-label="${title}">
-          <div class="sk-list"><div class="sk-table-wrap" data-scroll="ri-list">${list(d, items, v)}${foot(d, id, v)}</div></div>
+          <div class="sk-list"><div class="sk-table-wrap" data-scroll="ri-list">${list(d, items, v)}${foot(d, id)}</div></div>
           <div class="sk-side" data-scroll="ri-side">${picked ? details(picked, v) : ''}</div>
         </div>
         ${addBox(d, v)}${ideasBox(d, v)}${copyBox(d, v)}${teamBox(v)}${offBox(v)}${goneBox(v)}
