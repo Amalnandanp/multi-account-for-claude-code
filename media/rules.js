@@ -33,7 +33,7 @@
     ['notify', 'Tell me when Claude needs me', 'A notification with a sound when Claude waits for your answer or finishes.', 'a'],
     ['protect', 'Protect files with secrets', 'Stops Claude before it opens or changes files such as .env.', 'ap'],
     ['format', 'Tidy up changed files', "Runs the project's own formatter after Claude changes a file.", 'p'],
-    ['own', 'Something else', 'Describe it in your own words, and Claude makes the hook.', 'ap'],
+    ['own', 'Custom hook', 'Describe it in your own words, and Claude makes the hook.', 'ap'],
   ];
   const RISK = { wide: 'Too wide', harm: 'Can do harm' };
   let view = null;
