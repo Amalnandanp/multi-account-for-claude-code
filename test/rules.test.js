@@ -524,7 +524,7 @@ const put = (rel, data) => {
   let html = draw(good);
   assert(/Work &#60;b&#62;/.test(html) && !/<b>Work|\sstyle=|\son[a-z]+=/.test(html));
   assert((html.match(/class="ri-tab"[^]*?class="info" tabindex="0"[^]*?class="tipbox"><p>/g) || []).length === 4 && !/ri-foot|<thead|Every chat</.test(html) && /data-act="ri-open"/.test(html) && /CLAUDE\.local\.md/.test(html) && /Some files/.test(html) && /no-details/.test(html));
-  assert(/aria-label="Permissions, \d+, [23] to check">Permissions<span class="sk-tab-count ri-tocheck" data-tip="[23] to check">\d+<\/span><\/button>/.test(html), 'the Permissions tab says there is something to check');
+  assert(/aria-label="Permissions, \d+, [23] to check"><span class="ri-warn" data-tip="[23] to check">[^]{0,900}?<\/span>Permissions<span class="sk-tab-count ri-tocheck" data-tip="[23] to check">\d+<\/span><\/button>/.test(html), 'the Permissions tab says there is something to check');
   click('tab', 'rules');
   html = draw(good);
   assert(/Too wide/.test(html) && /Can do harm/.test(html) && /no-details/.test(html) && /class="icon-btn ri-bin" data-act="ri-remove"/.test(html), 'a rule is removed from its row, without opening its details');
