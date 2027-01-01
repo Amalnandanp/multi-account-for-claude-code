@@ -19,6 +19,7 @@ All notable changes to Account Hub for Claude Code (formerly Account Hub for Cla
 - **Rules that do nothing are marked.** Claude Code ignores a path in a `Write`, `Grep` or `Glob` rule. Such a rule says **Has no effect**, and one click writes it the way Claude Code reads it.
 
 ### Design and usability
+- While a dashboard page loads, grey shapes show in the form of the page instead of a spinner, and a page that is ready at once shows nothing in between. The large circle that could flash when the dashboard opened or reloaded is gone.
 - The permission rules moved from **Claude settings** to **Rules & instructions**. **Claude settings** says how many there are and links to them.
 - The arrow keys move between the tabs of every dashboard page.
 

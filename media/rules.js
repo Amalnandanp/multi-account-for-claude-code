@@ -427,7 +427,7 @@
     const { esc, icon } = v;
     if (ui.account !== v.account.id) Object.assign(ui, START, { from: 'all', account: v.account.id });
     if (v.error) return `<div class="dash-empty cn-empty"><p class="err-text">${esc(v.error)}</p><button type="button" class="btn ghost" data-act="refresh">${icon('refresh', 'xs')}Try again</button></div>`;
-    if (!v.data) return `<div class="dash-empty" aria-busy="true"><span class="spin">${icon('spinner')}</span><p>Reading rules and instructions…</p></div>`;
+    if (!v.data) return window.Skeleton.html('list', 'Reading rules and instructions…');
     const d = v.data;
     // The form closes once its rule is in; when it was refused, what was typed stays.
     if (ui.sent && d.note && d.note.id !== ui.before) {

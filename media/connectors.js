@@ -331,7 +331,7 @@
     const { esc, icon } = v;
     if (ui.account !== v.account.id) Object.assign(ui, { account: v.account.id, confirm: '', q: '', source: 'all', state: 'all', selected: '', find: null, found: '', adding: '' });
     if (v.error) return `<div class="dash-empty cn-empty"><p class="err-text">${esc(v.error)}</p><button type="button" class="btn ghost" data-act="refresh">${icon('refresh', 'xs')}Try again</button></div>`;
-    if (!v.data) return `<div class="dash-empty" aria-busy="true"><span class="spin">${icon('spinner')}</span><p>Checking connectors… This can take a few seconds.</p></div>`;
+    if (!v.data) return window.Skeleton.html('list', 'Checking connectors…', 'Claude Code checks each connector. This can take a few seconds.');
     const d = v.data;
     const rows = rowsOf(d);
     const callout = (text) => `<p class="sk-callout">${icon('info', 'xs')}<span>${text}</span></p>`;

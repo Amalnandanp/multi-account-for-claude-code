@@ -189,7 +189,7 @@ async function signedOut() {
 
 const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 function viewOf(file, id) {
-  const win = { ICONS: {}, matchMedia: () => ({ matches: false }) };
+  const win = { ICONS: {}, Skeleton: { html: (shape, text) => text }, matchMedia: () => ({ matches: false }) };
   vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'media', file), 'utf8'), { window: win, document: { addEventListener() {}, querySelector: () => null, querySelectorAll: () => [] }, CSS: { escape: (x) => x }, setTimeout: () => 0, clearTimeout() {} });
   return (data) => win.DashboardSections[id].render({ data, loading: !data, error: '', account: { id: 'w', label: 'Work' }, esc, icon: () => '', post() {}, nudge() {} });
 }

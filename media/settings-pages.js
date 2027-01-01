@@ -85,7 +85,7 @@
     render(v) {
       post = v.post;
       if (v.error) return `<div class="dash-empty"><p>${v.esc(v.error)}</p></div>`;
-      return v.data ? settings(v) : '';
+      return v.data ? settings(v) : window.Skeleton.html('cards', 'Reading settings…');
     },
   };
 })();

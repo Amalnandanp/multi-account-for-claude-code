@@ -276,7 +276,7 @@ write(path.join(W, 'notes.md'), 'loose file\n');
     const posted = [];
     const handlers = {};
     const sandbox = {
-      window: { ICONS: {} },
+      window: { ICONS: {}, Skeleton: { html: (shape, text) => text } },
       document: { addEventListener: (t, f) => ((handlers[t] = handlers[t] || []).push(f)), querySelector: () => null, querySelectorAll: () => [] },
       CSS: { escape: (x) => x },
       setTimeout: () => 0,

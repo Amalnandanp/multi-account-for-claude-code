@@ -140,7 +140,7 @@
     const d = v.data;
     if (d.acrossError) return `<div class="dash-empty"><p class="err-text">${esc(d.acrossError)}</p><button type="button" class="btn ghost" data-act="refresh">${icon('refresh', 'xs')}Try again</button></div>`;
     const a = d.across;
-    if (!a) return `<div class="dash-empty" aria-busy="true"><span class="spin">${icon('spinner')}</span><p>Reading every account's skills…</p></div>`;
+    if (!a) return window.Skeleton.html('rows', "Reading every account's skills…");
     // A new answer from the host ends a copy in progress; a note about it comes once.
     if (ui.seen !== a) {
       ui.seen = a;

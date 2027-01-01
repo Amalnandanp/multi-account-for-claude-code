@@ -120,6 +120,34 @@ body.vscode-high-contrast .nav-help, body.vscode-high-contrast-light .nav-help {
 
 /* ---------- section ---------- */
 .dash-body { flex: 1; min-width: 0; }
+/* Shapes while a page is read (media/skeleton.js). They come in after a moment, so a page that is ready at once shows none. */
+.dash-load > * { animation: ld-in 0.2s 0.15s both; }
+.dash-load.now > * { animation: none; }
+.ld i { display: block; height: 10px; border-radius: 5px; background: color-mix(in srgb, var(--ink) 12%, transparent); animation: ld-pulse 1.6s ease-in-out infinite; }
+.dash-nav.ld > i { width: 96px; margin: 9px 10px; }
+.dash-nav.ld > i:first-child { width: 120px; height: 14px; margin: 4px 8px 20px; }
+.ld i.ld-title { width: 180px; height: 16px; margin: 4px 0; border-radius: 6px; }
+.ld-tabs { display: flex; gap: 28px; padding: 12px 24px; border-bottom: 1px solid var(--line); }
+.ld-tabs > i { width: 72px; }
+.ld-chips { display: flex; gap: 8px; padding: 16px 24px; }
+.ld-chips > i { width: 76px; height: 24px; border-radius: 12px; }
+.ld-rows > div { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 13px 24px; border-bottom: 1px solid var(--line); }
+.ld-rows i:first-child { width: 34%; }
+.ld-rows > :nth-child(even) i:first-child { width: 24%; }
+.ld-rows > :nth-child(3n) i:first-child { width: 42%; }
+.ld-rows i:last-child { flex: none; width: 64px; }
+.ld-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 12px 24px; }
+.ld-cards > div { display: grid; align-content: start; gap: 14px; min-height: 120px; padding: 18px; border: 1px solid var(--line); border-radius: 10px; }
+.ld-cards > :first-child { grid-column: 1 / -1; min-height: 150px; }
+.ld-cards i { width: 70%; }
+.ld-cards i:first-child { width: 130px; height: 12px; }
+.ld-cards i:last-child { width: 45%; }
+.dash-load > .ld-slow { margin: 0; padding: 16px 24px; color: var(--muted); font-size: 12px; animation: ld-in 0.3s 1.5s both; }
+@keyframes ld-in { from { opacity: 0; } }
+@keyframes ld-pulse { 50% { opacity: 0.45; } }
+@media (max-width: 700px) { .ld-cards { grid-template-columns: 1fr; } .ld-chips { padding-right: 16px; padding-left: 16px; } }
+@media (prefers-reduced-motion: reduce) { .ld i { animation: none; } }
+@media (forced-colors: active) { .ld i { border: 1px solid; } }
 .dash-empty { display: grid; justify-items: center; gap: 10px; padding: 72px 24px; color: var(--muted); text-align: center; }
 .dash-empty p { margin: 0; font-size: 12px; }
 .dash-empty-icon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; background: var(--lilac-fill); color: var(--lilac-text); }

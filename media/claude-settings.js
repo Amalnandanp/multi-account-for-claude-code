@@ -291,7 +291,7 @@
     const { esc, icon } = v;
     if (ui.account !== v.account.id) Object.assign(ui, START, { account: v.account.id });
     if (v.error) return `<div class="dash-empty cn-empty"><p class="err-text">${esc(v.error)}</p><button type="button" class="btn ghost" data-act="refresh">${icon('refresh', 'xs')}Try again</button></div>`;
-    if (!v.data) return `<div class="dash-empty" aria-busy="true"><span class="spin">${icon('spinner')}</span><p>Reading settings…</p></div>`;
+    if (!v.data) return window.Skeleton.html('cards', 'Reading settings…');
     const d = v.data;
     if (tipsOpen === null) tipsOpen = !d.tipsFolded;
     if (d.showTips && d.showTips !== tipsAsked) {

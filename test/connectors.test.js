@@ -241,7 +241,7 @@ For help configuring MCP servers, see: https://example.com
     const handlers = {};
     const win = {};
     const document = { addEventListener: (t, f) => (handlers[t] = f), querySelector: () => null, querySelectorAll: () => [] };
-    vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'media', 'connectors.js'), 'utf8'), { window: Object.assign(win, { matchMedia: () => ({ matches: false }) }), document, Date });
+    vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'media', 'connectors.js'), 'utf8'), { window: Object.assign(win, { matchMedia: () => ({ matches: false }), Skeleton: { html: (shape, text) => text } }), document, Date });
     const view = win.DashboardSections.connectors;
     const posted = [];
     const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -380,7 +380,7 @@ For help configuring MCP servers, see: https://example.com
   {
     const handlers = {};
     const win = {};
-    vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'media', 'connectors.js'), 'utf8'), { window: Object.assign(win, { matchMedia: () => ({ matches: false }) }), document: { addEventListener: (type, f) => (handlers[type] = f), querySelector: () => null, querySelectorAll: () => [] }, Date });
+    vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'media', 'connectors.js'), 'utf8'), { window: Object.assign(win, { matchMedia: () => ({ matches: false }), Skeleton: { html: (shape, text) => text } }), document: { addEventListener: (type, f) => (handlers[type] = f), querySelector: () => null, querySelectorAll: () => [] }, Date });
     const cn = win.DashboardSections.connectors;
     assert.strictEqual(cn.keeps, true, 'only what differs is drawn');
     const sect = createConnectorsSection({ host });
@@ -503,7 +503,7 @@ For help configuring MCP servers, see: https://example.com
     // The tab.
     const handlers = {};
     const win = {};
-    vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'media', 'connectors.js'), 'utf8'), { window: Object.assign(win, { matchMedia: () => ({ matches: false }) }), document: { addEventListener: (t, f) => (handlers[t] = f), querySelector: () => null, querySelectorAll: () => [] }, Date });
+    vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'media', 'connectors.js'), 'utf8'), { window: Object.assign(win, { matchMedia: () => ({ matches: false }), Skeleton: { html: (shape, text) => text } }), document: { addEventListener: (t, f) => (handlers[t] = f), querySelector: () => null, querySelectorAll: () => [] }, Date });
     const posted = [];
     const esc = (x) => String(x == null ? '' : x).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
     const draw = (o) => win.DashboardSections.connectors.render({ data: { ...d2, note: undefined, found: null, ...o }, loading: false, error: '', account: { id: 'w', label: 'Work' }, esc, icon: () => '', nudge: (sel) => nudged.push(sel), post: (m) => posted.push(JSON.parse(JSON.stringify(m))) });

@@ -260,6 +260,23 @@ const last = (p, type) => [...p.sent].reverse().find((m) => m.type === type);
   assert.strictEqual(initials('  '), '?');
   assert.strictEqual(initials('émile zola'), 'ÉZ');
 
+  {
+    // Loading: grey shapes, never a picture that fills the tab before the styles are in.
+    const first = html.slice(html.indexOf('<div id="app">'), html.indexOf('<script'));
+    assert(/class="dash dash-load"/.test(first) && !/<svg|<img|<p/.test(first) && html.indexOf('skeleton.js') < html.indexOf('dashboard.js"'));
+    let shown = {};
+    let now = 1000;
+    const win = {};
+    require('vm').runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'media', 'skeleton.js'), 'utf8'), { window: win, document: { querySelector: () => shown }, performance: { now: () => 50 }, Date: { now: () => now } });
+    const draw = () => win.Skeleton.html('list', 'Reading…', 'Slow');
+    assert(/class="dash-load" aria-busy="true"><p class="sr">Reading…</.test(draw()) && /ld-slow">Slow/.test(draw()), 'at first nothing shows, so a quick page has no flash');
+    now += 500;
+    assert(/class="dash-load now"/.test(draw()), 'shapes that are on screen stay when the page is drawn again');
+    shown = null;
+    assert(/class="dash-load"/.test(draw()), 'the next wait starts over');
+    console.log('PASS loading shows shapes after a moment, and they never blink');
+  }
+
   // ---------- the webview script, in a tiny stand-in DOM ----------
   {
     const vm = require('vm');

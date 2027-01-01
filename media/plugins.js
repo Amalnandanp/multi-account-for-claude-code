@@ -272,7 +272,7 @@
     const { esc, icon } = v;
     if (ui.account !== v.account.id) Object.assign(ui, START, { account: v.account.id, closed: new Set(['builtin']), alone: false });
     if (v.error) return `<div class="dash-empty cn-empty"><p class="err-text">${esc(v.error)}</p><button type="button" class="btn ghost" data-act="refresh">${icon('refresh', 'xs')}Try again</button></div>`;
-    if (!v.data) return `<div class="dash-empty" aria-busy="true"><span class="spin">${icon('spinner')}</span><p>Reading plugins…</p></div>`;
+    if (!v.data) return window.Skeleton.html('list', 'Reading plugins…');
     const d = v.data;
     const messages = `${note(d.note, v)}${d.unread ? `<div class="cn-says">${callout(v, "Some of this account's plugin files couldn't be read, so the list may not be complete. Use /plugin in Claude Code to see everything.")}</div>` : ''}`;
     const s = d.sync;
@@ -282,7 +282,7 @@
     if (open && open.n !== ui.opened) Object.assign(ui, { opened: open.n, tab: 'discover', find: d.found.q, found: open.id });
     if (ui.tab === 'discover') return discover(d, v, messages);
     // Nothing to show before Claude Code has answered: still loading, not empty.
-    if (!d.groups.length && d.checking) return `<div class="sk cn pg">${tabs()}<div class="dash-empty" aria-busy="true"><span class="spin">${icon('spinner')}</span><p>Reading plugins…</p></div></div>`;
+    if (!d.groups.length && d.checking) return `<div class="sk cn pg">${tabs()}${window.Skeleton.html('rows', 'Reading plugins…')}</div>`;
     // A filter whose last plugin is gone would leave an empty list behind.
     if (ui.source !== 'all' && !d.groups.some((g) => g.id === ui.source)) ui.source = 'all';
     // The built-in group starts closed, but open when it is all there is.
