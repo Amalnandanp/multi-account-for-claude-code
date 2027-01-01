@@ -3,7 +3,7 @@
 // Run: npm test
 'use strict';
 const fs = require('fs'), path = require('path'), os = require('os'), vm = require('vm'), assert = require('assert');
-const { riskOf } = require('../src/rule-risks');
+const { riskOf, insteadOf } = require('../src/rule-risks');
 const pf = require('../src/project-files');
 const { createRulesSection, createPrompt, shortenPrompt, hookPrompt, HOOK_IDEAS, agentPrompt, AGENT_IDEAS, canAudit } = require('../src/rules-section');
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'rules-')));
@@ -20,7 +20,11 @@ const put = (rel, data) => {
   const all = (rules, want) => rules.forEach((r) => assert.strictEqual(level(r), want, `${r} is ${want || 'not marked'}`));
   all(['Bash', 'Bash(*)', 'Bash(:*)', 'PowerShell', 'PowerShell(*)', 'Bash(* --version)', 'Bash(python *)', 'Bash(python*)', 'Bash(python3.12:*)', 'Bash(/usr/bin/python3 *)', 'Bash(python -c *)', 'Bash(python -m *)', 'Bash(node *)', 'Bash(FOO=1 node *)', 'Bash(bash -c *)', 'Bash(npx *)', 'Bash(npm exec *)', 'Bash(pnpm dlx *)', 'Bash(timeout *)', 'Bash(env *)', 'Bash(uv run *)', 'Bash(docker *)', 'Bash(docker exec *)', 'Bash(ssh host *)', 'Bash(sudo *)', 'Edit', 'Write', 'Read', 'Edit(//**)', 'Read(~/**)'], 'wide');
   all(['Bash(git *)', 'Bash(git*)', 'Bash(git push *)', 'Bash(git push:*)', 'Bash(git push*)', 'Bash(git push origin *)', 'Bash(git reset *)', 'Bash(git clean *)', 'Bash(rm *)', 'Bash(rm -rf *)', 'Bash(sudo apt *)', 'Bash(curl *)', 'Bash(gh *)', 'Bash(gh api *)', 'Bash(npm *)', 'Bash(npm publish *)', 'Bash(kubectl delete *)', 'PowerShell(Remove-Item *)'], 'harm');
-  all(['Bash(npm test)', 'Bash(npm run *)', 'Bash(git push)', 'Bash(git status *)', 'Bash(git push --dry-run *)', 'Bash(npx prettier *)', 'Bash(npx prettier*)', 'Bash(python scripts/*)', 'Bash(python -m pytest *)', 'Bash(uv run pytest *)', 'Bash(gh pr view *)', 'Bash(ls *)', 'Bash(rmate *)', 'Edit(*)', 'Edit(docs/**)', 'Read(docs/**)', 'Read(//tmp/a/**)', 'WebSearch', 'mcp__github__*', 'nonsense(', ''], '');
+  all(['Bash(npm test)', 'Bash(npm run lint *)', 'Bash(find *)', 'Bash(make test *)', 'Bash(docker compose ps *)', 'Write(//**)', 'mcp__github__get_issue', 'Bash(git push)', 'Bash(git status *)', 'Bash(git push --dry-run *)', 'Bash(npx prettier *)', 'Bash(npx prettier*)', 'Bash(python scripts/*)', 'Bash(python -m pytest *)', 'Bash(uv run pytest *)', 'Bash(gh pr view *)', 'Bash(ls *)', 'Bash(rmate *)', 'Edit(*)', 'Edit(docs/**)', 'Read(docs/**)', 'Read(//tmp/a/**)', 'WebSearch', 'nonsense(', ''], '');
+  all(['Bash(npm run *)', 'Bash(make *)', 'Bash(docker compose down *)', 'mcp__github', 'mcp__github__*', 'mcp__claude_ai_Gmail__*'], 'harm');
+  all(['Bash(docker compose *)', 'Bash(docker-compose exec *)'], 'wide');
+  assert.deepStrictEqual(['Bash', 'Bash(* x)', 'Edit(//**)', 'Bash(python *)', 'Bash(rm *)', 'mcp__a__*'].map((r) => !!riskOf(r).ask), [false, false, false, true, true, true], 'asking about a whole tool would be asking about everything');
+  assert.deepStrictEqual(['Write(a/**)', 'NotebookEdit(a)', 'Grep(a)', 'Glob(**/.env)', 'Write', 'Write(*)', 'Edit(a)', 'Bash(x)'].map(insteadOf), ['Edit(a/**)', 'Edit(a)', 'Read(a)', 'Read(**/.env)', '', '', '', '']);
   console.log('PASS risky rules: too wide, can do harm, and narrow ones without a mark');
 
   // ---------- what is read ----------
@@ -110,7 +114,7 @@ const put = (rel, data) => {
   await say({ type: 'rules:undo', id: last.note.id });
   assert.deepStrictEqual(saved().permissions, { allow: ['Bash(npm test)', 'Bash(git push *)', 'Bash(python *)'] });
   const before = fs.readFileSync(file, 'utf8');
-  for (const m of [{ type: 'rules:ask', rule: 'Bash(python *)' }, { type: 'rules:ask', rule: 'Bash(rm *)' }, { type: 'rules:ask' }, { type: 'rules:add', list: 'defaultMode', kind: 'command', text: 'x' }, { type: 'rules:add', list: 'deny', kind: 'nope', text: 'x' }, { type: 'rules:remove', list: 'deny', rule: 'x' }, { type: 'rules:remove', list: '__proto__', rule: 'x' }, { type: 'rules:open', key: file }, { type: 'evil' }]) await say(m);
+  for (const m of [{ type: 'rules:ask', rule: 'Bash' }, { type: 'rules:fix', list: 'allow', rule: 'Bash(npm test)' }, { type: 'rules:fix', list: 'deny', rule: 'Write(x)' }, { type: 'rules:fix', list: 'x', rule: 'Write(x)' }, { type: 'rules:ask', rule: 'Bash(rm *)' }, { type: 'rules:ask' }, { type: 'rules:add', list: 'defaultMode', kind: 'command', text: 'x' }, { type: 'rules:add', list: 'deny', kind: 'nope', text: 'x' }, { type: 'rules:remove', list: 'deny', rule: 'x' }, { type: 'rules:remove', list: '__proto__', rule: 'x' }, { type: 'rules:open', key: file }, { type: 'evil' }]) await say(m);
   assert(fs.readFileSync(file, 'utf8') === before && !opened.length, 'bad messages change and open nothing');
   await say({ type: 'rules:add', list: 'deny', kind: 'command', text: 'rm -rf *' });
   assert.deepStrictEqual(saved().permissions.deny, ['Bash(rm -rf *)']);
@@ -139,7 +143,7 @@ const put = (rel, data) => {
     const was = both();
     assert.deepStrictEqual(good.project.lists[0].rules.map((r) => !!r.shared), [false, true]);
     await say({ type: 'rules:add', project: true, list: 'ask', kind: 'command', text: 'npm publish *' });
-    assert.deepStrictEqual([both(), last.note.text], [[{ ...was[0], ask: ['Bash(npm publish *)'] }, was[1]], 'Added to Always ask for shop: Run npm publish *.'], "new rules go to the person's own file");
+    assert.deepStrictEqual([both(), last.note.text], [[{ ...was[0], ask: ['Bash(npm publish *)'] }, was[1]], 'Added to Always ask for shop: Run npm publish *. Git now ignores this settings file.'], "new rules go to the person's own file");
     await say({ type: 'rules:undo', id: last.note.id });
     assert.deepStrictEqual(both(), was);
     await say({ type: 'rules:add', project: true, list: 'allow', kind: 'command', text: 'npm run build' });
@@ -153,6 +157,16 @@ const put = (rel, data) => {
     assert.deepStrictEqual([both()[0].allow, both()[0].ask], [was[0].allow, ['Bash(git push *)']]);
     await say({ type: 'rules:remove', project: true, list: 'ask', rule: 'Bash(git push *)' });
     assert.deepStrictEqual(both(), was);
+    // Rules Claude Code ignores: not added, and written the right way in every file that has one.
+    await say({ type: 'rules:add', project: true, list: 'deny', kind: 'own', text: 'Write(secrets/**)' });
+    assert(last.note.tone === 'error' && /Write Edit\(secrets\/\*\*\) instead/.test(last.note.text));
+    assert.deepStrictEqual(both(), was);
+    fs.writeFileSync(local, JSON.stringify({ permissions: { ...was[0], deny: ['Grep(.env)', 'Agent(reviewer)'] } }));
+    await dash.load();
+    assert.strictEqual(last.project.lists[2].rules[0].instead, 'Read(.env)');
+    await say({ type: 'rules:fix', project: true, list: 'deny', rule: 'Grep(.env)' });
+    assert.deepStrictEqual([both()[0].deny, last.note.text], [['Agent(reviewer)', 'Read(.env)'], 'Changed under Never for shop: Read .env.']);
+    fs.writeFileSync(local, untouched[0]);
     const sub = path.join(project, 'app');
     fs.mkdirSync(sub);
     folder = sub;
@@ -188,8 +202,60 @@ const put = (rel, data) => {
     assert.deepStrictEqual([has(inner), has(path.join(home, 'plain')), has(home)], [true, false, false], 'a repository in the home folder does not count');
     fs.rmSync(path.join(home, '.git'), { recursive: true });
   }
+  // ---------- kept out of Git ----------
+  {
+    const git = require('../src/git-ignore');
+    const repo = path.join(home, 'repo'), own = path.join(repo, '.claude/settings.local.json'), list = path.join(repo, '.git/info/exclude');
+    fs.mkdirSync(path.join(home, 'nogit'));
+    assert.strictEqual(await git.keepOut(path.join(home, 'nogit/.claude/settings.local.json'), home), 'none');
+    put('home/repo/.git/HEAD', '');
+    assert.deepStrictEqual([await git.statusOf(own, home), await git.keepOut(own, home), fs.readFileSync(list, 'utf8')], ['open', 'ignored', `${git.LINE}\n`]);
+    await git.keepOut(own, home);
+    assert.strictEqual(fs.readFileSync(list, 'utf8'), `${git.LINE}\n`, 'one line, once');
+    fs.writeFileSync(list, '# mine');
+    for (const l of ['.claude', '.claude/', '/.claude/*', '*.local.json', '.claude/settings.local.json']) {
+      put('home/repo/.gitignore', `${l}\r\n`);
+      assert.strictEqual(await git.statusOf(own, home), 'ignored', l);
+    }
+    put('home/repo/.gitignore', '.claude/*\n!.claude/settings.local.json\n#.claude\n.claude-x\n');
+    assert.strictEqual(await git.statusOf(own, home), 'open');
+    put('home/.config/git/ignore', `${git.LINE}\n`);
+    assert.strictEqual(await git.statusOf(own, home), 'ignored', "Git's list for every repository");
+    put('home/.gitconfig', '[core]\n  excludesFile = ~/other\n');
+    assert.strictEqual(await git.statusOf(own, home), 'open', 'not when Git uses another list');
+    await git.keepOut(own, home);
+    assert.strictEqual(fs.readFileSync(list, 'utf8'), `# mine\n${git.LINE}\n`);
+    put('home/repo/.git/index', `DIRC..app/.claude/settings.local.json\0`);
+    assert.strictEqual(await git.statusOf(own, home), 'tracked');
+    fs.unlinkSync(path.join(repo, '.git/index'));
+    const other = put('home/other.txt', 'x');
+    fs.unlinkSync(list);
+    fs.symlinkSync(other, list);
+    assert.deepStrictEqual([await git.keepOut(own, home), fs.readFileSync(other, 'utf8')], ['open', 'x'], 'never through a link');
+    put('home/claims/.git', `gitdir: ${repo}/.git\n`);
+    assert.strictEqual(await git.keepOut(path.join(home, 'claims/.claude/settings.local.json'), home), 'open');
+    for (const f of ['.config', '.gitconfig']) fs.rmSync(path.join(home, f), { recursive: true });
+  }
+  // ---------- the mode new chats start in ----------
+  {
+    folder = project;
+    const was = [file, local].map((f) => fs.readFileSync(f, 'utf8'));
+    const start = async (mine, theirs, org) => {
+      fs.writeFileSync(file, JSON.stringify({ permissions: { defaultMode: mine } }));
+      fs.writeFileSync(local, JSON.stringify({ permissions: { defaultMode: theirs } }));
+      if (org) put('managed/managed-settings.json', { permissions: { defaultMode: org } });
+      await dash.load();
+      return [last.start.mode, last.start.by];
+    };
+    assert.deepStrictEqual([await start(), await start('manual'), await start('bypassPermissions'), await start('plan', 'bypassPermissions'), await start('plan', 'dontAsk'), await start('plan', 'dontAsk', 'default')], [['', ''], ['default', 'account'], ['bypassPermissions', 'account'], ['plan', 'account'], ['dontAsk', 'project'], ['default', 'org']]);
+    fs.rmSync(path.join(managed, 'managed-settings.json'));
+    [file, local].forEach((f, i) => fs.writeFileSync(f, was[i]));
+  }
   // ---------- hooks and agents ----------
   {
+    put('powers/a.md', '---\nname: a\ndescription: x\npermissionMode: acceptEdits\nmcpServers:\n  - github\n  - slack:\n      url: https://example.com/?key=secret\nhooks:\n  Stop:\n    - hooks:\n        - type: command\n          command: x\n---\n');
+    const [power] = await pf.agentsIn(path.join(tmp, 'powers'));
+    assert.deepStrictEqual([power.mode, power.connectors, power.hasHooks], ['acceptEdits', ['github', 'slack'], true], 'names only');
     folder = project;
     const was = fs.readFileSync(file, 'utf8');
     await dash.load();
@@ -360,7 +426,7 @@ const put = (rel, data) => {
   assert(/[23] to check<\/span>/.test(html), 'the Rules tab says there is something to check');
   click('tab', 'rules');
   html = draw(good);
-  assert(/Too wide/.test(html) && /Can do harm/.test(html) && html.match(/data-act="ri-ask"/g).length === 1 && html.match(/data-act="ri-remove"/g).length === 6 && html.match(/data-act="ri-add"/g).length === 6, 'Ask each time only for a harmful rule; both sides can be changed');
+  assert(/Too wide/.test(html) && /Can do harm/.test(html) && html.match(/data-act="ri-ask"/g).length === 3 && html.match(/data-act="ri-remove"/g).length === 8 && html.match(/data-act="ri-add"/g).length === 6, 'both sides can be changed');
   click('ask', 'a:allow:1');
   click('keep', 'p:allow:0');
   click('remove', 'a:allow:0');
@@ -374,6 +440,27 @@ const put = (rel, data) => {
   click('remove', 'p:allow:1');
   click('team-yes');
   assert.deepStrictEqual(posted.splice(0), [{ type: 'rules:remove', project: true, list: 'allow', rule: 'Bash(npm run build)' }]);
+  {
+    // A rule that does nothing, and a question before something leaves Never.
+    const with2 = (rules, more) => ({ ...good, ...more, account: { ...good.account, lists: good.account.lists.map((l) => (l.id === 'deny' ? { ...l, rules } : l)) } });
+    const dead = with2([{ rule: 'Write(a)', text: 'Write(a)', instead: 'Edit(a)' }, { rule: 'Read(.env)', text: 'Read .env' }]);
+    html = draw(dead);
+    assert(/Has no effect/.test(html) && /protects nothing/.test(html) && />Use Edit\(a\)</.test(html) && /can still get to them/.test(html) && !/can still get to them/.test(draw(good)));
+    draw(dead);
+    click('fix', 'a:deny:0');
+    click('remove', 'a:deny:0');
+    assert.deepStrictEqual(posted.splice(0), [{ type: 'rules:fix', project: false, list: 'deny', rule: 'Write(a)' }, { type: 'rules:remove', project: false, list: 'deny', rule: 'Write(a)' }]);
+    click('remove', 'a:deny:1');
+    assert(!posted.length && /data-key="never"[^]*Read \.env/.test(draw(dead)));
+    click('never-no');
+    click('remove', 'a:deny:1');
+    click('never-yes');
+    assert.deepStrictEqual(posted.splice(0), [{ type: 'rules:remove', project: false, list: 'deny', rule: 'Read(.env)' }]);
+    assert(/start in the default mode\./.test(draw(good)) && /data-act="nav" data-id="claude"/.test(draw(good)));
+    assert(/ri-off cs-warn[^]*Bypass permissions/.test(draw({ ...good, start: { mode: 'bypassPermissions', by: 'account', panel: '' } })));
+    assert(/panel starts in Bypass permissions/.test(draw({ ...good, start: { mode: 'plan', by: 'account', panel: 'bypassPermissions' } })) && /start in &#60;i&#62;/.test(draw({ ...good, start: { mode: '<i>', by: '', panel: '' } })));
+    assert(/after you trust this folder/.test(draw(good)) && /so your team can get these rules too/.test(draw({ ...good, project: { ...good.project, git: 'tracked' } })));
+  }
   const bareProject = { ...good, project: { ...good.project, files: [], lists: good.project.lists.map((l) => ({ ...l, rules: [] })) } };
   assert(draw(bareProject).match(/data-act="ri-add" data-id="p:/g).length === 3, 'a project without rules can get some');
   click('add', 'p:ask');
@@ -446,6 +533,10 @@ const put = (rel, data) => {
   }
   html = draw(good);
   assert(/Model: Opus · Tools: Read, Grep/.test(html) && /a rule under Never blocks it/.test(html) && /It has no name/.test(html) && /another agent with this name comes first|blocks it/.test(html));
+  {
+    const strong = { ...good, account: { ...good.account, agents: [{ ...good.account.agents[0], skipped: '', mode: 'acceptEdits', hasHooks: true, connectors: ['<b>'] }] } };
+    assert(/edits files without asking\. It runs its own hooks\. It uses its own connectors: &#60;b&#62;/.test(draw(strong)) && /auto memory/.test((click('tab', 'docs'), draw(good))));
+  }
   // Copying to other accounts asks first, in a pop-up; without another account there is no button.
   posted.length = 0;
   click('tab', 'rules');

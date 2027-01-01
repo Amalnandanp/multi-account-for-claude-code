@@ -8,6 +8,7 @@
 //   rules:open { key }              opens a file in the editor
 //   rules:add, rules:remove { project }   permission rules of the account or the project, with Undo (rules:undo)
 //   rules:ask { rule, project }     moves a rule from Always allowed to Always ask
+//   rules:fix { list, rule, project }   writes a rule Claude Code ignores the way it reads it: Write(x) becomes Edit(x)
 //   rules:keep, rules:check { rule, project }   closes a rule's mark, or brings it back (kept by this extension only)
 //   rules:copy { lists, to }        adds the account's rules to other accounts' settings, with one Undo; to: account ids
 //   rules:copy-doc { to }           copies the account's CLAUDE.md to accounts that have none; never over one
@@ -28,7 +29,8 @@ const crypto = require('crypto');
 const { readSettingsFile } = require('./skill-overrides');
 const { managedDir, projectChain, repoRoot } = require('./skills');
 const { READ_FAIL, createSettingsEdits } = require('./settings-edits');
-const { riskOf } = require('./rule-risks');
+const { riskOf, insteadOf } = require('./rule-risks');
+const git = require('./git-ignore');
 const { tilde } = require('./skills-section');
 const pf = require('./project-files');
 const cs = require('./claude-settings');
@@ -76,6 +78,7 @@ const hookPrompt = (idea, file, project) =>
     "Look up the current Claude Code hooks documentation first, and read the file: keep the hooks and settings that are there. If it isn't valid JSON, stop and tell me.",
     'Then show me in plain words when the hook runs, what it runs and whether it can stop an action, with the exact text you would add.',
     `Keep it small and use only tools this computer has. If it needs a script, put it in a hooks folder next to that settings file.`,
+    ...(project ? ['If the project uses Git, make sure Git ignores that settings file.'] : []),
     "Don't change or create any file before I say yes. After that, test the hook safely, and tell me how to turn it off.",
   ].join('\n');
 
@@ -129,7 +132,21 @@ function canAudit(version) {
   return i < 0 || Number(v[i + 1]) > AUDIT_SINCE[i];
 }
 
-/** host: { claudeVersion(): string (of the Claude Code extension, '' when unknown), projectFolder(): string, accounts(): [{ id, label, folder }], openFile(file), openChat(text), changed(), state: { get, update }, home, managedDir? } */
+/**
+ * The mode new chats start in: { mode ('' for Claude Code's default), by: 'org' | 'project' | 'account' | '' }. A project
+ * can't start chats in auto or without questions; Claude Code skips those values there.
+ */
+function startOf(org, theirs, value) {
+  const of = (v) => {
+    const m = cs.get(v, 'permissions.defaultMode');
+    return typeof m === 'string' ? (m === 'manual' ? 'default' : plain(m).slice(0, 40)) : '';
+  };
+  if (of(org)) return { mode: of(org), by: 'org' };
+  const p = theirs.map(of).find((m) => m && m !== 'auto' && m !== 'bypassPermissions');
+  return p ? { mode: p, by: 'project' } : { mode: of(value), by: of(value) ? 'account' : '' };
+}
+
+/** host: { panelStart?(): string (VS Code's setting for the Claude Code panel), claudeVersion(): string (of the Claude Code extension, '' when unknown), projectFolder(): string, accounts(): [{ id, label, folder }], openFile(file), openChat(text), changed(), state: { get, update }, home, managedDir? } */
 function createRulesSection({ host, watchMs = 2000 }) {
   const fileOf = (acc) => path.join(acc.folder, 'settings.json');
   const edits = createSettingsEdits({ fileOf });
@@ -221,7 +238,8 @@ function createRulesSection({ host, watchMs = 2000 }) {
     const closed = kept()[scope] || [];
     return cs.rulesOf(value, list).map((rule) => {
       const risk = list === 'allow' ? riskOf(rule) : null;
-      return { rule, text: cs.ruleText(rule), ...(risk && { risk: risk.level, why: risk.why, kept: closed.includes(rule) }) };
+      const instead = insteadOf(rule);
+      return { rule, text: cs.ruleText(rule), ...(instead && { instead }), ...(risk && { risk: risk.level, why: risk.why, canAsk: !!risk.ask, kept: closed.includes(rule) }) };
     });
   }
 
@@ -284,6 +302,7 @@ function createRulesSection({ host, watchMs = 2000 }) {
     return {
       failed,
       orgHooksRun: off === true && org.disableAllHooks !== true && pf.hooksOf(org).length > 0,
+      start: { ...startOf(org, theirs.map((t) => t.value), value), panel: plain((host.panelStart && host.panelStart()) || '') },
       orgRulesOnly: org.allowManagedPermissionRulesOnly === true,
       excludes: [org, value, ...theirs.map((t) => t.value)].some((v) => Array.isArray(v.claudeMdExcludes) && v.claudeMdExcludes.length),
       homeOpen: !project && !!host.projectFolder() && path.resolve(host.projectFolder()) === path.resolve(host.home),
@@ -297,12 +316,13 @@ function createRulesSection({ host, watchMs = 2000 }) {
         docs: docs.map(doc),
         noDoc: !docs.some((d) => d.kind === 'main' && !d.org) && !(await isThere(path.join(acc.folder, 'CLAUDE.md'))),
         badDoc: !docs.some((d) => d.kind === 'main' && !d.org) && (await isThere(path.join(acc.folder, 'CLAUDE.md'))) ? keyOf(path.join(acc.folder, 'CLAUDE.md')) : '',
-        lists: cs.LISTS.map((id) => ({ id, title: LIST_NAMES[id], rules: [...cs.rulesOf(org, id).map((rule) => ({ rule, text: cs.ruleText(rule), org: true })), ...toRules(value, id, scopeOf(acc))] })),
+        lists: cs.LISTS.map((id) => ({ id, title: LIST_NAMES[id], rules: [...cs.rulesOf(org, id).map((rule) => ({ rule, text: cs.ruleText(rule), org: true, ...(insteadOf(rule) && { instead: insteadOf(rule) }) })), ...toRules(value, id, scopeOf(acc))] })),
         hooks: [...hookRows(org, path.join(managed || '', 'managed-settings.json'), { org: true }), ...hookRows(value, settingsFile, { name: acc.label })],
         agents: [...orgAgents, ...agents].map(agent(false)),
       },
       project: project && {
         name: project.name,
+        git: await git.statusOf(project.own[project.own.length - 1], host.home),
         docs: theirDocs.map(doc),
         noDoc: !theirDocs.some((d) => d.kind === 'main' || d.kind === 'agents'),
         lists: cs.LISTS.map((id) => ({ id, title: LIST_NAMES[id], rules: theirs.flatMap((t) => toRules(t.value, id, scopeOf(acc, project)).map((r) => ({ ...r, ...(shared.includes(r.rule) && { shared: true }) }))).filter((r, i, all) => all.findIndex((x) => x.rule === r.rule) === i) })),
@@ -314,6 +334,16 @@ function createRulesSection({ host, watchMs = 2000 }) {
     };
   }
 
+  /** Has Git ignore the person's own settings file once something was saved in it. What to add to the note. */
+  async function outOfGit(steps) {
+    const mine = steps.find((s) => path.basename(s.file) === 'settings.local.json');
+    if (!mine) return '';
+    const before = await git.statusOf(mine.file, host.home);
+    const now = await git.keepOut(mine.file, host.home);
+    if (now === 'tracked') return ' Git already has this settings file, so your team can get it too.';
+    return now === 'open' ? ' Git may still include this settings file.' : before === 'open' ? ' Git now ignores this settings file.' : '';
+  }
+
   /** Changes the open project's settings files with edit(value), which gives null for a file it leaves alone; one note, one Undo. */
   async function changeProject(acc, list, edit, done) {
     const steps = [];
@@ -322,7 +352,7 @@ function createRulesSection({ host, watchMs = 2000 }) {
         const step = await edits.writeFile(file, ['permissions'], edit);
         if (step) steps.push(step);
       }
-      if (steps.length) say(acc, 'ok', done, steps);
+      if (steps.length) say(acc, 'ok', `${done}${await outOfGit(steps)}`, steps);
     } catch (e) {
       say(acc, 'error', `${steps.length ? "Only part of it was changed. In another of the project's settings files: " : "The project's settings: "}${edits.whyNot(e, "the change couldn't be saved.").replace(', so nothing was changed', '')}`, steps.length ? steps : undefined);
     }
@@ -378,6 +408,7 @@ function createRulesSection({ host, watchMs = 2000 }) {
     if (!cs.LISTS.includes(m.list) || !cs.RULE_KINDS.includes(m.kind)) return;
     const rule = cs.makeRule(m.kind, m.text);
     if (!rule) return void say(acc, 'error', `That rule wasn't added. ${BAD_RULE[m.kind] || 'Write what it is about on one line.'}`);
+    if (insteadOf(rule)) return void say(acc, 'error', `That rule wasn't added, because Claude Code ignores it. Write ${insteadOf(rule)} instead.`);
     const over = await stricter(acc, m.list, rule);
     if (m.project === true) {
       const project = await projectOf(acc);
@@ -503,11 +534,21 @@ function createRulesSection({ host, watchMs = 2000 }) {
           await changeWhere(acc, m, (v) => cs.changeRule(v, m.list, m.rule, false), (who) => `Removed from ${LIST_NAMES[m.list]} for ${who}: ${cs.ruleText(m.rule)}.`);
           break;
         case 'rules:ask': {
-          if (typeof m.rule !== 'string' || (riskOf(m.rule) || {}).level !== 'harm') return;
+          if (typeof m.rule !== 'string' || !(riskOf(m.rule) || {}).ask) return;
           await changeWhere(acc, m, (v) => {
             const without = cs.changeRule(v, 'allow', m.rule, false);
             return without && (cs.changeRule(without, 'ask', m.rule, true) || without);
           }, (who) => `Moved to ${LIST_NAMES.ask} for ${who}: ${cs.ruleText(m.rule)}.`);
+          break;
+        }
+        case 'rules:fix': {
+          if (!cs.LISTS.includes(m.list) || typeof m.rule !== 'string') return;
+          const instead = insteadOf(m.rule);
+          if (!instead) return;
+          await changeWhere(acc, m, (v) => {
+            const without = cs.changeRule(v, m.list, m.rule, false);
+            return without && (cs.changeRule(without, m.list, instead, true) || without);
+          }, (who) => `Changed under ${LIST_NAMES[m.list]} for ${who}: ${cs.ruleText(instead)}.`);
           break;
         }
         case 'rules:keep':

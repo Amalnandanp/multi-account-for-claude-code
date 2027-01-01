@@ -3280,6 +3280,7 @@ function activate(context) {
     host: {
       home: HOME,
       projectFolder: () => openFolders()[0] || '',
+      panelStart: () => (modeSetting() || {}).globalValue || '',
       accounts: () => dashboard.accounts(),
       trash: (file) => vscode.workspace.fs.delete(vscode.Uri.file(file), { useTrash: true }),
       claudeVersion: () => ((vscode.extensions.getExtension(CLAUDE_EXT_ID) || {}).packageJSON || {}).version || '',

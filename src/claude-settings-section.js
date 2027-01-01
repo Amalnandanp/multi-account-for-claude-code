@@ -16,7 +16,7 @@ const fs = require('fs');
 const path = require('path');
 const { readSettingsFile, updateSettingsFile } = require('./skill-overrides');
 const { FAIL, READ_FAIL, createSettingsEdits } = require('./settings-edits');
-const { riskOf } = require('./rule-risks');
+const { riskOf, insteadOf } = require('./rule-risks');
 const { MODELS, createContextSizes } = require('./context-size');
 const { managedDir } = require('./skills');
 const { modelName } = require('./history');
@@ -189,7 +189,7 @@ function createClaudeSettingsSection({ host, guide, watchMs = 2000, now = Date.n
       // The rules themselves are on the Rules & instructions page.
       const kept = (host.state.get('rules.kept') || {})[ctx.account] || [];
       row.count = cs.LISTS.reduce((n, id) => n + cs.rulesOf(value, id).length, 0);
-      row.check = cs.rulesOf(value, 'allow').filter((rule) => riskOf(rule) && !kept.includes(rule)).length;
+      row.check = cs.LISTS.reduce((n, id) => n + cs.rulesOf(value, id).filter((rule) => insteadOf(rule) || (id === 'allow' && riskOf(rule) && !kept.includes(rule))).length, 0);
       return row;
     }
     const r = s.read(value, ctx);

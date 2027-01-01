@@ -1,10 +1,11 @@
 // Which permission rules under "Always allowed" let Claude do more than they seem to. riskOf(rule) gives null, or
-// { level, why }: `wide` for a rule that lets nearly anything run, `harm` for one that also covers a step that is hard to
-// undo. Only common cases are known, so a rule without a mark isn't called safe anywhere. Run: npm test
+// { level, why, ask? }: `wide` for a rule that lets nearly anything run, `harm` for one that also covers a step that is
+// hard to undo; `ask` when asking each time instead makes sense (not for a whole tool: then Claude would ask about
+// everything). insteadOf(rule) gives the rule to write in place of one that Claude Code ignores. Only common cases are known, so a rule without a mark isn't called safe anywhere. Run: npm test
 'use strict';
 
 const wide = (why) => ({ level: 'wide', why });
-const harm = (why) => ({ level: 'harm', why });
+const harm = (why) => ({ level: 'harm', why, ask: true });
 
 /** Programs that run any code they are given. */
 const INTERPRETER = /^(python[\d.]*|node|nodejs|deno|bun|ruby|perl|php|lua|bash|sh|zsh|fish|dash|ksh|pwsh|powershell|cmd|osascript|rscript|tsx|ts-node)(\.exe)?$/i;
@@ -50,6 +51,12 @@ function commandRisk(what) {
   }
   for (const r of PACKAGE_RUNNERS) if (openAfter(words, r)) return wide(`${r.join(' ')} can download and run any package.`);
   for (const w of WRAPPERS) if (openAfter(words, w)) return wide(`${w.join(' ')} runs whatever command comes after it.`);
+  if (/^(docker|podman)-compose$/.test(first) || (/^(docker|podman)$/.test(first) && rest[0] === 'compose')) {
+    const next = first.includes('-') ? rest[0] : rest[1];
+    if (isWild(next) || /^(run|exec)$/.test(next)) return wide('docker compose can run any command, also with access to this computer\'s files.');
+    if (next === 'down') return harm('This can delete the data your containers keep.');
+    return null;
+  }
   if (first === 'docker' || first === 'podman') {
     if (isWild(rest[0]) || /^(run|exec)$/.test(rest[0])) return wide(`${first} can run any command, also with access to this computer's files.`);
   }
@@ -66,7 +73,9 @@ function commandRisk(what) {
   if (/^(npm|pnpm|yarn|cargo)$/.test(first)) {
     if (isWild(rest[0])) return harm(`This allows every ${first} command, also publishing a package.`);
     if (rest[0] === 'publish') return harm('This can publish a package for everyone.');
+    if (/^(run|run-script)$/.test(rest[0]) && isWild(rest[1]) && first !== 'cargo') return harm('This runs every script in package.json, and Claude can change that file.');
   }
+  if (/^(make|just|task)$/.test(first) && isWild(rest[0])) return harm(`This runs everything the project's ${first} file has, and Claude can change that file.`);
   if (CLOUD.test(first) && (isWild(rest[0]) || /^(apply|destroy|delete)$/.test(rest[0]))) return harm('This can change or delete things on your servers.');
   return null;
 }
@@ -79,14 +88,24 @@ function fileRisk(tool, what) {
   return wide(tool === 'Read' ? 'Claude can read any file on this computer, also passwords and keys.' : 'Claude can change files outside the project too.');
 }
 
+/** Claude Code checks files with Read and Edit rules only: with a path, these do nothing (its docs). */
+const IGNORED = { Write: 'Edit', NotebookEdit: 'Edit', MultiEdit: 'Edit', Glob: 'Read', Grep: 'Read' };
+function insteadOf(rule) {
+  const m = /^([A-Za-z]+)\(([\s\S]+)\)$/.exec(String(rule).trim());
+  return m && Object.prototype.hasOwnProperty.call(IGNORED, m[1]) && m[2].trim() !== '*' ? `${IGNORED[m[1]]}(${m[2]})` : '';
+}
+
 /** What is risky about allowing this rule, or null. */
 function riskOf(rule) {
+  if (insteadOf(rule)) return null;
+  const mcp = /^mcp__(.+?)(?:__\*)?$/.exec(String(rule).trim());
+  if (mcp && (mcp[1] === '*' || !/[^_]__[^_]/.test(mcp[1]))) return harm('Claude can use everything this connector offers, also what changes, sends or deletes things.');
   const m = /^([A-Za-z]+)(?:\(([\s\S]*)\))?$/.exec(String(rule).trim());
   if (!m) return null;
   const [, tool, what] = m;
-  if (tool === 'Bash' || tool === 'PowerShell') return what === undefined || /^\s*(:?\*)?\s*$/.test(what) ? wide('Claude can run any command without asking.') : commandRisk(what);
+  if (tool === 'Bash' || tool === 'PowerShell') return what === undefined || /^\s*(:?\*)?\s*$/.test(what) ? wide('Claude can run any command without asking.') : ((r) => r && { ...r, ...(!/^\s*\*/.test(what) && { ask: true }) })(commandRisk(what));
   if (tool === 'Read' || tool === 'Edit' || tool === 'Write' || tool === 'NotebookEdit') return fileRisk(tool, what);
   return null;
 }
 
-module.exports = { riskOf };
+module.exports = { riskOf, insteadOf };

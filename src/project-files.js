@@ -227,6 +227,10 @@ function hooksOf(settings) {
 
 // ---------- agents ----------
 const toolList = (v) => (Array.isArray(v) ? v : typeof v === 'string' ? v.split(',') : []).map((x) => line(String(x), 60)).filter(Boolean);
+/** How an agent works when its file says so; a mode this doesn't know shows by its own name. */
+const AGENT_MODE = { default: 'manual', manual: 'manual' };
+/** The names of the connectors an agent's header gives it: a list of names or of { name: settings }, or one map. */
+const connectorNames = (v) => (Array.isArray(v) ? v.flatMap((x) => (isObject(x) ? Object.keys(x) : [x])) : isObject(v) ? Object.keys(v) : []).map((x) => line(String(x), 60)).filter(Boolean);
 /** The agents in a folder. One without a name or a description is `skipped`, as Claude Code does. */
 async function agentsIn(dir, more) {
   const out = [];
@@ -238,7 +242,7 @@ async function agentsIn(dir, more) {
     if (!error && !Object.keys(raw).length) continue;
     const name = line(fields.name, 256);
     const skipped = error ? "Claude Code can't read its header, so it isn't used." : !name ? "It has no name, so Claude Code doesn't use it." : !fields.description ? "It has no description, so Claude Code doesn't use it." : '';
-    out.push({ file, name: name || path.basename(file), about: line(fields.description, 300), model: line(fields.model, 60), tools: toolList(raw.tools), without: toolList(raw.disallowedTools), skipped, ...more });
+    out.push({ file, name: name || path.basename(file), about: line(fields.description, 300), model: line(fields.model, 60), tools: toolList(raw.tools), without: toolList(raw.disallowedTools), mode: AGENT_MODE[line(raw.permissionMode, 40)] || line(raw.permissionMode, 40), connectors: connectorNames(raw.mcpServers), hasHooks: isObject(raw.hooks) && Object.keys(raw.hooks).length > 0, skipped, ...more });
   }
   return out;
 }
