@@ -7,7 +7,7 @@
 // { type: 'rules:hook', project, idea }, { type: 'rules:agent', project, idea },
 // { type: 'rules:hook-remove' | 'rules:hook-off' | 'rules:hook-on', id }, { type: 'rules:copy-hooks', ids, to }, { type: 'rules:copy-agents', keys, to },
 // { type: 'rules:agent-off' | 'rules:agent-on' | 'rules:agent-remove', key },
-// { type: 'rules:shorten', key }, { type: 'rules:remove', list, rule, project }, { type: 'rules:ask', rule, project }, { type: 'rules:fix', list, rule, project }, { type: 'rules:keep' | 'rules:check', rule, project }
+// { type: 'rules:shorten', key }, { type: 'rules:remove', list, rule, project }, { type: 'rules:ask', rule, project }, { type: 'rules:move', list, to, rule, project }, { type: 'rules:fix', list, rule, project }, { type: 'rules:keep' | 'rules:check', rule, project }
 // or { type: 'rules:undo', id }, never a path.
 (function () {
   'use strict';
@@ -124,7 +124,8 @@
       const remove = x.org ? '' : `<button type="button" class="btn ghost sk-delete" data-act="ri-remove" data-id="${id}" aria-label="Remove: ${esc(x.text)}">${v.icon('trash', 'xs')}Remove</button>`;
       const file = x.org ? null : !project ? { key: d.settingsKey, name: 'settings.json' } : side.files.find((f) => f.own === !x.shared);
       return {
-        id, key: `${s}:${l.id}:${x.rule}`, side: s, col: `<span class="ri-kind ${l.id}">${LIST_NAME[l.id]}</span>`, org: x.org, team: x.shared, name: x.text, sub: '', check: open || (!!x.instead && !x.org),
+        // Without its list, so it stays picked when it moves.
+        id, key: `${s}:${x.rule}`, side: s, list: l.id, col: '', org: x.org, team: x.shared, name: x.text, sub: '', check: open || (!!x.instead && !x.org),
         mark: `${x.instead ? markOf('Has no effect', 'harm', v) : ''}${open ? markOf(RISK[x.risk], x.risk, v) : x.kept ? markOf('Kept by you', 'kept', v) : ''}`,
         text: '',
         says: callout(x.instead ? `Claude Code checks files with Read and Edit rules only, so this one ${l.id === 'deny' ? 'protects nothing' : 'does nothing'}.` : '', v, 'warn') + callout(x.risk ? esc(x.why) : '', v, open ? 'warn' : '') + callout(x.instead ? '' : limits(l.id, x, d, s), v),
@@ -251,27 +252,32 @@
       </dialog>`;
   }
 
+  const ORDER = Object.keys(LIST_NAME);
+  /** Whether a move lets Claude do more than before. */
+  const looser = (r) => r.act === 'move' && !r.idle && ORDER.indexOf(r.to) < ORDER.indexOf(r.list);
+  const THEN = { allow: 'Claude then does this without asking, unless a stricter rule covers it too.', ask: 'Claude can then do this after you say yes.' };
   /** Asked before a rule in the file a team may share is changed. */
   function teamBox(v) {
     const t = ui.team;
     if (!t) return '';
-    const go = t.act === 'ask' ? 'Ask each time' : t.act === 'fix' ? 'Change' : 'Remove';
+    const go = t.act === 'ask' ? 'Ask each time' : t.act === 'fix' ? 'Change' : t.act === 'move' ? `Move to ${LIST_NAME[t.to]}` : 'Remove';
     return `<dialog class="sk-dialog sk-confirm" role="alertdialog" data-own="ask" data-key="team" aria-labelledby="ri-team-t" aria-describedby="ri-team-d">
         <h2 id="ri-team-t">Change this for your team too?</h2>
-        <p id="ri-team-d">${v.esc(t.text)} is in the project's settings.json. If your team shares that file, the change reaches them when you commit it.</p>
+        <p id="ri-team-d">${v.esc(t.text)} is in the project's settings.json. If your team shares that file, the change reaches them when you commit it.${looser(t) ? ` ${THEN[t.to]}` : ''}</p>
         <div class="btns sk-dialog-btns"><button type="button" class="btn ghost" data-act="ri-team-no" data-cancel>Cancel</button><button type="button" class="btn" data-act="ri-team-yes">${go}</button></div>
       </dialog>`;
   }
 
-  /** Asked before every rule or hook is removed (teamBox() asks for one in a shared file). */
+  /** Asked before every rule or hook is removed, and before a rule moves to a looser list (teamBox() asks for one in a shared file). */
   function offBox(v) {
     const r = ui.off;
     if (!r) return '';
-    const then = r.act === 'hook' ? 'It no longer runs. To stop it for now, turn it off instead.' : r.idle ? 'This rule has no effect, so nothing else changes.' : { allow: 'Claude no longer does this without asking, unless another rule or the mode of the chat allows it.', ask: 'Claude may then do this without asking, if another rule or the mode of the chat allows it.', deny: 'Nothing in this list stops Claude from doing this any more.' }[r.list];
+    const move = r.act === 'move';
+    const then = move ? THEN[r.to] : r.act === 'hook' ? 'It no longer runs. To stop it for now, turn it off instead.' : r.idle ? 'This rule has no effect, so nothing else changes.' : { allow: 'Claude no longer does this without asking, unless another rule or the mode of the chat allows it.', ask: 'Claude may then do this without asking, if another rule or the mode of the chat allows it.', deny: 'Nothing in this list stops Claude from doing this any more.' }[r.list];
     return `<dialog class="sk-dialog sk-confirm" role="alertdialog" data-own="ask" data-key="off" aria-labelledby="ri-off-t" aria-describedby="ri-off-d">
-        <h2 id="ri-off-t">${r.act === 'hook' ? 'Remove this hook?' : `Remove this rule from ${LIST_NAME[r.list]}?`}</h2>
+        <h2 id="ri-off-t">${move ? `Move this rule from ${LIST_NAME[r.list]} to ${LIST_NAME[r.to]}?` : r.act === 'hook' ? 'Remove this hook?' : `Remove this rule from ${LIST_NAME[r.list]}?`}</h2>
         <p id="ri-off-d"><b>${v.esc(r.text)}</b><br>${then}</p>
-        <div class="btns sk-dialog-btns"><button type="button" class="btn ghost" data-act="ri-off-no" data-cancel>Cancel</button><button type="button" class="btn remove" data-act="ri-off-yes">Remove</button></div>
+        <div class="btns sk-dialog-btns"><button type="button" class="btn ghost" data-act="ri-off-no" data-cancel>Cancel</button><button type="button" class="btn${move ? '' : ' remove'}" data-act="ri-off-yes">${move ? 'Move' : 'Remove'}</button></div>
       </dialog>`;
   }
 
@@ -366,6 +372,11 @@
   }
   /** A dashed box where something could be, with the button that makes it. */
   const missing = (key, name, text, button) => `<tr class="ri-missing" data-key="${key}"><td colspan="2"><div class="ri-gap"><div class="ri-text"><b>${name}</b>${text ? `<span class="sk-desc">${text}</span>` : ''}</div>${button}</div></td></tr>`;
+  /** The list a rule is in, and where it can move to; the organization's rules stay where they are. */
+  function listPick(x, v) {
+    const pick = x.org ? LIST_NAME[x.list] : `<select class="sk-select" data-act="ri-move" data-id="${v.esc(x.key)}" aria-label="List for: ${v.esc(x.name)}">${Object.entries(LIST_NAME).map(([id, name]) => `<option value="${id}"${id === x.list ? ' selected' : ''}>${name}</option>`).join('')}</select>`;
+    return `<span class="ri-kind ${x.list}">${pick}</span>`;
+  }
   function item(x, v) {
     const { esc } = v;
     if (x.button) return missing(x.key, esc(x.name), esc(x.sub), x.button);
@@ -375,7 +386,7 @@
     const marks = `${state ? '' : x.mark || ''}${x.org ? markOf('Organization', '', v) : x.team ? markOf('Team', '', v) : ''}`;
     return `<tr class="sk-row${on ? ' on' : ''}" data-key="${esc(x.key)}" aria-selected="${on}">
         <td class="sk-c-name"><div class="ri-cell"><div class="ri-text"><button type="button" class="sk-name" data-act="ri-pick" data-id="${esc(x.id)}" aria-current="${on}">${esc(x.name)}</button>${x.sub ? `<span class="sk-desc">${esc(x.sub)}</span>` : ''}</div>${marks}${x.quick || ''}</div></td>
-        <td class="ri-col">${x.col || x.mark}</td></tr>`;
+        <td class="ri-col">${x.list ? listPick(x, v) : x.col || x.mark}</td></tr>`;
   }
   /** By tab, for a side that has nothing: what is missing, what that means (account, project), and the button. */
   const NONE = {
@@ -501,7 +512,7 @@
     return x && { project: side === 'p', list, rule: x.rule, text: x.text, shared: !!x.shared, idle: !!x.instead };
   }
 
-  const changeRule = (act, r) => view.post(act === 'hook' ? { type: 'rules:hook-remove', id: r.id } : act === 'ask' ? { type: 'rules:ask', project: r.project, rule: r.rule } : act === 'fix' ? { type: 'rules:fix', project: r.project, list: r.list, rule: r.rule } : { type: 'rules:remove', project: r.project, list: r.list, rule: r.rule });
+  const changeRule = (act, r) => view.post(act === 'move' ? { type: 'rules:move', project: r.project, list: r.list, to: r.to, rule: r.rule } : act === 'hook' ? { type: 'rules:hook-remove', id: r.id } : act === 'ask' ? { type: 'rules:ask', project: r.project, rule: r.rule } : act === 'fix' ? { type: 'rules:fix', project: r.project, list: r.list, rule: r.rule } : { type: 'rules:remove', project: r.project, list: r.list, rule: r.rule });
 
   document.addEventListener('click', (e) => {
     const el = e.target.closest('[data-act]');
@@ -662,6 +673,18 @@
   });
   document.addEventListener('change', (e) => {
     const { act, id } = (e.target && e.target.dataset) || {};
+    if (act === 'ri-move' && view && view.data) {
+      const x = itemsOf(view.data, view).find((y) => y.key === id);
+      const to = e.target.value;
+      if (!x || !x.list || to === x.list) return;
+      // It shows its new list once that is saved.
+      e.target.value = x.list;
+      const r = { act: 'move', to, ...ruleAt(x.id) };
+      if (r.shared) ui.team = r;
+      else if (looser(r)) ui.off = r;
+      else return changeRule('move', r);
+      return update();
+    }
     if (ui.copy && (act === 'ri-copy-list' || act === 'ri-copy-to')) {
       const key = act === 'ri-copy-to' ? 'to' : 'lists';
       ui.copy = { ...ui.copy, [key]: e.target.checked ? [...ui.copy[key], id] : ui.copy[key].filter((x) => x !== id) };

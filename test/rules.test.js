@@ -117,8 +117,18 @@ const put = (rel, data) => {
   assert(/^\{\n {4}"theme"/.test(fs.readFileSync(file, 'utf8')) && last.note.text === 'Moved to Always ask for Work: Run git push *.' && last.note.undo);
   await say({ type: 'rules:undo', id: last.note.id });
   assert.deepStrictEqual(saved().permissions, { allow: ['Bash(npm test)', 'Bash(git push *)', 'Bash(python *)'] });
+  const kept = fs.readFileSync(file, 'utf8');
+  await say({ type: 'rules:move', list: 'allow', to: 'deny', rule: 'Bash(git push *)' });
+  assert.deepStrictEqual([saved().permissions, last.note.text], [{ allow: ['Bash(npm test)', 'Bash(python *)'], deny: ['Bash(git push *)'] }, 'Moved to Never for Work: Run git push *.']);
+  await say({ type: 'rules:move', list: 'deny', to: 'allow', rule: 'Bash(git push *)' });
+  assert.deepStrictEqual([saved().permissions, last.note.text], [{ allow: ['Bash(npm test)', 'Bash(python *)', 'Bash(git push *)'] }, 'Moved to Always allowed for Work: Run git push *.'], 'the list it left is not called stricter');
+  await say({ type: 'rules:undo', id: last.note.id });
+  await say({ type: 'rules:move', list: 'deny', to: 'ask', rule: 'Bash(git push *)' });
+  await say({ type: 'rules:undo', id: last.note.id });
+  fs.writeFileSync(file, kept);
+  await dash.load();
   const before = fs.readFileSync(file, 'utf8');
-  for (const m of [{ type: 'rules:ask', rule: 'Bash' }, { type: 'rules:fix', list: 'allow', rule: 'Bash(npm test)' }, { type: 'rules:fix', list: 'deny', rule: 'Write(x)' }, { type: 'rules:fix', list: 'x', rule: 'Write(x)' }, { type: 'rules:ask', rule: 'Bash(rm *)' }, { type: 'rules:ask' }, { type: 'rules:add', list: 'defaultMode', kind: 'command', text: 'x' }, { type: 'rules:add', list: 'deny', kind: 'nope', text: 'x' }, { type: 'rules:remove', list: 'deny', rule: 'x' }, { type: 'rules:remove', list: '__proto__', rule: 'x' }, { type: 'rules:open', key: file }, { type: 'evil' }]) await say(m);
+  for (const m of [{ type: 'rules:move', list: 'allow', to: 'allow', rule: 'Bash(npm test)' }, { type: 'rules:move', list: 'allow', to: 'x', rule: 'Bash(npm test)' }, { type: 'rules:move', list: 'deny', to: 'ask', rule: 'Bash(npm test)' }, { type: 'rules:ask', rule: 'Bash' }, { type: 'rules:fix', list: 'allow', rule: 'Bash(npm test)' }, { type: 'rules:fix', list: 'deny', rule: 'Write(x)' }, { type: 'rules:fix', list: 'x', rule: 'Write(x)' }, { type: 'rules:ask', rule: 'Bash(rm *)' }, { type: 'rules:ask' }, { type: 'rules:add', list: 'defaultMode', kind: 'command', text: 'x' }, { type: 'rules:add', list: 'deny', kind: 'nope', text: 'x' }, { type: 'rules:remove', list: 'deny', rule: 'x' }, { type: 'rules:remove', list: '__proto__', rule: 'x' }, { type: 'rules:open', key: file }, { type: 'evil' }]) await say(m);
   assert(fs.readFileSync(file, 'utf8') === before && !opened.length, 'bad messages change and open nothing');
   await say({ type: 'rules:add', list: 'deny', kind: 'command', text: 'rm -rf *' });
   assert.deepStrictEqual(saved().permissions.deny, ['Bash(rm -rf *)']);
@@ -593,6 +603,30 @@ const put = (rel, data) => {
     assert(/ri-off cs-warn[^]*Bypass permissions/.test(draw({ ...good, start: { mode: 'bypassPermissions', by: 'account', panel: '' } })));
     assert(/panel starts in Bypass permissions/.test(draw({ ...good, start: { mode: 'plan', by: 'account', panel: 'bypassPermissions' } })) && /start in &#60;i&#62;/.test(draw({ ...good, start: { mode: '<i>', by: '', panel: '' } })));
     assert(/so your team can get these rules too/.test(draw({ ...good, project: { ...good.project, git: 'tracked' } })));
+  }
+  {
+    // The drop-down on a rule: a stricter list right away, a looser or a shared one after a question.
+    const move = (id, to, from) => {
+      const target = { value: to, dataset: { act: 'ri-move', id } };
+      handlers.change({ target });
+      assert.strictEqual(target.value, from, 'it shows the old list until the new one is saved');
+    };
+    const d = { ...good, account: { ...good.account, lists: good.account.lists.map((l) => (l.id === 'deny' ? { ...l, rules: [{ rule: 'Read(.env)', text: 'Read .env' }] } : l)) } };
+    posted.length = 0;
+    html = draw(d);
+    assert(/<select[^>]*data-act="ri-move" data-id="a:Read\(\.env\)"[^>]*>[^]*?<option value="deny" selected>Never</.test(html));
+    move('a:Bash(npm test)', 'deny', 'allow');
+    assert.deepStrictEqual(posted.splice(0), [{ type: 'rules:move', project: false, list: 'allow', to: 'deny', rule: 'Bash(npm test)' }]);
+    move('a:Read(.env)', 'allow', 'deny');
+    assert(!posted.length && /data-key="off"[^]*from Never to Always allowed\?[^]*>Move</.test(draw(d)), 'letting Claude do more asks first');
+    click('off-no');
+    move('a:Read(.env)', 'ask', 'deny');
+    click('off-yes');
+    assert.deepStrictEqual(posted.splice(0), [{ type: 'rules:move', project: false, list: 'deny', to: 'ask', rule: 'Read(.env)' }]);
+    move('p:Bash(npm run build)', 'deny', 'allow');
+    assert(!posted.length && /data-key="team"[^]*Move to Never/.test(draw(d)));
+    click('team-yes');
+    assert.deepStrictEqual(posted.splice(0), [{ type: 'rules:move', project: true, list: 'allow', to: 'deny', rule: 'Bash(npm run build)' }]);
   }
   const type = (text) => handlers.input({ target: { value: text, dataset: { act: 'ri-rule', id: 'rule' } } });
   click('add');

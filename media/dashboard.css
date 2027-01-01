@@ -1116,6 +1116,7 @@ button.cs-setup-btn { cursor: pointer; }
 .ri-kind::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: color-mix(in srgb, var(--ok-bg) 55%, var(--ok-fg)); }
 .ri-kind.ask::before { background: var(--full-warm); }
 .ri-kind.deny::before { background: var(--full-max); }
+.ri-kind .sk-select { position: relative; z-index: 1; width: 126px; height: 24px; font-size: 11px; }
 .ri-group-i { display: inline-flex; flex: none; color: var(--lilac-text); }
 .ri-table td.ri-wide { padding: 0; text-align: left; }
 .ri-table .ri-missing td { padding: 8px 24px 8px 46px; text-align: left; }
@@ -1155,6 +1156,7 @@ div.cs-card-head h3 { display: flex; flex: 1; align-items: center; gap: 8px; min
   .ri .sk-tabs .ri-tocheck { display: none; }
   .ri .sk-filters { margin-left: 0; }
   .sk-table.ri-table th:last-child { width: 96px; }
+  .ri-table:has(.ri-kind) th:last-child { width: 150px; }
   .ri-table .sk-group-btn { padding: 6px 16px; }
   .ri-group-about { display: none; }
   .ri-group > .btn { margin-right: 16px; }

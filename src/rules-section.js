@@ -8,6 +8,7 @@
 //   rules:open { key }              opens a file in the editor
 //   rules:add, rules:remove { project }   permission rules of the account or the project, with Undo (rules:undo)
 //   rules:ask { rule, project }     moves a rule from Always allowed to Always ask
+//   rules:move { list, to, rule, project }   moves a rule to another list, in every file of that side that has it, with Undo
 //   rules:fix { list, rule, project }   writes a rule Claude Code ignores the way it reads it: Write(x) becomes Edit(x)
 //   rules:keep, rules:check { rule, project }   closes a rule's mark, or brings it back (kept by this extension only)
 //   rules:copy { lists, to }        adds the account's rules to other accounts' settings, with one Undo; to: account ids
@@ -382,11 +383,12 @@ function createRulesSection({ host, watchMs = 2000 }) {
     return project ? changeProject(acc, [...project.own, project.shared], edit, done(project.name)) : undefined;
   }
 
-  /** What to add to the note when the same rule is also in a stricter list, which wins. */
-  async function stricter(acc, list, rule) {
+  /** What to add to the note when the same rule is also in a stricter list, which wins. left: { list, project }, where it is being taken out. */
+  async function stricter(acc, list, rule, left) {
     const project = await projectOf(acc);
-    const all = await Promise.all([fileOf(acc), ...(project ? [...project.own, project.shared] : []), ...(managed ? [path.join(managed, 'managed-settings.json')] : [])].map(quiet));
-    const over = [...STRICT].reverse().find((l) => STRICT.indexOf(l) > STRICT.indexOf(list) && all.some((v) => cs.rulesOf(v, l).includes(rule)));
+    const theirs = project ? [...project.own, project.shared] : [];
+    const all = await Promise.all([fileOf(acc), ...theirs, ...(managed ? [path.join(managed, 'managed-settings.json')] : [])].map(async (file) => ({ v: await quiet(file), gone: left && (left.project ? theirs.includes(file) : file === fileOf(acc)) ? left.list : '' })));
+    const over = [...STRICT].reverse().find((l) => STRICT.indexOf(l) > STRICT.indexOf(list) && all.some(({ v, gone }) => l !== gone && cs.rulesOf(v, l).includes(rule)));
     return over ? ` It is also under ${LIST_NAMES[over]}, and that one wins.` : '';
   }
 
@@ -663,6 +665,15 @@ function createRulesSection({ host, watchMs = 2000 }) {
             const without = cs.changeRule(v, 'allow', m.rule, false);
             return without && (cs.changeRule(without, 'ask', m.rule, true) || without);
           }, (who) => `Moved to ${LIST_NAMES.ask} for ${who}: ${cs.ruleText(m.rule)}.`);
+          break;
+        }
+        case 'rules:move': {
+          if (!cs.LISTS.includes(m.list) || !cs.LISTS.includes(m.to) || m.list === m.to || typeof m.rule !== 'string') return;
+          const over = await stricter(acc, m.to, m.rule, { list: m.list, project: m.project === true });
+          await changeWhere(acc, m, (v) => {
+            const without = cs.changeRule(v, m.list, m.rule, false);
+            return without && (cs.changeRule(without, m.to, m.rule, true) || without);
+          }, (who) => `Moved to ${LIST_NAMES[m.to]} for ${who}: ${cs.ruleText(m.rule)}.${over}`);
           break;
         }
         case 'rules:fix': {
