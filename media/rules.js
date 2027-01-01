@@ -107,7 +107,7 @@
         // Claude Code's own check, /doctor prompt-audit, for this one file.
         const audit = d.audit && f.canCheck ? `<button type="button" class="btn line" data-act="ri-audit" data-id="${esc(f.key)}" aria-label="Check with Claude: ${esc(f.name)}" data-tip="Opens a Claude chat with /doctor prompt-audit filled in for this file. It looks for old instructions, missing files and contradictions. Nothing is sent or changed yet." data-tip-wide>${v.icon('sparkle', 'xs')}Check with Claude</button>` : '';
         return {
-          id: `${s}:docs:${i}`, key: f.key, side: s, org: f.org, name: f.name, sub: '', check: !!long && !f.org,
+          id: `${s}:docs:${i}`, key: f.key, copyId: f.key, side: s, org: f.org, name: f.name, sub: '', check: !!long && !f.org,
           col: '',
           // Most files are read in every chat, so only the others say when.
           mark: (f.kind === 'extra' && f.paths && f.paths.length ? markOf('Some files', '', v) : f.read === 'no' ? markOf('Not read', '', v) : '') + (long ? markOf('Long', 'harm', v) : ''),
@@ -141,7 +141,7 @@
       const file = x.org ? null : !project ? { key: d.settingsKey, name: 'settings.json' } : side.files.find((f) => f.own === !x.shared);
       return {
         // Without its list, so it stays picked when it moves.
-        id, key: `${s}:${x.rule}`, side: s, list: l.id, col: '', org: x.org, team: x.shared, name: x.text, sub: '', check: open || (!!x.instead && !x.org),
+        id, key: `${s}:${x.rule}`, copyId: `${l.id}:${x.rule}`, side: s, list: l.id, col: '', org: x.org, team: x.shared, name: x.text, sub: '', check: open || (!!x.instead && !x.org),
         mark: `${x.instead ? markOf('Has no effect', 'harm', v) : ''}${open ? markOf(RISK[x.risk], x.risk, v) : x.kept ? markOf('Kept by you', 'kept', v) : ''}`,
         text: '',
         says: callout(x.instead ? `Claude Code checks files with Read and Edit rules only, so this one ${l.id === 'deny' ? 'protects nothing' : 'does nothing'}.` : '', v, 'warn') + callout(x.risk ? esc(x.why) : '', v, open ? 'warn' : '') + callout(x.instead ? '' : limits(l.id, x, d, s), v),
@@ -168,7 +168,7 @@
       const only = h.forWhat || (h.only ? `Only for ${h.only}.` : '');
       return {
         // Without its id, so it stays picked when it is turned off or on.
-        id: `${s}:hooks:${i}`, key: `${s}:${h.when}:${h.only}:${h.runs}`, side: s, org: h.org, team: h.own === false && !h.org, name: h.when, sub: [h.does ? `${h.does}.` : h.runs, only].filter(Boolean).join(' '),
+        id: `${s}:hooks:${i}`, copyId: h.id, key: `${s}:${h.when}:${h.only}:${h.runs}`, side: s, org: h.org, team: h.own === false && !h.org, name: h.when, sub: [h.does ? `${h.does}.` : h.runs, only].filter(Boolean).join(' '),
         col: h.off ? markOf('Off', '', v) : d.hooksOff && !(h.org && d.orgHooksRun) && !(h.org && d.hooksOff === 'org') ? markOf("Doesn't run", '', v) : 'On',
         mark: h.off ? markOf('Off', '', v) : '',
         text: h.does ? esc(`${h.does}.`) : '',
@@ -194,7 +194,7 @@
       const del = d.canTrash && !a.org ? `<button type="button" class="btn ghost sk-delete" data-act="ri-agent-remove" data-id="${esc(a.key)}" aria-label="Delete ${esc(a.name)}">${v.icon('trash', 'xs')}Delete</button>` : '';
       const bad = a.skipped || (a.off ? 'Off: a rule under Never blocks it.' : a.hidden ? 'Not used here: another agent with this name comes first.' : '');
       return {
-        id: `${s}:agents:${i}`, key: a.key, side: s, org: a.org, name: a.name, sub: a.about,
+        id: `${s}:agents:${i}`, key: a.key, copyId: a.key, side: s, org: a.org, name: a.name, sub: a.about,
         col: a.skipped || a.off || a.hidden ? '' : 'On',
         mark: a.skipped ? markOf('Not loaded', 'harm', v) : a.off ? markOf('Off', '', v) : a.hidden ? markOf('Not used', '', v) : '',
         text: esc(a.about),
@@ -205,7 +205,9 @@
     }));
   }
   function itemsOf(d, v) {
-    const all = (ui.tab === 'docs' ? docItems : ui.tab === 'rules' ? ruleItems : ui.tab === 'hooks' ? hookItems : agentItems)(d, v);
+    const can = new Set(copies(d, ui.tab).map(([id]) => id));
+    const copyOf = (x) => (x.side === 'a' && !x.org && can.has(x.copyId) ? x.copyId : '');
+    const all = (ui.tab === 'docs' ? docItems : ui.tab === 'rules' ? ruleItems : ui.tab === 'hooks' ? hookItems : agentItems)(d, v).map((x) => ({ ...x, copy: copyOf(x), gap: !!can.size }));
     // The same hook can be there twice.
     const seen = new Map();
     return all.map((x) => {
@@ -308,11 +310,14 @@
   }
 
   // ---------- Copying to other accounts ----------
-  /** Above the list, when there is something to copy and somewhere to copy it to. */
   const own = (l) => l.rules.filter((r) => !r.org);
-  function copyButton(d, id) {
-    const some = id === 'hooks' ? !d.failed && d.account.hooks.some((h) => h.canOff) : id === 'agents' ? d.account.agents.some((a) => !a.org && !a.skipped) : id === 'rules' ? !d.failed && d.account.lists.some((l) => own(l).length) : id === 'docs' ? !d.account.noDoc : 0;
-    return some && d.others.length ? '<button type="button" class="btn ghost" data-act="ri-copy">Copy to other accounts</button>' : '';
+  /** What of the account can be copied in a tab: [id, name, what it does]. Nothing without another account. */
+  function copies(d, kind) {
+    if (!d.others.length || (d.failed && (kind === 'rules' || kind === 'hooks'))) return [];
+    if (kind === 'docs') return d.account.docs.filter((f) => f.kind === 'main' && !f.org).map((f) => [f.key, f.name, '']);
+    if (kind === 'hooks') return d.account.hooks.filter((h) => h.canOff).map((h) => [h.id, h.when, h.does || h.runs]);
+    if (kind === 'agents') return d.account.agents.filter((a) => !a.org && !a.skipped).map((a) => [a.key, a.name, '']);
+    return d.account.lists.flatMap((l) => own(l).map((r) => [`${l.id}:${r.rule}`, r.text, LIST_NAME[l.id]]));
   }
   function copyBox(d, v) {
     const { esc } = v;
@@ -321,16 +326,16 @@
     const docsToo = c.kind === 'docs';
     const what = { docs: 'CLAUDE.md', rules: 'rules', hooks: 'hooks', agents: 'agents' }[c.kind];
     const tick = (act, id, on, label, note, off) => `<label class="sk-cf-row${off ? ' off' : ''}"><input type="checkbox" data-act="ri-${act}" data-id="${esc(id)}"${on ? ' checked' : ''}${off ? ' disabled' : ''}><span class="ri-tick">${esc(label)}</span>${note ? `<span class="muted">${note}</span>` : ''}</label>`;
-    const risks = openRisks(d.account);
-    const items = c.kind === 'hooks' ? d.account.hooks.filter((h) => h.canOff).map((h) => tick('copy-list', h.id, c.lists.includes(h.id), h.when, esc(h.does || h.runs))).join('') : c.kind === 'agents' ? d.account.agents.filter((a) => !a.org && !a.skipped).map((a) => tick('copy-list', a.key, c.lists.includes(a.key), a.name, '')).join('') : '';
-    const lists = items || d.account.lists.map((l) => tick('copy-list', l.id, c.lists.includes(l.id), l.title, `${plural(own(l).length, 'rule')}${l.id === 'allow' && risks ? `, ${risks} to check` : ''}`, !own(l).length)).join('');
+    const items = docsToo ? [] : copies(d, c.kind);
+    const lists = items.map(([id, name, note]) => tick('copy-list', id, c.lists.includes(id), name, esc(note))).join('');
+    const allOn = items.every(([id]) => c.lists.includes(id));
     const main = d.account.docs.find((f) => f.kind === 'main' && !f.org);
     const to = d.others.map((a) => tick('copy-to', a.id, c.to.includes(a.id), a.label, docsToo && a.hasDoc ? 'Has its own CLAUDE.md' : '', docsToo && a.hasDoc)).join('');
     const ready = c.to.length && (docsToo || c.lists.length);
     const says = c.kind === 'hooks' ? 'Hooks are only added. If one runs a script, the script isn\'t copied: both accounts then use the same file.' : c.kind === 'agents' ? 'An agent that is there with the same name is never replaced. Later changes aren\'t copied along.' : docsToo ? `An account's own CLAUDE.md is never replaced. Later changes aren't copied along.${main && main.imports ? ' Files it loads with @ aren\'t copied.' : ''}` : 'Rules are only added. Nothing is removed there, and a rule that is already stricter there stays as it is.';
     return `<dialog class="sk-dialog sk-confirm" role="alertdialog" data-own="ask" data-key="copy-${c.kind}" aria-labelledby="ri-copy-t" aria-describedby="ri-copy-d">
         <h2 id="ri-copy-t">Copy ${esc(v.account.label)}'s ${what} to other accounts</h2>
-        ${docsToo ? '' : `<div class="ri-pick" role="group" aria-label="Which ${what}"><h3>Which ${what}</h3><div class="sk-cf-list">${lists}</div></div>`}
+        ${docsToo ? '' : `<div class="ri-pick" role="group" aria-label="Which ${what}"><div class="ri-pick-head"><h3>Which ${what}</h3>${items.length > 1 ? `<button type="button" class="link" data-act="ri-copy-all">${allOn ? 'Untick all' : 'Tick all'}</button>` : ''}</div><div class="sk-cf-list">${lists}</div></div>`}
         <div class="ri-pick" role="group" aria-label="To"><h3>To</h3><div class="sk-cf-list">${to}</div></div>
         <p id="ri-copy-d" class="muted">${says}</p>
         <div class="btns sk-dialog-btns"><button type="button" class="btn ghost" data-act="ri-copy-no" data-cancel>Cancel</button><button type="button" class="btn" data-act="ri-copy-yes"${ready ? '' : ' disabled'}>Copy ${what}</button></div>
@@ -373,8 +378,7 @@
   function toolbar(d, all, v) {
     const chip = (id, label, n, tone = '') => `<button type="button" class="sk-chip${ui.from === id ? ' on' : ''}" data-act="ri-from" data-id="${id}" aria-pressed="${ui.from === id}">${v.esc(label)}<span class="sk-chip-n${tone}">${n}</span></button>`;
     const chips = filtersOf(all).map(([id, n]) => chip(id, { all: 'All', a: v.account.label, p: d.project && d.project.name, check: 'To check' }[id], n, id === 'check' ? ' ri-warm' : '')).join('');
-    const buttons = copyButton(d, ui.tab);
-    return chips || buttons ? `<div class="sk-toolbar">${chips && `<div class="sk-chips" role="group" aria-label="Show">${chips}</div>`}${buttons && `<div class="sk-filters">${buttons}</div>`}</div>` : '';
+    return chips && `<div class="sk-toolbar"><div class="sk-chips" role="group" aria-label="Show">${chips}</div></div>`;
   }
   /** A dashed box where something could be, with the button that makes it. */
   const missing = (key, name, text, button) => `<tr class="ri-missing" data-key="${key}"><td><div class="ri-gap"><div class="ri-text"><b>${name}</b>${text ? `<span class="sk-desc">${text}</span>` : ''}</div>${button}</div></td></tr>`;
@@ -390,8 +394,10 @@
     // For hooks and agents the mark is their state, so it stands at the end of the row instead of by the name.
     const state = ui.tab === 'hooks' || ui.tab === 'agents';
     const marks = `${state ? '' : x.mark || ''}${x.org ? markOf('Organization', '', v) : x.team ? markOf('Team', '', v) : ''}`;
+    // A row without the copy button keeps its place free, so what stands before it lines up.
+    const copy = x.copy ? `<button type="button" class="icon-btn ri-copy" data-act="ri-copy" data-id="${esc(x.copy)}" data-tip="Copy to other accounts" aria-label="Copy to other accounts: ${esc(x.name)}">${v.icon('copy', 'xs')}</button>` : x.gap ? `<span class="ri-bin-gap${ui.tab === 'docs' ? ' ri-blank' : ''}"></span>` : '';
     return `<tr class="sk-row${on ? ' on' : ''}" data-key="${esc(x.key)}" aria-selected="${on}">
-        <td class="sk-c-name"><div class="ri-cell"><div class="ri-text"><button type="button" class="sk-name" data-act="ri-pick" data-id="${esc(x.id)}" aria-current="${on}">${esc(x.name)}</button>${x.sub ? `<span class="sk-desc">${esc(x.sub)}</span>` : ''}</div>${marks}<div class="ri-end">${x.quick || ''}${x.list ? listPick(x, v) : x.col || (state ? x.mark : '')}${x.last || ''}</div></div></td></tr>`;
+        <td class="sk-c-name"><div class="ri-cell"><div class="ri-text"><button type="button" class="sk-name" data-act="ri-pick" data-id="${esc(x.id)}" aria-current="${on}">${esc(x.name)}</button>${x.sub ? `<span class="sk-desc">${esc(x.sub)}</span>` : ''}</div>${marks}<div class="ri-end">${x.quick || ''}${x.list ? listPick(x, v) : x.col || (state ? x.mark : '')}${copy}${x.last || ''}</div></div></td></tr>`;
   }
   /** By tab, for a side that has nothing: what is missing, what that means (account, project), and the button. */
   const NONE = {
@@ -423,6 +429,8 @@
   function details(x, v) {
     const { esc, icon } = v;
     const btns = x.btns.filter(Boolean);
+    // Before Remove or Delete, which is always last.
+    if (x.copy) btns.splice(btns.length - (/sk-delete/.test(btns[btns.length - 1]) ? 1 : 0), 0, `<button type="button" class="btn ghost" data-act="ri-copy" data-id="${esc(x.copy)}">${icon('copy', 'xs')}Copy to other accounts</button>`);
     return `<div class="sk-details" data-key="${esc(x.key)}">
         <div class="ri-head"><h2>${esc(x.name)}</h2><button type="button" class="icon-btn" data-act="ri-close" aria-label="Close details">${icon('close', 'xs')}</button></div>
         ${x.mark ? `<div class="ri-marks">${x.mark}</div>` : ''}${x.team ? `<p class="cs-hint">In the project's settings.json, which a team may share.</p>` : x.org ? '<p class="cs-hint">Set by your organization. It can\'t be changed here.</p>' : ''}
@@ -613,11 +621,16 @@
       case 'create':
         return view.post({ type: 'rules:create', project: id === 'project' });
       case 'copy': {
-        // The safety rules start ticked; the only account it can go to does too.
+        // Only the one whose button was clicked starts ticked; the only account it can go to does too.
         const d = view.data;
         const free = d.others.filter((a) => ui.tab !== 'docs' || !a.hasDoc);
-        ui.copy = { kind: ui.tab, lists: ui.tab === 'hooks' ? d.account.hooks.filter((h) => h.canOff).map((h) => h.id) : ui.tab === 'agents' ? d.account.agents.filter((a) => !a.org && !a.skipped).map((a) => a.key) : d.account.lists.filter((l) => l.id !== 'allow' && own(l).length).map((l) => l.id), to: free.length === 1 ? [free[0].id] : [] };
+        ui.copy = { kind: ui.tab, lists: ui.tab === 'docs' ? [] : [id], to: free.length === 1 ? [free[0].id] : [] };
         return update();
+      }
+      case 'copy-all': {
+        const all = copies(view.data, ui.copy.kind).map(([x]) => x);
+        ui.copy = { ...ui.copy, lists: all.every((x) => ui.copy.lists.includes(x)) ? [] : all };
+        return update(at('copy-all'));
       }
       case 'copy-no':
         ui.copy = null;
@@ -626,7 +639,7 @@
         const c = ui.copy;
         if (!c || !c.to.length || (c.kind !== 'docs' && !c.lists.length)) return;
         ui.copy = null;
-        view.post(c.kind === 'docs' ? { type: 'rules:copy-doc', to: c.to } : c.kind === 'hooks' ? { type: 'rules:copy-hooks', ids: c.lists, to: c.to } : c.kind === 'agents' ? { type: 'rules:copy-agents', keys: c.lists, to: c.to } : { type: 'rules:copy', lists: c.lists, to: c.to });
+        view.post(c.kind === 'docs' ? { type: 'rules:copy-doc', to: c.to } : c.kind === 'hooks' ? { type: 'rules:copy-hooks', ids: c.lists, to: c.to } : c.kind === 'agents' ? { type: 'rules:copy-agents', keys: c.lists, to: c.to } : { type: 'rules:copy', rules: c.lists.map((x) => ({ list: x.slice(0, x.indexOf(':')), rule: x.slice(x.indexOf(':') + 1) })), to: c.to });
         return update();
       }
       case 'open':

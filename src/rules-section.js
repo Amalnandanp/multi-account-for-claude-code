@@ -558,9 +558,9 @@ function createRulesSection({ host, watchMs = 2000 }) {
 
   /** Adds the account's rules to other accounts. Only adds: a rule that is there, or is stricter there, stays as it is. */
   async function copyRules(acc, m) {
-    const lists = cs.LISTS.filter((l) => Array.isArray(m.lists) && m.lists.includes(l));
+    const asked = (Array.isArray(m.rules) ? m.rules : []).filter((r) => r && typeof r.rule === 'string' && cs.LISTS.includes(r.list));
     const to = await picked(acc, m.to);
-    if (!lists.length || !to.length) return;
+    if (!asked.length || !to.length) return;
     let from;
     try {
       from = (await readSettingsFile(fileOf(acc))).value;
@@ -575,8 +575,9 @@ function createRulesSection({ host, watchMs = 2000 }) {
       try {
         const step = await edits.write(a, ['permissions'], (v) => {
           let next = v;
-          for (const l of lists) {
-            for (const rule of cs.rulesOf(from, l)) {
+          for (const l of cs.LISTS) {
+            // Only what this account really has in that list.
+            for (const rule of cs.rulesOf(from, l).filter((r) => asked.some((x) => x.list === l && x.rule === r))) {
               if (STRICT.slice(STRICT.indexOf(l)).some((x) => cs.rulesOf(next, x).includes(rule))) continue;
               next = cs.changeRule(next, l, rule, true) || next;
               added++;

@@ -1116,6 +1116,8 @@ button.cs-setup-btn { cursor: pointer; }
 .ri-kind .sk-select { position: relative; z-index: 1; width: 100%; }
 .ri-kind .sk-select:hover { border-color: var(--list); }
 .ri-kind.org { padding: 0 8px; }
+.ri-cell .ri-copy { position: relative; z-index: 1; flex: none; }
+.ri-pick-head { display: flex; align-items: center; justify-content: space-between; }
 .ri-bin-gap { flex: none; width: 22px; }
 .ri-cell .ri-blank { visibility: hidden; }
 .ri-cell .ri-bin { position: relative; z-index: 1; flex: none; color: var(--error); }
