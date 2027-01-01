@@ -577,11 +577,13 @@ const put = (rel, data) => {
   assert.deepStrictEqual(posted.splice(0), [{ type: 'rules:remove', project: true, list: 'allow', rule: 'Bash(npm run build)' }]);
   assert(/after you trust this folder/.test(open(good, 'Run npm run build')));
   {
-    // An empty list shows rules to start with; they stay while picking, without the ones that are there.
+    // The last line of a group opens suggestions for that side; they stay while picking, without the ones that are there.
     const bare = (side) => ({ ...side, lists: side.lists.map((l) => ({ ...l, rules: [] })) });
     const none = { ...good, failed: '', account: bare(good.account), project: bare(good.project) };
     const offered = (d) => [...draw(d).matchAll(/data-act="ri-first" data-id="([^"]+)"/g)].map((m) => m[1]);
-    assert.deepStrictEqual([offered(good), offered(none)], [[], ['a:0', 'a:1', 'a:2']]);
+    assert(offered(none).length === 0 && /data-act="ri-tips" data-id="a" aria-expanded="false"/.test(draw(none)) && /data-act="ri-tips" data-id="p"/.test(draw(none)), 'closed at first');
+    click('tips', 'a');
+    assert.deepStrictEqual(offered(none), ['a:0', 'a:1', 'a:2']);
     // A side without anything stays in the list, as a box that says so, with the button that adds to it.
     const half = { ...good, project: bare(good.project) };
     assert(/data-key="none-p"[^]*No rules yet[^]*data-act="ri-add" data-id="p"/.test(draw(half)) && !/data-key="none-a"/.test(draw(half)));
@@ -590,13 +592,14 @@ const put = (rel, data) => {
     click('add', 'p');
     assert(/data-act="ri-where" data-id="p" aria-pressed="true"/.test(draw(half)));
     click('add-no');
-    click('where', 'p');
-    assert.deepStrictEqual(offered(none), ['p:0', 'p:1', 'p:3']);
+    click('tips', 'p');
+    assert.deepStrictEqual(offered(none), ['a:0', 'a:1', 'a:2', 'p:0', 'p:1', 'p:3']);
+    click('tips', 'p');
     click('first', 'a:0');
     assert.deepStrictEqual(posted.splice(0), [{ type: 'rules:add', project: false, list: 'deny', kind: 'read', text: '.env' }]);
     none.account.lists[2] = { ...none.account.lists[2], rules: [{ rule: 'Read(.env)', text: 'Read .env' }] };
     assert.deepStrictEqual(offered(none), ['a:1', 'a:2']);
-    click('first-no');
+    click('tips', 'a');
     assert.deepStrictEqual(offered(none), []);
     assert(/data-act="ri-protect" data-id="a"/.test(open(none, 'Read .env')));
     click('protect', 'a');
@@ -679,7 +682,7 @@ const put = (rel, data) => {
     const none = { ...good, hooksOff: '', failed: '', account: { ...good.account, hooks: [] }, project: { ...good.project, hooks: [] } };
     const some = { ...none, account: { ...none.account, hooks: [{ when: 'When Claude finishes', only: '', runs: 'say done', key: 'k' }] } };
     const offered = (d) => [...draw(d).matchAll(/data-act="ri-hook" data-id="([^"]+)"/g)].map((m) => m[1]);
-    const sides = (d, f) => ['a', 'p'].flatMap((x) => (click('where', x), f(d)));
+    const sides = (d, f) => { click('tips', 'a'); click('tips', 'p'); draw(d); const out = f(d); click('tips', 'a'); click('tips', 'p'); return out; };
     assert.deepStrictEqual(sides(none, offered), ['a:notify', 'a:protect', 'a:own', 'p:protect', 'p:format', 'p:own']);
     assert([...new Set(sides(none, offered).map((x) => x.slice(2)))].every((x) => x in HOOK_IDEAS));
     assert.deepStrictEqual([sides({ ...none, hooksOff: 'org' }, offered), sides({ ...none, failed: 'x' }, offered)], [[], ['p:protect', 'p:format', 'p:own']]);

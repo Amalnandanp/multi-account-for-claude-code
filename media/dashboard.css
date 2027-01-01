@@ -1136,10 +1136,14 @@ button.cs-setup-btn { cursor: pointer; }
 .ri-text h4 { margin: 0; font-size: 12px; font-weight: 500; line-height: 18px; overflow-wrap: anywhere; }
 .ri-text p { margin: 0; overflow-wrap: anywhere; }
 .ri .ri-row { gap: 12px; padding: 8px 0; }
-.ri-start { display: grid; gap: 4px; max-width: 760px; padding: 12px 24px; }
-.ri-ideas-head { display: flex; align-items: center; justify-content: space-between; }
-.ri-ideas-head h3 { font-size: 12px; font-weight: 600; }
-.ri-start .ri-where, .ri-ideas .ri-where { margin: 4px 0; }
+.ri-ideas .ri-where { margin: 4px 0; }
+.ri-table .ri-tips td { padding: 0; text-align: left; }
+.ri-tips-btn { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 24px 8px 46px; border: 0; background: transparent; color: var(--lilac-text); font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+.ri-tips-btn:hover { background: var(--lilac-fill); }
+.ri-tips-btn:focus-visible { outline: 1px solid var(--vscode-focusBorder, var(--lilac)); outline-offset: -1px; }
+.ri-tips-arrow { display: inline-flex; color: var(--muted); }
+.ri-tips-btn[aria-expanded="true"] .ri-tips-arrow { transform: rotate(90deg); }
+.ri-tips-list { padding: 0 24px 8px 66px; }
 .ri-foot { display: grid; gap: 6px; padding: 12px 24px 16px; color: var(--muted); font-size: 11px; line-height: 16px; }
 .ri-foot p { margin: 0; }
 .ri-mark { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 0 7px; border: 1px solid color-mix(in srgb, currentColor 60%, transparent); border-radius: 8px; color: var(--muted); font-size: 10px; font-weight: 500; line-height: 15px; white-space: nowrap; }
@@ -1157,7 +1161,7 @@ div.cs-card-head h3 { display: flex; flex: 1; align-items: center; gap: 8px; min
 .ri-tick { flex: 1; min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
 .sk-cf-row.off { color: var(--muted); cursor: default; }
 @media (max-width: 560px) {
-  .ri-top, .ri .sk-note-bar, .ri-foot, .ri-start { padding-right: 16px; padding-left: 16px; }
+  .ri-top, .ri .sk-note-bar, .ri-foot { padding-right: 16px; padding-left: 16px; }
   .ri .sk-tabs { flex-wrap: wrap; row-gap: 0; }
   .ri-tab:has(.sk-tab:not(.on)) .info { display: none; }
   .ri .sk-filters { margin-left: 0; }
@@ -1167,6 +1171,8 @@ div.cs-card-head h3 { display: flex; flex: 1; align-items: center; gap: 8px; min
   .ri-table .sk-c-name, .ri-table .sk-row td.sk-c-name { padding-left: 16px; }
   .ri-table .sk-row td.sk-c-name { padding-right: 16px; padding-left: 36px; }
   .ri-table .ri-missing td { padding: 8px 16px; }
+  .ri-tips-btn { padding: 8px 16px 8px 36px; }
+  .ri-tips-list { padding: 0 16px 8px 36px; }
   .ri-cell { flex-wrap: wrap; gap: 4px 8px; }
   .ri-cell .ri-end { flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
   .ri-cell .ri-end .btn { padding-left: 9px; padding-right: 9px; }

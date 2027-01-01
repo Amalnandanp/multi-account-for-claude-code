@@ -20,14 +20,14 @@
   ];
   // from: whose entries show, 'all' | 'a' (the account) | 'p' (the project) | 'check'. selected: the picked entry's key.
   // closed: the lists of rules that are folded. where: the side something new is for, 'a' | 'p', or '' to follow the filter.
-  // ideas: the pop-up with ideas for a hook or an agent is open. first: the rules to start with stay while picking more.
+  // ideas: the pop-up with ideas for a hook or an agent is open. tips: the groups whose suggestions are open.
   // team: a change to a rule or hook in the project's shared settings.json, waiting for a yes, { act, text, … }.
   // off: a rule or hook to remove, waiting for a yes, { act, text, … }.
   // gone: the agent to delete, waiting for a yes, { key, name, project }.
   // adding: the pop-up that adds a rule, { list, kind, text }; refused: its rule wasn't saved.
   // copy: the pop-up that copies to other accounts, { kind: 'rules' | 'docs', lists, to }.
-  const START = { selected: '', where: '', ideas: false, first: false, gone: null, team: null, off: null, copy: null, adding: null, refused: false, sent: false, before: 0 };
-  const ui = { ...START, tab: 'docs', from: 'all', closed: new Set(), account: '', closedNote: 0 };
+  const START = { selected: '', where: '', ideas: false, gone: null, team: null, off: null, copy: null, adding: null, refused: false, sent: false, before: 0 };
+  const ui = { ...START, tab: 'docs', from: 'all', closed: new Set(), tips: new Set(), account: '', closedNote: 0 };
   const LIST_NAME = { allow: 'Always allowed', ask: 'Always ask', deny: 'Never' };
   const KINDS = [
     ['command', 'Run a command', 'npm test', 'Only this exact command. End it with a space and * to include anything after it, such as npm test *'],
@@ -51,7 +51,7 @@
       ['own', 'Custom agent', 'Describe its job in your own words, and Claude makes the agent.', 'ap'],
     ],
   };
-  /** Rules to start with on a side without any: [list, kind, text, name, what it does, which side offers it] */
+  /** Rules to suggest: [list, kind, text, name, what it does, which side offers it] */
   const FIRST = [
     ['deny', 'read', '.env', 'Keep Claude out of .env files', "They often hold passwords and keys. Claude's own tools can't read them; a script still can.", 'ap'],
     ['ask', 'command', 'git push *', 'Ask before pushing', 'Claude asks before it sends your work to GitHub or another server.', 'ap'],
@@ -231,13 +231,21 @@
   const whereTo = (d) => (d.project && (ui.where || (ui.from === 'p' ? 'p' : 'a')) === 'p' ? 'p' : 'a');
   const wherePick = (d, v) => (d.project ? `<div class="sk-chips ri-where" role="group" aria-label="Where it counts">${[['a', `${v.account.label} (every project)`], ['p', `${d.project.name} (this project)`]].map(([s, label]) => `<button type="button" class="sk-chip${whereTo(d) === s ? ' on' : ''}" data-act="ri-where" data-id="${s}" aria-pressed="${whereTo(d) === s}">${v.esc(label)}</button>`).join('')}</div>` : '');
 
-  /** Rules to start with; they stay open while picking more than one. */
-  function first(d, v) {
-    const s = whereTo(d);
+  /** What can be suggested for one side: rules, hooks or agents that aren't there yet, as rows with their button. */
+  function suggestions(s, d, v) {
     const side = s === 'p' ? d.project : d.account;
+    if (ui.tab === 'docs' || !canAdd(d) || (ui.tab !== 'agents' && ((s === 'a' && d.failed) || (side.bad && side.bad.length)))) return [];
+    if (ui.tab !== 'rules') return ideas(kindOf(), s, v);
     const has = (l, rule) => side.lists.find((x) => x.id === l).rules.some((r) => r.rule === rule);
-    const left = (s === 'a' && d.failed) || (side.bad && side.bad.length) ? [] : FIRST.map((x, i) => [x, i]).filter(([x]) => x[5].includes(s) && !has(x[0], x[1] === 'read' ? `Read(${x[2]})` : `Bash(${x[2]})`));
-    return `<section class="ri-start" data-key="first"><div class="ri-ideas-head"><h3>Ideas to start with</h3>${ui.first ? '<button type="button" class="link" data-act="ri-first-no">Close</button>' : ''}</div>${wherePick(d, v)}${left.map(([x, i]) => row(`first-${i}`, x[3], about(`${x[4]} Goes under ${LIST_NAME[x[0]]}.`), `<button type="button" class="btn ghost" data-act="ri-first" data-id="${s}:${i}" aria-label="Add: ${x[3]}">Add</button>`)).join('') || '<p class="cs-hint">No ideas left for this one.</p>'}</section>`;
+    return FIRST.map((x, i) => [x, i]).filter(([x]) => x[5].includes(s) && !has(x[0], x[1] === 'read' ? `Read(${x[2]})` : `Bash(${x[2]})`))
+      .map(([x, i]) => row(`first-${i}`, x[3], about(`${x[4]} Goes under ${LIST_NAME[x[0]]}.`), `<button type="button" class="btn ghost" data-act="ri-first" data-id="${s}:${i}" aria-label="Add: ${x[3]}">Add</button>`));
+  }
+  /** The last line of a group: a button that opens the suggestions for that side, right there. */
+  function suggested(s, name, d, v) {
+    const rows = suggestions(s, d, v);
+    if (!rows.length) return '';
+    const open = ui.tips.has(`${ui.tab}:${s}`);
+    return `<tr class="ri-tips" data-key="tips-${s}"><td><button type="button" class="ri-tips-btn" data-act="ri-tips" data-id="${s}" aria-expanded="${open}" aria-label="${v.esc(`Suggestions for ${name}`)}">${v.icon('bulb', 'xs')}<span>Suggestions</span><span class="sk-chip-n">${rows.length}</span><span class="ri-tips-arrow">${v.icon('chevron-right', 'xs')}</span></button>${open ? `<div class="ri-tips-list">${rows.join('')}</div>` : ''}</td></tr>`;
   }
   function addBox(d, v) {
     const a = ui.adding;
@@ -330,18 +338,19 @@
   }
 
   // ---------- Hooks and agents ----------
-  /** Ideas for a new hook or agent, for the side it is for. Not where a new hook wouldn't run, or the file can't be changed. */
-  function ideas(kind, d, v) {
+  /** Ideas for a new hook or agent, for one side. */
+  const ideas = (kind, s, v) => IDEAS[kind].filter((x) => x[3].includes(s)).map(([id, name, text]) => row(`idea-${id}`, name, about(text), `<button type="button" class="btn line" data-act="ri-${kind}" data-id="${s}:${id}" aria-label="Create with Claude: ${name}" data-tip="Opens a Claude chat with the request filled in. Nothing is sent or changed yet." data-tip-wide>${v.icon('sparkle', 'xs')}Create with Claude</button>`));
+  /** The same in the pop-up, where the side can be changed. */
+  function pickIdea(d, v) {
     const s = whereTo(d);
-    const list = kind === 'hook' && s === 'a' && d.failed ? '<p class="cs-hint">The settings file can\'t be read, so nothing can be added to it.</p>' : IDEAS[kind].filter((x) => x[3].includes(s)).map(([id, name, text]) => row(`idea-${id}`, name, about(text), `<button type="button" class="btn line" data-act="ri-${kind}" data-id="${s}:${id}" aria-label="Create with Claude: ${name}" data-tip="Opens a Claude chat with the request filled in. Nothing is sent or changed yet." data-tip-wide>${v.icon('sparkle', 'xs')}Create with Claude</button>`)).join('');
-    return wherePick(d, v) + list;
+    return wherePick(d, v) + (ui.tab === 'hooks' && s === 'a' && d.failed ? '<p class="cs-hint">The settings file can\'t be read, so nothing can be added to it.</p>' : ideas(kindOf(), s, v).join(''));
   }
   const kindOf = () => (ui.tab === 'hooks' ? 'hook' : 'agent');
   const canAdd = (d) => ui.tab === 'rules' || ui.tab === 'agents' || (ui.tab === 'hooks' && d.hooksOff !== 'org');
   const ideasBox = (d, v) => (ui.ideas && canAdd(d) ? `<dialog class="sk-dialog sk-confirm ri-add" role="dialog" data-own="ask" data-key="ideas" aria-labelledby="ri-ideas-t" aria-describedby="ri-ideas-d">
         <h2 id="ri-ideas-t">Add ${kindOf() === 'hook' ? 'a hook' : 'an agent'}</h2>
         <p id="ri-ideas-d" class="muted">Pick one to start with. Claude shows you the ${kindOf()} before it adds it.</p>
-        <div class="ri-ideas">${ideas(kindOf(), d, v)}</div>
+        <div class="ri-ideas">${pickIdea(d, v)}</div>
         <div class="btns sk-dialog-btns"><button type="button" class="btn ghost" data-act="ri-ideas-no" data-cancel>Close</button></div>
       </dialog>` : '');
 
@@ -407,12 +416,9 @@
       // In the dashed box while there is nothing, else on the group's line.
       const nothing = !rows.length && !bad;
       const empty = nothing ? missing(`none-${s}`, none, project ? forProject : forAccount, adds) : '';
-      return `<tbody data-key="g-${s}"><tr><th class="sk-group-head" scope="rowgroup"><div class="ri-group"><button type="button" class="sk-group-btn" data-act="ri-group" data-id="${s}" aria-expanded="${open}"><span>${icon('chevron-right', 'xs')}</span><span>${esc(name)}</span><span class="sk-chip-n">${rows.filter((x) => !x.button).length}</span></button>${nothing ? '' : adds}</div></th></tr>${open ? (bad ? wide(bad) : '') + rows.map((x) => item(x, v)).join('') + empty : ''}</tbody>`;
+      return `<tbody data-key="g-${s}"><tr><th class="sk-group-head" scope="rowgroup"><div class="ri-group"><button type="button" class="sk-group-btn" data-act="ri-group" data-id="${s}" aria-expanded="${open}"><span>${icon('chevron-right', 'xs')}</span><span>${esc(name)}</span><span class="sk-chip-n">${rows.filter((x) => !x.button).length}</span></button>${nothing ? '' : adds}</div></th></tr>${open ? (bad ? wide(bad) : '') + rows.map((x) => item(x, v)).join('') + empty + (ui.from === 'check' ? '' : suggested(s, name, d, v)) : ''}</tbody>`;
     };
-    const table = `<table class="sk-table ri-table" aria-label="${TABS.find(([id]) => id === tab)[1]}">${sidesOf(d).map(group).join('')}</table>`;
-    if (tab === 'rules') return table + (ui.first || !items.length ? first(d, v) : '');
-    if (tab === 'docs' || items.length || !canAdd(d)) return table;
-    return `${table}<section class="ri-start" data-key="start"><div class="ri-ideas-head"><h3>Ideas to start with</h3></div><p class="cs-hint">Claude shows you the ${kindOf()} before it adds it.</p>${ideas(kindOf(), d, v)}</section>`;
+    return `<table class="sk-table ri-table" aria-label="${TABS.find(([id]) => id === tab)[1]}">${sidesOf(d).map(group).join('')}</table>`;
   }
   function details(x, v) {
     const { esc, icon } = v;
@@ -530,7 +536,7 @@
       case 'close':
         return close();
       case 'from':
-        Object.assign(ui, { from: id, where: '', first: false });
+        Object.assign(ui, { from: id, where: '' });
         ui.closed.delete(`${ui.tab}:${id}`);
         return update(at('from', id));
       case 'group':
@@ -559,13 +565,13 @@
       }
       case 'first': {
         const [l, kind, text] = FIRST[Number(id.slice(2))];
-        ui.first = true;
-        ui.where = id[0];
         return view.post({ type: 'rules:add', project: id[0] === 'p', list: l, kind, text });
       }
-      case 'first-no':
-        ui.first = false;
-        return update();
+      case 'tips': {
+        const key = `${ui.tab}:${id}`;
+        if (!ui.tips.delete(key)) ui.tips.add(key);
+        return update(at('tips', id));
+      }
       case 'protect':
         Object.assign(ui, START, { ideas: true, where: id, tab: 'hooks' });
         return update();
