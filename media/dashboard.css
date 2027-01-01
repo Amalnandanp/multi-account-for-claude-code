@@ -1087,6 +1087,7 @@ button.cs-setup-btn { cursor: pointer; }
 .ri-mark.wide { color: var(--full-max); }
 .ri-dot { width: 6px; height: 6px; margin-left: 5px; border-radius: 50%; background: var(--full-warm); }
 .ri-files { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ri-more { padding: 8px 14px; }
 .ri-none { padding: 14px; color: var(--muted); font-size: 12px; line-height: 18px; }
 .ri-none p { margin: 0; }
 .ri-none b { color: var(--ink); font-weight: 500; }

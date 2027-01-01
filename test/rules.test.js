@@ -5,7 +5,7 @@
 const fs = require('fs'), path = require('path'), os = require('os'), vm = require('vm'), assert = require('assert');
 const { riskOf } = require('../src/rule-risks');
 const pf = require('../src/project-files');
-const { createRulesSection, createPrompt, shortenPrompt, canAudit } = require('../src/rules-section');
+const { createRulesSection, createPrompt, shortenPrompt, hookPrompt, HOOK_IDEAS, canAudit } = require('../src/rules-section');
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'rules-')));
 const put = (rel, data) => {
   const f = path.join(tmp, rel);
@@ -217,6 +217,14 @@ const put = (rel, data) => {
     await tell({ type: 'rules:audit', project: false });
     await tell({ type: 'rules:audit', project: true });
     assert.deepStrictEqual(chats.splice(0), ['/doctor prompt-audit ~/one/CLAUDE.md'], "the account's own file by name, since the command itself looks in ~/.claude; nothing without a project");
+    for (const idea of ['x', 'constructor', undefined]) await tell({ type: 'rules:hook', project: false, idea });
+    await tell({ type: 'rules:hook', project: true, idea: 'own' });
+    assert(!chats.length, 'only a known idea, and nothing without a project');
+    const before = fs.readFileSync(path.join(tmp, 'one/settings.json'), 'utf8');
+    await tell({ type: 'rules:hook', project: false, idea: 'notify' });
+    assert.deepStrictEqual(chats.splice(0), [hookPrompt('notify', '~/one/settings.json', false)]);
+    assert(fs.readFileSync(path.join(tmp, 'one/settings.json'), 'utf8') === before, 'the page writes no hook itself');
+    assert(Object.keys(HOOK_IDEAS).every((i) => /before I say yes/.test(hookPrompt(i, 'x', true))) && /ask me what should happen/.test(hookPrompt('own', 'x', true)) && !/\nevil/.test(hookPrompt('own', 'a\nevil', true)));
     fs.unlinkSync(path.join(tmp, 'one/CLAUDE.md'));
     open = path.join(tmp, 'one-project');
     fs.mkdirSync(open);
@@ -224,7 +232,9 @@ const put = (rel, data) => {
     assert.deepStrictEqual([now.account.noDoc, now.project.noDoc], [true, true]);
     await tell({ type: 'rules:create', project: false });
     await tell({ type: 'rules:create', project: true });
-    assert.deepStrictEqual(chats, [createPrompt('~/one/CLAUDE.md'), '/init']);
+    assert.deepStrictEqual(chats.splice(0), [createPrompt('~/one/CLAUDE.md'), '/init']);
+    await tell({ type: 'rules:hook', project: true, idea: 'format' });
+    assert.deepStrictEqual(chats, [hookPrompt('format', '~/one-project/.claude/settings.local.json', true)]);
     chats.length = 0;
     await tell({ type: 'rules:audit', project: false });
     await tell({ type: 'rules:audit', project: true });
@@ -284,6 +294,21 @@ const put = (rel, data) => {
   assert(!/class="cs-form"/.test(draw({ ...good, note: { id: 99, tone: 'ok', text: 'Added' } })));
   assert(/isn&#39;t valid JSON/.test(draw(broken)) && /No project is open/.test(draw(alone)));
   click('tab', 'hooks');
+  {
+    const none = { ...good, hooksOff: '', failed: '', account: { ...good.account, hooks: [] }, project: { ...good.project, hooks: [] } };
+    const some = { ...none, account: { ...none.account, hooks: [{ when: 'When Claude finishes', only: '', runs: 'say done', key: 'k' }] } };
+    const offered = (d) => [...draw(d).matchAll(/data-act="ri-hook" data-id="([^"]+)"/g)].map((m) => m[1]);
+    assert.deepStrictEqual(offered(none), ['a:notify', 'a:protect', 'a:own', 'p:protect', 'p:format', 'p:own']);
+    assert([...new Set(offered(none).map((x) => x.slice(2)))].every((x) => x in HOOK_IDEAS));
+    assert.deepStrictEqual([offered({ ...none, hooksOff: 'org' }), offered({ ...none, failed: 'x' })], [[], ['p:protect', 'p:format', 'p:own']]);
+    assert(offered(some).length === 3 && /data-act="ri-ideas" data-id="a"/.test(draw(some)), 'next to hooks that are there, one link');
+    click('ideas', 'a');
+    assert(offered(some).length === 6);
+    click('hook', 'p:format');
+    assert.deepStrictEqual(posted.pop(), { type: 'rules:hook', project: true, idea: 'format' });
+    click('tab', 'hooks');
+    assert(offered(some).length === 3);
+  }
   html = draw(good);
   assert(/When Claude finishes/.test(html) && /Runs: say done/.test(html) && /turned off in a settings file/.test(html) && /This project runs nothing/.test(html));
   click('tab', 'agents');

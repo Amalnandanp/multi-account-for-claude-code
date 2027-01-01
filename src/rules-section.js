@@ -12,6 +12,7 @@
 //   rules:copy { lists, to }        adds the account's rules to other accounts' settings, with one Undo; to: account ids
 //   rules:copy-doc { to }           copies the account's CLAUDE.md to accounts that have none; never over one
 //   rules:create { project }        a chat that writes the missing CLAUDE.md (/init for a project)
+//   rules:hook { project, idea }    a chat that makes a hook from HOOK_IDEAS
 //   rules:audit { project }         a chat with Claude Code's own check of instruction files, /doctor prompt-audit
 //   rules:shorten { key }           a chat that shortens a long file; both only fill in the request, nothing is sent
 //
@@ -49,6 +50,27 @@ const createPrompt = (file) =>
     'First ask me a few short questions, one at a time and five at most: what I work on, how I like answers, the tools and habits I want you to follow, and what you should never do.',
     'Then show me the text. Keep it short, under 60 lines, with only what applies to every project and what you would not do by yourself. No passwords or keys.',
     "Don't write the file before I say yes. If it is there by then, don't replace it: show me what you would add.",
+  ].join('\n');
+
+/** What Create with Claude in the Hooks tab can start from; the page names one of these, never its own text. */
+const HOOK_IDEAS = {
+  notify: 'When you need my answer or my permission, and when you finish, show a notification on this computer with a short sound.',
+  protect: 'Before you read, change or delete a file with secrets (.env files, keys, certificates), stop the action and say why. Leave example files such as .env.example alone.',
+  format: "After you change a file, run this project's own formatter on that file only. Look up which one the project uses. If it has none, tell me and stop.",
+  own: '',
+};
+/** The request behind Create with Claude in the Hooks tab; `file` is the settings file the hook goes in. */
+const hookPrompt = (idea, file, project) =>
+  [
+    `Help me add a Claude Code hook to this settings file: ${plain(file)}`,
+    project ? 'It should run in this project only, and for me only.' : 'It should run in every project I open with this account.',
+    '',
+    ...(HOOK_IDEAS[idea] ? [`What it should do: ${HOOK_IDEAS[idea]}`] : ['What it should do: ', 'If that line is empty, ask me what should happen and when.']),
+    '',
+    "Look up the current Claude Code hooks documentation first, and read the file: keep the hooks and settings that are there. If it isn't valid JSON, stop and tell me.",
+    'Then show me in plain words when the hook runs, what it runs and whether it can stop an action, with the exact text you would add.',
+    `Keep it small and use only tools this computer has. If it needs a script, put it in a hooks folder next to that settings file.`,
+    "Don't change or create any file before I say yes. After that, test the hook safely, and tell me how to turn it off.",
   ].join('\n');
 
 /** The request behind Shorten with Claude. The file's text is instructions itself, so it is edited, not followed. */
@@ -329,6 +351,14 @@ function createRulesSection({ host, watchMs = 2000 }) {
     return (await isThere(file)) ? host.changed() : host.openChat(createPrompt(tilde(file, host.home)));
   }
 
+  async function hook(acc, m) {
+    if (!Object.prototype.hasOwnProperty.call(HOOK_IDEAS, m.idea)) return;
+    const project = m.project === true ? await projectOf(acc) : null;
+    if (m.project === true && !project) return;
+    const file = project ? project.own[0] : path.join(acc.folder, 'settings.json');
+    return host.openChat(hookPrompt(m.idea, tilde(file, host.home), !!project));
+  }
+
   async function audit(acc, inProject) {
     if (!canAudit(host.claudeVersion && host.claudeVersion())) return;
     if (inProject) return (await projectOf(acc)) ? host.openChat(AUDIT) : undefined;
@@ -378,6 +408,8 @@ function createRulesSection({ host, watchMs = 2000 }) {
           break;
         case 'rules:create':
           return create(acc, m.project === true);
+        case 'rules:hook':
+          return hook(acc, m);
         case 'rules:audit':
           return audit(acc, m.project === true);
         case 'rules:shorten':
@@ -402,4 +434,4 @@ function createRulesSection({ host, watchMs = 2000 }) {
   };
 }
 
-module.exports = { createRulesSection, createPrompt, shortenPrompt, canAudit };
+module.exports = { createRulesSection, createPrompt, shortenPrompt, hookPrompt, HOOK_IDEAS, canAudit };

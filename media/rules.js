@@ -3,6 +3,7 @@
 // src/rules-section.js; buttons send { type: 'rules:open', key }, { type: 'rules:add', list, kind, text },
 // { type: 'rules:copy', lists, to }, { type: 'rules:copy-doc', to }, { type: 'rules:create', project },
 // { type: 'rules:audit', project },
+// { type: 'rules:hook', project, idea },
 // { type: 'rules:shorten', key }, { type: 'rules:remove', list, rule, project }, { type: 'rules:ask', rule, project }, { type: 'rules:keep' | 'rules:check', rule, project }
 // or { type: 'rules:undo', id }, never a path.
 (function () {
@@ -13,10 +14,11 @@
     ['hooks', 'Hooks', 'Commands that Claude Code runs by itself at certain moments. Some can stop an action.', 'terminal'],
     ['agents', 'Agents', 'Helpers that Claude can hand a job to. Each has its own instructions and can use its own model.', 'accounts'],
   ];
+  // ideas: the sides whose hook ideas were opened, { a, p }; a side without hooks always shows them.
   // team: a change to a rule in the project's shared settings.json, waiting for a yes, { act, list, rule }.
   // adding: the open form, { at: 'a:deny' (the account's or the project's list), kind, text }.
   // copy: the pop-up that copies to other accounts, { kind: 'rules' | 'docs', lists, to }.
-  const START = { team: null, copy: null, adding: null, sent: false, before: 0 };
+  const START = { ideas: {}, team: null, copy: null, adding: null, sent: false, before: 0 };
   const ui = { ...START, tab: 'docs', account: '', closedNote: 0 };
   const LIST_ABOUT = { allow: 'Claude does these without asking.', ask: 'Claude asks each time.', deny: "Claude can't do these." };
   const KINDS = [
@@ -25,6 +27,13 @@
     ['edit', 'Edit a file', 'docs/**', 'A file or folder in the project, or a full path. ** means everything inside, such as docs/**'],
     ['site', 'Open a website', 'github.com', 'Only this address. Write *.github.com for the ones below it.'],
     ['own', 'Write the rule', 'Bash(npm run *)', "In Claude Code's own form, as in its /permissions menu."],
+  ];
+  /** [id (HOOK_IDEAS in src/rules-section.js), name, what it does, which side offers it] */
+  const IDEAS = [
+    ['notify', 'Tell me when Claude needs me', 'A notification with a sound when Claude waits for your answer or finishes.', 'a'],
+    ['protect', 'Protect files with secrets', 'Stops Claude before it opens or changes files such as .env.', 'ap'],
+    ['format', 'Tidy up changed files', "Runs the project's own formatter after Claude changes a file.", 'p'],
+    ['own', 'Something else', 'Describe it in your own words, and Claude makes the hook.', 'ap'],
   ];
   const RISK = { wide: 'Too wide', harm: 'Can do harm' };
   let view = null;
@@ -144,10 +153,18 @@
   }
 
   // ---------- Hooks and agents ----------
-  function hooks(side, project, v) {
+  function ideas(d, side, project, v) {
+    // A new hook wouldn't run, or the file can't be changed.
+    if (d.hooksOff === 'org' || (!project && d.failed)) return '';
+    const s = project ? 'p' : 'a';
+    if (side.hooks.length && !ui.ideas[s]) return `<div class="ri-more"><button type="button" class="link cs-add" data-act="ri-ideas" data-id="${s}">${v.icon('add', 'xs')}Add a hook</button></div>`;
+    return IDEAS.filter((x) => x[3].includes(s)).map(([id, name, text]) => row(`idea-${id}`, name, about(text), `<button type="button" class="btn ghost" data-act="ri-hook" data-id="${s}:${id}" aria-label="Create with Claude: ${name}" data-tip="Opens a Claude chat with the request filled in. Nothing is sent or changed yet." data-tip-wide>Create with Claude</button>`)).join('');
+  }
+  function hooks(d, side, project, v) {
     const { esc } = v;
-    if (!side.hooks.length) return nothing('No hooks', project ? 'This project runs nothing by itself.' : 'This account runs nothing by itself. Type /hooks in Claude Code to see how they work.');
-    return side.hooks.map((h, i) => row(`hook-${i}`, `${esc(h.when)}${h.org ? tag('Set by your organization') : ''}`, about(esc(`${h.only ? `For ${h.only}. ` : ''}${h.runs}`)) + about(h.canStop ? 'Can stop it.' : ''), openButton(h.key, 'the file with this hook', v, 'Open file'))).join('');
+    const more = ideas(d, side, project, v);
+    if (!side.hooks.length) return nothing('No hooks yet', `${project ? 'This project runs nothing by itself.' : 'This account runs nothing by itself.'}${more ? ' Pick one to start with. Claude shows you the hook before it adds it.' : ''}`) + more;
+    return side.hooks.map((h, i) => row(`hook-${i}`, `${esc(h.when)}${h.org ? tag('Set by your organization') : ''}`, about(esc(`${h.only ? `For ${h.only}. ` : ''}${h.runs}`)) + about(h.canStop ? 'Can stop it.' : ''), openButton(h.key, 'the file with this hook', v, 'Open file'))).join('') + more;
   }
   function agents(side, project, v) {
     const { esc } = v;
@@ -163,7 +180,7 @@
   const FOOT = {
     docs: 'A CLAUDE.md in a folder inside the project is read when Claude works in that folder. It isn\'t listed here.',
     rules: 'Only common risks are checked. A rule without a mark can still be risky.',
-    hooks: 'Hooks that come with a plugin or a skill aren\'t listed here.',
+    hooks: 'Hooks that come with a plugin or a skill aren\'t listed here, and neither are Git\'s own hooks, which Git runs when you pull or change branch.',
     agents: 'Claude Code also has its own agents, such as Explore and Plan. Those, and agents from plugins, aren\'t listed here.',
   };
   function note(n, v) {
@@ -176,7 +193,7 @@
   function render(v) {
     view = v;
     const { esc, icon } = v;
-    if (ui.account !== v.account.id) Object.assign(ui, START, { account: v.account.id });
+    if (ui.account !== v.account.id) Object.assign(ui, START, { ideas: {}, account: v.account.id });
     if (v.error) return `<div class="dash-empty cn-empty"><p class="err-text">${esc(v.error)}</p><button type="button" class="btn ghost" data-act="refresh">${icon('refresh', 'xs')}Try again</button></div>`;
     if (!v.data) return `<div class="dash-empty" aria-busy="true"><span class="spin">${icon('spinner')}</span><p>Reading rules and instructions…</p></div>`;
     const d = v.data;
@@ -186,7 +203,7 @@
       ui.sent = false;
     }
     const [id, title, says, ico] = TABS.find(([t]) => t === ui.tab);
-    const draw = (side, project) => (id === 'docs' ? docs(side, project, v) : id === 'rules' ? rules(d, side, project, v) : id === 'hooks' ? hooks(side, project, v) : agents(side, project, v));
+    const draw = (side, project) => (id === 'docs' ? docs(side, project, v) : id === 'rules' ? rules(d, side, project, v) : id === 'hooks' ? hooks(d, side, project, v) : agents(side, project, v));
     const head = (mark, name, text) => `<div class="ri-side-head"><span class="ri-side-ico" aria-hidden="true">${mark}</span><div><h2>${esc(name)}</h2><p class="cs-hint">${text}</p></div></div>`;
     const off = id === 'hooks' && d.hooksOff ? `<p class="ri-off cs-warn">${d.hooksOff === 'org' ? 'Your organization allows only its own hooks, so the others here don\'t run.' : 'Hooks are turned off in a settings file (disableAllHooks), so these don\'t run.'}</p>` : '';
     return `
@@ -239,10 +256,15 @@
     const act = el.dataset.act.slice(3);
     switch (act) {
       case 'tab':
-        Object.assign(ui, START, { tab: id });
+        Object.assign(ui, START, { ideas: {}, tab: id });
         return update(at('tab', id));
       case 'shorten':
         return view.post({ type: 'rules:shorten', key: id });
+      case 'ideas':
+        ui.ideas[id] = true;
+        return update(at('hook', `${id}:${IDEAS.find((x) => x[3].includes(id))[0]}`));
+      case 'hook':
+        return view.post({ type: 'rules:hook', project: id[0] === 'p', idea: id.slice(2) });
       case 'audit':
         return view.post({ type: 'rules:audit', project: id === 'project' });
       case 'create':
