@@ -306,7 +306,8 @@ function createRulesSection({ host, watchMs = 2000 }) {
       const check = !e.org && e.read !== 'no';
       if (check) checks.add(key);
       if (!e.org) docsAt.set(key, { file, name: e.name });
-      return { ...e, key, canCheck: check };
+      // `at` is only shown, as in Skills; what a button opens is always looked up by its key.
+      return { ...e, key, canCheck: check, at: tilde(path.dirname(file), host.home) };
     };
     // Turned off here: the rule is in a file this page may change without asking.
     const mine = (own) => (own ? theirs.filter((t) => t.own).map((t) => t.value) : [value]).flatMap((v) => cs.rulesOf(v, 'deny'));

@@ -362,6 +362,7 @@ skill(path.join(side.configDir, 'skills', 'only-side'), 'description: Side accou
     fire('click', { target: target({ act: 'skills-review', id: cr.key }) });
     {
       const as = (over) => view.render({ ...v, data: { ...data, skills: data.skills.map((s) => ({ ...s, ...over })) } });
+      assert(/class="btn line" data-act="skills-review"/.test(as({ review: 'edit' })), 'Review opens a Claude chat, so it has the lilac outline');
       assert(as({ review: 'edit' }).includes('data-act="skills-review"') && !as({ review: 'edit' }).includes('Review gives a report only'), 'Review for your own skills');
       assert(as({ review: 'report' }).includes("It doesn&#39;t change a plugin&#39;s files.") || as({ review: 'report' }).includes("It doesn't change a plugin's files."), 'a plugin skill: the note');
       {

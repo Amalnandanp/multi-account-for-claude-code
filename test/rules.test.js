@@ -102,8 +102,10 @@ const put = (rel, data) => {
   const dash = { load: async () => (last = await section.load(acc)) };
   const say = (m) => section.onMessage(m, acc, dash);
   const saved = () => JSON.parse(fs.readFileSync(file, 'utf8'));
+  // Where an instruction file is, is the only path the page gets, to show it.
+  const paths = (data) => JSON.stringify(data, (k, x) => (k === 'at' ? '' : x));
   await dash.load();
-  assert(!JSON.stringify(last).includes(tmp), 'no path reaches the page');
+  assert(!paths(last).includes(tmp), 'no path reaches the page');
   const marks = (side) => last[side].lists[0].rules.map((r) => [r.text, r.risk || '', !!r.kept]);
   assert.deepStrictEqual(marks('account'), [['Run npm test', '', false], ['Run git push *', 'harm', false], ['Run python *', 'wide', false]]);
   assert.deepStrictEqual([last.project.name, marks('project')], ['shop', [['Run npx *', 'wide', false], ['Run npm run build', '', false]]], 'a rule in both files shows once');
@@ -302,7 +304,7 @@ const put = (rel, data) => {
       const old = last.project.hooks[0].id;
       await say({ type: 'rules:hook-off', id: old });
       assert.deepStrictEqual([J(local).hooks.PreToolUse[0].hooks, J(list).paused.length, last.project.hooks.map((h) => !!h.off), fs.statSync(list).mode & 0o777], [[{ command: 'other' }], 1, [false, true, false], 0o600]);
-      assert(!JSON.stringify(last).includes(tmp) && /^Turned off a hook for shop/.test(last.note.text));
+      assert(!paths(last).includes(tmp) && /^Turned off a hook for shop/.test(last.note.text));
       await say({ type: 'rules:undo', id: last.note.id });
       assert.deepStrictEqual([J(local), J(list).paused], [two, undefined], 'one Undo for both files');
       await say({ type: 'rules:hook-off', id: last.project.hooks[0].id });
@@ -403,7 +405,7 @@ const put = (rel, data) => {
     const tell = (m) => s.onMessage(m, one, d);
     await d.load();
     assert.deepStrictEqual(now.others, [{ id: 'two', label: 'TWO', hasDoc: false }, { id: 'three', label: 'THREE', hasDoc: true }], 'not itself, a linked copy of itself, or a folder that is gone');
-    assert(!JSON.stringify(now).includes(tmp));
+    assert(!JSON.stringify(now, (k, x) => (k === 'at' ? '' : x)).includes(tmp));
     const was = J('two/settings.json');
     await tell({ type: 'rules:copy', lists: ['ask', 'deny'], to: ['two'] });
     assert.deepStrictEqual(J('two/settings.json'), { theme: 'dark', permissions: { allow: ['Read(.env)', 'Bash(git push *)'], deny: ['WebSearch', 'Bash(npm test)', 'Read(.env)', 'Bash(rm *)'], ask: ['Bash(git push *)'] } }, 'only added, and never where a stricter rule is');
@@ -786,6 +788,12 @@ const put = (rel, data) => {
   assert(draw(some).split('"ri-audit" data-id="c1"').length === 3 && draw(some).split('"ri-open" data-id="c1"').length === 3, "the row's buttons are in the details too");
   assert(!/ri-group-about|in every project<\/span>/.test(draw(some)));
   assert(!/ri-doc-remove|ri-reveal/.test(draw({ ...some, canTrash: false, canShow: false })) && /ri-doc-remove/.test(draw({ ...some, canTrash: true })));
+  {
+    const full = { ...some, canTrash: true, canShow: true, account: { ...some.account, docs: some.account.docs.map((x) => ({ ...x, at: '~/<b>' })) } };
+    const h = draw(full), card = h.slice(h.indexOf('aria-label="Where it is"'));
+    assert(/~\/&lt;b&gt;|~\/&#60;b&#62;/.test(card) && /ri-reveal[^]*ri-doc-remove/.test(card), 'the details: the folder, Show and Delete');
+    assert(/class="icon-btn ri-bin" data-act="ri-doc-remove" data-id="c1"/.test(h), 'and the bin at the end of the row');
+  }
   click('doc-remove', 'c1');
   assert(!posted.length && /data-key="gone"[^]*goes to the Trash, and Claude no longer reads it with this account\./.test(draw(some)));
   click('gone-yes');

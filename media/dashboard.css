@@ -1168,6 +1168,8 @@ div.cs-card-head h3 { display: flex; flex: 1; align-items: center; gap: 8px; min
   .ri-table .sk-row td.sk-c-name { padding-right: 16px; padding-left: 36px; }
   .ri-table .ri-missing td { padding: 8px 16px; }
   .ri-cell { flex-wrap: wrap; gap: 4px 8px; }
+  .ri-cell .ri-end { flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+  .ri-cell .ri-end .btn { padding-left: 9px; padding-right: 9px; }
   .ri-cell .ri-text { flex-basis: 110px; }
 }
 

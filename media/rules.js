@@ -103,6 +103,7 @@
         }[f.kind];
         const long = f.long === 'lines' ? 'Over 200 lines. Claude follows long files less well.' : f.long === 'chars' ? 'Over 40,000 characters. Long files use more of your limit, and Claude follows them less well.' : '';
         const shorten = long && !f.org ? `<button type="button" class="btn" data-act="ri-shorten" data-id="${esc(f.key)}" data-tip="Opens a Claude chat with the request filled in. Nothing is sent or changed yet." data-tip-wide>${v.icon('sparkle', 'xs')}Shorten with Claude</button>` : '';
+        const canDelete = d.canTrash && !f.org;
         // Claude Code's own check, /doctor prompt-audit, for this one file.
         const audit = d.audit && f.canCheck ? `<button type="button" class="btn line" data-act="ri-audit" data-id="${esc(f.key)}" aria-label="Check with Claude: ${esc(f.name)}" data-tip="Opens a Claude chat with /doctor prompt-audit filled in for this file. It looks for old instructions, missing files and contradictions. Nothing is sent or changed yet." data-tip-wide>${v.icon('sparkle', 'xs')}Check with Claude</button>` : '';
         return {
@@ -112,10 +113,17 @@
           mark: (f.kind === 'extra' && f.paths && f.paths.length ? markOf('Some files', '', v) : f.read === 'no' ? markOf('Not read', '', v) : '') + (long ? markOf('Long', 'harm', v) : ''),
           text: what,
           says: callout(long, v, 'warn'),
-          facts: [['Length', plural(f.lines, 'line')], ['Used in', f.org ? 'Every project' : usedIn(d, project, v)], ['Folder', f.from ? esc(`${f.from} (above the open folder)`) : ''], ['Also loads', f.imports ? plural(f.imports, 'more file') : '']],
-          btns: [openButton(f.key, f.name, v), audit, shorten,
-            d.canShow ? `<button type="button" class="btn ghost" data-act="ri-reveal" data-id="${esc(f.key)}" aria-label="Show the folder of ${esc(f.name)}">${v.icon('folder', 'xs')}Show</button>` : '',
-            d.canTrash && !f.org ? `<button type="button" class="btn ghost sk-delete" data-act="ri-doc-remove" data-id="${esc(f.key)}" aria-label="Delete ${esc(f.name)}">${v.icon('trash', 'xs')}Delete</button>` : ''],
+          facts: [['Length', plural(f.lines, 'line')], ['Used in', f.org ? 'Every project' : usedIn(d, project, v)], ['Also loads', f.imports ? plural(f.imports, 'more file') : '']],
+          btns: [openButton(f.key, f.name, v), audit, shorten],
+          place: f.at ? `<section class="sk-plugin sk-places" aria-label="Where it is">
+              <h3>Where it is</h3>
+              <div class="sk-at">
+                <div><b>This computer</b>${f.from ? '<span class="muted">Above the open folder</span>' : ''}<span class="sk-path muted" data-tip-trunc>${esc(f.at)}</span></div>
+                ${d.canShow ? `<button type="button" class="btn ghost" data-act="ri-reveal" data-id="${esc(f.key)}" aria-label="Show the folder of ${esc(f.name)}">${v.icon('folder', 'xs')}Show</button>` : ''}
+                ${canDelete ? `<button type="button" class="btn ghost sk-delete" data-act="ri-doc-remove" data-id="${esc(f.key)}" aria-label="Delete ${esc(f.name)}">${v.icon('trash', 'xs')}Delete</button>` : ''}
+              </div>
+            </section>` : '',
+          last: canDelete ? `<button type="button" class="icon-btn ri-bin" data-act="ri-doc-remove" data-id="${esc(f.key)}" data-tip="Delete" aria-label="Delete ${esc(f.name)}">${v.icon('trash', 'xs')}</button>` : d.canTrash ? '<span class="ri-bin-gap"></span>' : '',
           // A file without a check keeps its place free, so the Open buttons line up.
           quick: openButton(f.key, f.name, v) + (audit || (d.audit ? `<span class="btn line ri-blank" aria-hidden="true">${v.icon('sparkle', 'xs')}Check with Claude</span>` : '')) + shorten,
         };
@@ -414,7 +422,7 @@
         ${x.mark ? `<div class="ri-marks">${x.mark}</div>` : ''}${x.team ? `<p class="cs-hint">In the project's settings.json, which a team may share.</p>` : x.org ? '<p class="cs-hint">Set by your organization. It can\'t be changed here.</p>' : ''}
         ${x.text ? `<p class="sk-full">${x.text}</p>` : ''}${x.says || ''}
         <dl class="sk-dl">${x.facts.filter(([, f]) => f).map(([k, f]) => `<dt>${k}</dt><dd>${f}</dd>`).join('')}</dl>
-        ${btns.length ? `<div class="btns">${btns.join('')}</div>` : ''}
+        ${btns.length ? `<div class="btns">${btns.join('')}</div>` : ''}${x.place || ''}
       </div>`;
   }
   /** Under the list: only what is true right now and matters. What a tab is for is in its info icon. */
