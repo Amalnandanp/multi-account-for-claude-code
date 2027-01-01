@@ -262,6 +262,7 @@ For help configuring MCP servers, see: https://example.com
     assert(/claude\.ai connectors aren(&#39;|')t listed/.test(draw({ data: { ...data, signedIn: false } })));
     assert(view.actions(v({ data })).includes('Discover connectors</button>') && / disabled>/.test(view.actions(v())) && view.actions(v({ error: 'x' })) === '');
 
+    assert(/data-act="connectors-source"/.test(html) && !/data-act="connectors-source"/.test(draw({ data: { ...data, groups: data.groups.slice(0, 1) } })), 'one source: no source filters');
     const click = (act, id) => handlers.click({ target: { closest: () => ({ dataset: { act, id } }) } });
     const table = (h) => h.slice(h.indexOf('<table'), h.indexOf('</table>'));
     const side = (h) => h.slice(h.indexOf('class="sk-side"'));

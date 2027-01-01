@@ -85,11 +85,13 @@
     const { esc, icon } = v;
     const rows = rowsOf(d);
     const chip = (id, label) => `<button type="button" class="sk-chip${ui.source === id ? ' on' : ''}" data-act="connectors-source" data-id="${esc(id)}" aria-pressed="${ui.source === id}">${esc(label)}</button>`;
+    // With one source its filter would show the same list as All sources.
+    const from = d.groups.filter((g) => g.rows.some(usable));
     const states = STATES.filter(([id]) => ui.state === id || rows.some((r) => r.state === id));
     return `
       <div class="sk-toolbar">
         <span class="sk-search-box">${icon('search', 'xs')}<input type="search" class="sk-search" data-act="connectors-search" placeholder="Search connectors" aria-label="Search connectors" value="${esc(ui.q)}" spellcheck="false"></span>
-        <div class="sk-chips" role="group" aria-label="Source">${chip('all', 'All sources')}${d.groups.filter((g) => g.rows.some(usable)).map((g) => chip(g.id, SOURCES[g.id][0])).join('')}</div>
+        ${from.length > 1 ? `<div class="sk-chips" role="group" aria-label="Source">${chip('all', 'All sources')}${from.map((g) => chip(g.id, SOURCES[g.id][0])).join('')}</div>` : ''}
         <div class="sk-filters"><select class="sk-select" data-act="connectors-state" aria-label="Status"><option value="all">All statuses</option>${states.map(([id, label]) => `<option value="${esc(id)}"${ui.state === id ? ' selected' : ''}>${esc(label)}</option>`).join('')}</select></div>
       </div>`;
   }

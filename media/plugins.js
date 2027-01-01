@@ -57,7 +57,7 @@
     return `
       <div class="sk-toolbar">
         <span class="sk-search-box">${icon('search', 'xs')}<input type="search" class="sk-search" data-act="plugins-search" placeholder="Search plugins" aria-label="Search plugins" value="${esc(ui.q)}" spellcheck="false"></span>
-        <div class="sk-chips" role="group" aria-label="Source">${d.groups.length > 1 ? chip('all', 'All sources') + d.groups.map((g) => chip(g.id, SOURCES[g.id][0])).join('') : ''}</div>
+        ${d.groups.length > 1 ? `<div class="sk-chips" role="group" aria-label="Source">${chip('all', 'All sources')}${d.groups.map((g) => chip(g.id, SOURCES[g.id][0])).join('')}</div>` : ''}
         <div class="sk-filters"><select class="sk-select" data-act="plugins-state" aria-label="State">${[['all', 'On and off'], ['on', 'On'], ['off', 'Off']].map(([id, label]) => `<option value="${id}"${ui.state === id ? ' selected' : ''}>${label}</option>`).join('')}</select></div>
       </div>`;
   }
@@ -284,7 +284,7 @@
     // Nothing to show before Claude Code has answered: still loading, not empty.
     if (!d.groups.length && d.checking) return `<div class="sk cn pg">${tabs()}${window.Skeleton.html('rows', 'Reading plugins…')}</div>`;
     // A filter whose last plugin is gone would leave an empty list behind.
-    if (ui.source !== 'all' && !d.groups.some((g) => g.id === ui.source)) ui.source = 'all';
+    if (ui.source !== 'all' && (d.groups.length < 2 || !d.groups.some((g) => g.id === ui.source))) ui.source = 'all';
     // The built-in group starts closed, but open when it is all there is.
     if (!ui.alone && d.groups.length === 1 && d.groups[0].id === 'builtin') {
       ui.alone = true;

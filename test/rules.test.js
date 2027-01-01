@@ -528,6 +528,10 @@ const put = (rel, data) => {
     click('from', 'p');
     assert(names(good).includes('Run npm run build') && !names(good).includes('Run npm test') && both.length > names(good).length);
     assert(!/data-act="ri-from" data-id="p"/.test(draw(alone)) && /No project is open/.test(draw(alone)), 'without a project there is nothing to filter');
+    const side = (s) => ({ ...good[s], lists: good[s].lists.map((l) => ({ ...l, rules: [] })) });
+    const shownFilters = (d) => [...draw(d).matchAll(/data-act="ri-from" data-id="(\w+)"/g)].map((m) => m[1]);
+    assert.deepStrictEqual(shownFilters({ ...good, account: side('account') }).filter((x) => x === 'a' || x === 'p'), [], 'one side with rules: no filter for it');
+    assert.deepStrictEqual(shownFilters({ ...good, account: side('account'), project: side('project') }), [], 'no rules: no filters');
     click('from', 'all');
     html = open(good, 'Run git push *');
     assert(/class="sk-split"/.test(html) && /<dt>Used in<\/dt><dd>Every project, with the account Work/.test(html) && /<code>Bash\(git push \*\)<\/code>/.test(html) && /data-act="ri-ask" data-id="a:allow:1"/.test(html));
@@ -764,6 +768,9 @@ const put = (rel, data) => {
   }
   const some = { ...more, audit: true, account: { ...more.account, docs: [{ ...more.account.docs.find((x) => !x.org), key: 'c1', canCheck: true }, { ...more.account.docs.find((x) => !x.org), key: 'c2', canCheck: false }] } };
   assert(/"ri-audit" data-id="c1"/.test(draw(some)) && !/"ri-audit" data-id="c2"/.test(draw(some)) && !/"ri-audit"/.test(draw({ ...some, audit: false })), 'one button for each file that can be checked');
+  click('pick', 'a:docs:0');
+  assert(draw(some).split('"ri-audit" data-id="c1"').length === 3 && draw(some).split('"ri-open" data-id="c1"').length === 3, "the row's buttons are in the details too");
+  assert(!/ri-group-about|in every project<\/span>/.test(draw(some)));
   click('audit', 'c1');
   assert.deepStrictEqual(posted.splice(0), [{ type: 'rules:audit', key: 'c1' }]);
   const without = { ...more, account: { ...more.account, docs: [], noDoc: true } };

@@ -277,6 +277,13 @@ skill(path.join(side.configDir, 'skills', 'only-side'), 'description: Side accou
     const parts = [...html.matchAll(/data-act="skills-by-state" data-id="(on|name-only|user-only|off)".*?<b>(\d+)<\/b>/g)].map((m) => Number(m[2]));
     assert(parts.length === 4 && parts.reduce((a, b) => a + b, 0) === 5, 'the four states add up to the total');
     assert(html.includes('Project 1 · Personal 4'), 'summary: by source');
+    {
+      const filters = (skills, o) => [...view.render({ ...v, data: { ...data, skills, ...o } }).matchAll(/data-act="skills-source" data-id="(\w+)"/g)].map((m) => m[1]);
+      const mine = data.skills.filter((s) => s.source === 'personal');
+      assert.deepStrictEqual(filters(mine, { sources: ['personal'], hasCommands: false }), [], 'one source: no source filters');
+      const two = [mine[0], { ...mine[0], key: 'c', kind: 'command' }];
+      assert.deepStrictEqual(filters(two, { sources: ['personal'], hasCommands: true }), ['all', 'command'], 'only the filters that change the list');
+    }
     for (const label of ['All sources', 'Personal', 'Project', 'Commands']) assert(new RegExp(`>${label} <span class="sk-chip-n">\\d+</span></button>`).test(html), `filter chip ${label}`);
     assert(html.includes('>All sources <span class="sk-chip-n">6<'), 'each filter says how many it shows');
     assert(!html.includes('data-id="plugin"'), 'no chip for a source with no skills');

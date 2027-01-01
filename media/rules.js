@@ -113,7 +113,7 @@
           text: what,
           says: callout(long, v, 'warn'),
           facts: [['Length', plural(f.lines, 'line')], ['Used in', f.org ? 'Every project' : usedIn(d, project, v)], ['Folder', f.from ? esc(`${f.from} (above the open folder)`) : ''], ['Also loads', f.imports ? plural(f.imports, 'more file') : '']],
-          btns: [],
+          btns: [shorten, audit, openButton(f.key, f.name, v)],
           quick: shorten + audit + openButton(f.key, f.name, v),
         };
       }));
@@ -134,8 +134,8 @@
         mark: `${x.instead ? markOf('Has no effect', 'harm', v) : ''}${open ? markOf(RISK[x.risk], x.risk, v) : x.kept ? markOf('Kept by you', 'kept', v) : ''}`,
         text: '',
         says: callout(x.instead ? `Claude Code checks files with Read and Edit rules only, so this one ${l.id === 'deny' ? 'protects nothing' : 'does nothing'}.` : '', v, 'warn') + callout(x.risk ? esc(x.why) : '', v, open ? 'warn' : '') + callout(x.instead ? '' : limits(l.id, x, d, s), v),
-        facts: [['List', LIST_NAME[l.id]], ['Used in', x.org ? 'Every project' : usedIn(d, project, v)], ['Rule', `<code>${esc(x.rule)}</code>`], ['Saved in', x.org ? "Your organization's settings" : esc((file || {}).name || '')]],
-        btns: [x.instead && !x.org ? act('fix', `Use ${esc(x.instead)}`, true) : '', open && x.canAsk ? act('ask', 'Ask each time', true) : '', open ? act('keep', 'Keep it') : '', x.kept ? act('check', 'Check again') : ''],
+        facts: [['List', listPick({ list: l.id, org: x.org, key: `${s}:${x.rule}`, name: x.text }, v)], ['Used in', x.org ? 'Every project' : usedIn(d, project, v)], ['Rule', `<code>${esc(x.rule)}</code>`], ['Saved in', x.org ? "Your organization's settings" : esc((file || {}).name || '')]],
+        btns: [x.instead && !x.org ? act('fix', `Use ${esc(x.instead)}`, true) : '', open && x.canAsk ? act('ask', 'Ask each time', true) : '', open ? act('keep', 'Keep it') : '', x.kept ? act('check', 'Check again') : '', file ? openButton(file.key, file.name, v, 'Open file') : '', x.org ? '' : `<button type="button" class="btn ghost sk-delete" data-act="ri-remove" data-id="${id}" aria-label="Remove: ${esc(x.text)}">${v.icon('trash', 'xs')}Remove</button>`],
         quick: `${file ? openButton(file.key, file.name, v) : ''}${remove}`,
       };
     })));
@@ -354,14 +354,18 @@
   // ---------- The list and the details ----------
   /** Account and project open and close on their own in every tab; while the filter shows what to check, both are open. */
   const isOpen = (side) => ui.from === 'check' || !ui.closed.has(`${ui.tab}:${side}`);
-  function toolbar(d, all, v) {
+  /** The filters that show something else than the whole list, [id, count]; with none of them there is no row of filters. */
+  function filtersOf(all) {
     const real = all.filter((x) => !x.button);
-    const checks = real.filter((x) => x.check).length;
+    const some = [['a', (x) => x.side === 'a'], ['p', (x) => x.side === 'p'], ['check', (x) => x.check]].map(([id, fits]) => [id, real.filter(fits).length]).filter(([, n]) => n && n < real.length);
+    return some.length ? [['all', real.length], ...some] : [];
+  }
+  function toolbar(d, all, v) {
     const chip = (id, label, n, tone = '') => `<button type="button" class="sk-chip${ui.from === id ? ' on' : ''}" data-act="ri-from" data-id="${id}" aria-pressed="${ui.from === id}">${v.esc(label)}<span class="sk-chip-n${tone}">${n}</span></button>`;
-    const of = (s) => real.filter((x) => x.side === s).length;
-    const chips = [chip('all', 'All', real.length), ...(d.project ? [chip('a', v.account.label, of('a')), chip('p', d.project.name, of('p'))] : []), checks ? chip('check', 'To check', checks, ' ri-warm') : ''].join('');
+    const chips = filtersOf(all).map(([id, n]) => chip(id, { all: 'All', a: v.account.label, p: d.project && d.project.name, check: 'To check' }[id], n, id === 'check' ? ' ri-warm' : '')).join('');
     const add = canAdd(d) ? `<button type="button" class="btn" data-act="ri-${ui.tab === 'rules' ? 'add' : 'ideas'}">${v.icon('add', 'xs')}Add ${{ rules: 'a rule', hooks: 'a hook', agents: 'an agent' }[ui.tab]}</button>` : '';
-    return `<div class="sk-toolbar"><div class="sk-chips" role="group" aria-label="Show">${chips}</div><div class="sk-filters">${copyButton(d, ui.tab)}${add}</div></div>`;
+    const buttons = copyButton(d, ui.tab) + add;
+    return chips || buttons ? `<div class="sk-toolbar">${chips && `<div class="sk-chips" role="group" aria-label="Show">${chips}</div>`}${buttons && `<div class="sk-filters">${buttons}</div>`}</div>` : '';
   }
   /** A dashed box where something could be, with the button that makes it. */
   const missing = (key, name, text, button) => `<tr class="ri-missing" data-key="${key}"><td><div class="ri-gap"><div class="ri-text"><b>${name}</b>${text ? `<span class="sk-desc">${text}</span>` : ''}</div>${button}</div></td></tr>`;
@@ -399,7 +403,7 @@
       const open = isOpen(s);
       const [none, forAccount, forProject, add] = NONE[tab];
       const empty = rows.length || bad ? '' : missing(`none-${s}`, none, project ? forProject : forAccount, add && canAdd(d) ? `<button type="button" class="btn ghost" data-act="ri-${tab === 'rules' ? 'add' : 'ideas'}" data-id="${s}">${icon('add', 'xs')}${add}</button>` : '');
-      return `<tbody data-key="g-${s}"><tr><th class="sk-group-head" scope="rowgroup"><div class="ri-group"><button type="button" class="sk-group-btn" data-act="ri-group" data-id="${s}" aria-expanded="${open}"><span>${icon('chevron-right', 'xs')}</span><span class="ri-group-i">${icon(project ? 'folder' : 'account', 'xs')}</span><span>${esc(project ? d.project.name : v.account.label)}</span><span class="sk-chip-n">${rows.filter((x) => !x.button).length}</span><span class="ri-group-about">${project ? 'This project only, with any account' : 'Your account, in every project'}</span></button></div></th></tr>${open ? (bad ? wide(bad) : '') + rows.map((x) => item(x, v)).join('') + empty : ''}</tbody>`;
+      return `<tbody data-key="g-${s}"><tr><th class="sk-group-head" scope="rowgroup"><div class="ri-group"><button type="button" class="sk-group-btn" data-act="ri-group" data-id="${s}" aria-expanded="${open}"><span>${icon('chevron-right', 'xs')}</span><span>${esc(project ? d.project.name : v.account.label)}</span><span class="sk-chip-n">${rows.filter((x) => !x.button).length}</span></button></div></th></tr>${open ? (bad ? wide(bad) : '') + rows.map((x) => item(x, v)).join('') + empty : ''}</tbody>`;
     };
     const table = `<table class="sk-table ri-table" aria-label="${TABS.find(([id]) => id === tab)[1]}">${sidesOf(d).map(group).join('')}</table>`;
     if (tab === 'rules') return table + (ui.first || !items.length ? first(d, v) : '');
@@ -445,7 +449,7 @@
     const top = off + (id === 'rules' ? starts(d, v) : '');
     const all = itemsOf(d, v);
     // A filter whose last entry is gone would leave an empty list behind.
-    if ((ui.from === 'check' && !all.some((x) => x.check)) || (!d.project && ui.from !== 'check')) ui.from = 'all';
+    if (!filtersOf(all).some(([x]) => x === ui.from)) ui.from = 'all';
     const items = all.filter((x) => ui.from === 'all' || (ui.from === 'check' ? x.check : x.side === ui.from));
     const picked = items.find((x) => x.key === ui.selected && !x.button && isOpen(x.side));
     if (!picked) ui.selected = '';

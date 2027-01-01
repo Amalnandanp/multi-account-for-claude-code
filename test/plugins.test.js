@@ -251,6 +251,7 @@ Projected token cost
   assert.deepStrictEqual(p.posted.pop(), { type: 'plugins:uninstall', key: row('Tools').key });
   const only = { ...last, groups: last.groups.filter((g) => g.id === 'builtin') };
   const alone = page().draw(only);
+  assert(!/plugins-source/.test(alone) && /plugins-source/.test(p.draw(last)), 'one source: no source filters');
   assert(alone.includes('Spinner') && !/dc-art|All sources/.test(alone), 'only built-in ones: just their list, open');
   const q = page();
   html = q.draw(revealed);

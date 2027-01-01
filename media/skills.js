@@ -586,17 +586,23 @@
     return `<td class="sk-used"><span class="sk-used-n${u.uses ? '' : ' faint'}" data-tip="${esc(tip)}" data-tip-wide>${u.uses ? count(u.uses) : 'No runs'}</span><span class="sk-used-when">${esc(when)}</span></td>`;
   }
 
+  const num = (d, id) => d.skills.filter((s) => id === 'all' || (id === 'command' ? s.kind === 'command' : groupOf(s) === id)).length;
+  /** The source filters that show something else than the whole list; with none of them there is no row of filters. */
+  function filtersOf(d) {
+    const some = [...d.sources, ...(d.hasCommands ? ['command'] : [])].filter((id) => num(d, id) < d.skills.length);
+    return some.length ? ['all', ...some] : [];
+  }
+
   function toolbar(d, esc, icon) {
-    const num = (id) => d.skills.filter((s) => id === 'all' || (id === 'command' ? s.kind === 'command' : groupOf(s) === id)).length;
     const chip = (id, label) =>
-      `<button type="button" class="sk-chip${ui.source === id ? ' on' : ''}" data-act="skills-source" data-id="${esc(id)}" aria-pressed="${ui.source === id}">${esc(label)} <span class="sk-chip-n">${count(num(id))}</span></button>`;
-    const chips = [chip('all', 'All sources'), ...d.sources.map((k) => chip(k, k === 'plugin' ? 'Plugins' : SOURCE[k][0])), d.hasCommands ? chip('command', 'Commands') : ''].join('');
+      `<button type="button" class="sk-chip${ui.source === id ? ' on' : ''}" data-act="skills-source" data-id="${esc(id)}" aria-pressed="${ui.source === id}">${esc(label)} <span class="sk-chip-n">${count(num(d, id))}</span></button>`;
+    const chips = filtersOf(d).map((k) => chip(k, { all: 'All sources', plugin: 'Plugins', command: 'Commands' }[k] || SOURCE[k][0])).join('');
     const states = ['all', 'on', 'name-only', 'user-only', 'off', ...(d.summary.hidden ? ['hidden'] : [])];
     const opt = (v, label, cur) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(label)}</option>`;
     return `
       <div class="sk-toolbar">
         <span class="sk-search-box">${icon('search', 'xs')}<input type="search" class="sk-search" data-act="skills-search" placeholder="Search skills" aria-label="Search skills by name or description" value="${esc(ui.q)}" spellcheck="false"></span>
-        <div class="sk-chips" role="group" aria-label="Source">${chips}</div>
+        ${chips && `<div class="sk-chips" role="group" aria-label="Source">${chips}</div>`}
         <div class="sk-filters"><select class="sk-select" data-act="skills-state" aria-label="State">${states.map((v) => opt(v, v === 'all' ? 'All states' : STATE[v][0], ui.state)).join('')}</select>
         <select class="sk-select" data-act="skills-sort" aria-label="Sort by">${Object.entries(SORTS).map(([v, l]) => opt(v, `Sort: ${l}`, ui.sort)).join('')}</select></div>
       </div>`;
@@ -979,6 +985,7 @@
     const can = new Set(d.skills.filter(canSet).map((s) => s.key));
     for (const k of [...ui.checked]) if (!can.has(k)) ui.checked.delete(k);
     if (!d.skills.length) return `<div class="sk sk-no-skills">${tabs(d, esc)}${noteBar(esc, icon)}${pluginsOff(d, esc)}${empty(d, v)}${newDialog(d, esc, icon)}</div>`;
+    if (!filtersOf(d).includes(ui.source)) ui.source = 'all';
     const parts = listAndDetails(v);
     const problems = d.errorCount
       ? `<p class="sk-problems" data-tip="${esc(d.errors.join('; '))}" data-tip-wide>${icon('alert', 'xs')}${count(d.errorCount)} file${d.errorCount === 1 ? '' : 's'} could not be read</p>`
@@ -1275,7 +1282,7 @@
       ui.source = key;
       ui.state = 'all';
       ui.tab = 'all';
-      return redrawAll(`[data-act="skills-source"][data-id="${key}"]`);
+      return redrawAll(view.data && filtersOf(view.data).includes(key) ? `[data-act="skills-source"][data-id="${key}"]` : '.sk-search');
     }
     if (act === 'skills-new-cancel') return closeNew();
     if (act === 'skills-new-go') {
