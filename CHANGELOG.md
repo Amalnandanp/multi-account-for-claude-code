@@ -9,7 +9,7 @@ All notable changes to Account Hub for Claude Code (formerly Account Hub for Cla
   - **Instructions**: the `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and extra files Claude reads, how long each one is, and a mark on files that are too long. **Open** shows the file in the editor.
   - **Rules**: what Claude may always do, must ask about, or may never do. The open project's rules show here too, and you can add, move and remove rules on both sides. New project rules are saved in `.claude/settings.local.json`, for you only.
   - **Hooks**: the commands Claude Code runs by itself, and when. Ideas to start with, such as a notification when Claude needs you, have a **Create with Claude** button that opens a chat with the request filled in.
-  - **Agents**: the helpers Claude can hand a job to, with their model and tools.
+  - **Agents**: the helpers Claude can hand a job to, with their model and tools. New ones start from an idea, such as reviewing your changes, with **Create with Claude**.
 - **Copy to other accounts**: copy your rules, or your `CLAUDE.md`, from one account to the others. Rules are only added, with **Undo**, and never make another account less strict about a rule it already has. An account's own `CLAUDE.md` is never replaced.
 - **Check with Claude**: opens a Claude chat with Claude Code's own check, `/doctor prompt-audit`, filled in. It looks for old instructions, files that don't exist and contradictions, in the project or in your account's `CLAUDE.md`.
 - **Create with Claude** and **Shorten with Claude**: when a `CLAUDE.md` is missing or too long, a click opens a Claude chat with the request filled in. Claude shows you its suggestion before it changes a file.

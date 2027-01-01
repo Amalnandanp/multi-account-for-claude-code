@@ -5,7 +5,7 @@
 const fs = require('fs'), path = require('path'), os = require('os'), vm = require('vm'), assert = require('assert');
 const { riskOf } = require('../src/rule-risks');
 const pf = require('../src/project-files');
-const { createRulesSection, createPrompt, shortenPrompt, hookPrompt, HOOK_IDEAS, canAudit } = require('../src/rules-section');
+const { createRulesSection, createPrompt, shortenPrompt, hookPrompt, HOOK_IDEAS, agentPrompt, AGENT_IDEAS, canAudit } = require('../src/rules-section');
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'rules-')));
 const put = (rel, data) => {
   const f = path.join(tmp, rel);
@@ -219,7 +219,12 @@ const put = (rel, data) => {
     assert.deepStrictEqual(chats.splice(0), ['/doctor prompt-audit ~/one/CLAUDE.md'], "the account's own file by name, since the command itself looks in ~/.claude; nothing without a project");
     for (const idea of ['x', 'constructor', undefined]) await tell({ type: 'rules:hook', project: false, idea });
     await tell({ type: 'rules:hook', project: true, idea: 'own' });
+    await tell({ type: 'rules:agent', project: false, idea: 'constructor' });
+    await tell({ type: 'rules:agent', project: true, idea: 'own' });
     assert(!chats.length, 'only a known idea, and nothing without a project');
+    await tell({ type: 'rules:agent', project: false, idea: 'review' });
+    assert.deepStrictEqual(chats.splice(0), [agentPrompt('review', '~/one/agents', false)]);
+    assert(Object.keys(AGENT_IDEAS).every((i) => /before I say yes, and never replace/.test(agentPrompt(i, 'x', true))) && !/\nevil/.test(agentPrompt('own', 'a\nevil', true)));
     const before = fs.readFileSync(path.join(tmp, 'one/settings.json'), 'utf8');
     await tell({ type: 'rules:hook', project: false, idea: 'notify' });
     assert.deepStrictEqual(chats.splice(0), [hookPrompt('notify', '~/one/settings.json', false)]);
@@ -234,7 +239,8 @@ const put = (rel, data) => {
     await tell({ type: 'rules:create', project: true });
     assert.deepStrictEqual(chats.splice(0), [createPrompt('~/one/CLAUDE.md'), '/init']);
     await tell({ type: 'rules:hook', project: true, idea: 'format' });
-    assert.deepStrictEqual(chats, [hookPrompt('format', '~/one-project/.claude/settings.local.json', true)]);
+    await tell({ type: 'rules:agent', project: true, idea: 'tests' });
+    assert.deepStrictEqual(chats, [hookPrompt('format', '~/one-project/.claude/settings.local.json', true), agentPrompt('tests', '~/one-project/.claude/agents', true)]);
     chats.length = 0;
     await tell({ type: 'rules:audit', project: false });
     await tell({ type: 'rules:audit', project: true });
@@ -308,6 +314,14 @@ const put = (rel, data) => {
     assert.deepStrictEqual(posted.pop(), { type: 'rules:hook', project: true, idea: 'format' });
     click('tab', 'hooks');
     assert(offered(some).length === 3);
+    click('tab', 'agents');
+    const agentsOf = (d) => [...draw(d).matchAll(/data-act="ri-agent" data-id="([^"]+)"/g)].map((m) => m[1]);
+    const bare = { ...none, account: { ...none.account, agents: [] }, project: { ...none.project, agents: [] } };
+    assert.deepStrictEqual(agentsOf(bare), ['a:review', 'a:bug', 'a:own', 'p:review', 'p:tests', 'p:own']);
+    assert(agentsOf(bare).every((x) => x.slice(2) in AGENT_IDEAS));
+    click('agent', 'a:bug');
+    assert.deepStrictEqual(posted.pop(), { type: 'rules:agent', project: false, idea: 'bug' });
+    click('tab', 'hooks');
   }
   html = draw(good);
   assert(/When Claude finishes/.test(html) && /Runs: say done/.test(html) && /turned off in a settings file/.test(html) && /This project runs nothing/.test(html));

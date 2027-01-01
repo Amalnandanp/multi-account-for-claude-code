@@ -13,6 +13,7 @@
 //   rules:copy-doc { to }           copies the account's CLAUDE.md to accounts that have none; never over one
 //   rules:create { project }        a chat that writes the missing CLAUDE.md (/init for a project)
 //   rules:hook { project, idea }    a chat that makes a hook from HOOK_IDEAS
+//   rules:agent { project, idea }   a chat that makes an agent from AGENT_IDEAS
 //   rules:audit { project }         a chat with Claude Code's own check of instruction files, /doctor prompt-audit
 //   rules:shorten { key }           a chat that shortens a long file; both only fill in the request, nothing is sent
 //
@@ -71,6 +72,26 @@ const hookPrompt = (idea, file, project) =>
     'Then show me in plain words when the hook runs, what it runs and whether it can stop an action, with the exact text you would add.',
     `Keep it small and use only tools this computer has. If it needs a script, put it in a hooks folder next to that settings file.`,
     "Don't change or create any file before I say yes. After that, test the hook safely, and tell me how to turn it off.",
+  ].join('\n');
+
+/** What Create with Claude in the Agents tab can start from, as HOOK_IDEAS. */
+const AGENT_IDEAS = {
+  review: 'Look through the changes I made, find mistakes and risky parts, and report them with the file and line, the most serious first. It only reads and never changes a file.',
+  bug: 'Find the real cause of a bug or an error message, step by step, and explain it in simple words with a suggested fix. It never changes a file.',
+  tests: "Write and run tests for the code I name, in this project's own test setup and style. It changes test files only.",
+  own: '',
+};
+/** The request behind Create with Claude in the Agents tab; `folder` is the agents folder the file goes in. */
+const agentPrompt = (idea, folder, project) =>
+  [
+    `Help me make a Claude Code agent (a subagent) in this folder: ${plain(folder)}`,
+    project ? 'It is for this project only. If the project is in git, the file can be shared with my team.' : 'I want to use it in every project I open with this account.',
+    '',
+    ...(AGENT_IDEAS[idea] ? [`Its job: ${AGENT_IDEAS[idea]}`] : ['Its job: ', 'If that line is empty, ask me what job it should do.']),
+    '',
+    'Look up the current Claude Code subagents documentation first, and look at the agents that are there, so the name is new.',
+    'Then show me the whole file: a short name, a description that says when Claude should use it, only the tools it needs, the same model as the chat unless another fits better, and short instructions.',
+    "Don't change or create any file before I say yes, and never replace an agent that is there. After that, tell me how to use it and whether I need to start a new chat first.",
   ].join('\n');
 
 /** The request behind Shorten with Claude. The file's text is instructions itself, so it is edited, not followed. */
@@ -359,6 +380,14 @@ function createRulesSection({ host, watchMs = 2000 }) {
     return host.openChat(hookPrompt(m.idea, tilde(file, host.home), !!project));
   }
 
+  async function agent(acc, m) {
+    if (!Object.prototype.hasOwnProperty.call(AGENT_IDEAS, m.idea)) return;
+    const project = m.project === true ? await projectOf(acc) : null;
+    if (m.project === true && !project) return;
+    const folder = project ? path.join(project.folder, '.claude', 'agents') : path.join(acc.folder, 'agents');
+    return host.openChat(agentPrompt(m.idea, tilde(folder, host.home), !!project));
+  }
+
   async function audit(acc, inProject) {
     if (!canAudit(host.claudeVersion && host.claudeVersion())) return;
     if (inProject) return (await projectOf(acc)) ? host.openChat(AUDIT) : undefined;
@@ -410,6 +439,8 @@ function createRulesSection({ host, watchMs = 2000 }) {
           return create(acc, m.project === true);
         case 'rules:hook':
           return hook(acc, m);
+        case 'rules:agent':
+          return agent(acc, m);
         case 'rules:audit':
           return audit(acc, m.project === true);
         case 'rules:shorten':
@@ -434,4 +465,4 @@ function createRulesSection({ host, watchMs = 2000 }) {
   };
 }
 
-module.exports = { createRulesSection, createPrompt, shortenPrompt, hookPrompt, HOOK_IDEAS, canAudit };
+module.exports = { createRulesSection, createPrompt, shortenPrompt, hookPrompt, HOOK_IDEAS, agentPrompt, AGENT_IDEAS, canAudit };

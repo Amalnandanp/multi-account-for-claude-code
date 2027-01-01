@@ -3,7 +3,7 @@
 // src/rules-section.js; buttons send { type: 'rules:open', key }, { type: 'rules:add', list, kind, text },
 // { type: 'rules:copy', lists, to }, { type: 'rules:copy-doc', to }, { type: 'rules:create', project },
 // { type: 'rules:audit', project },
-// { type: 'rules:hook', project, idea },
+// { type: 'rules:hook', project, idea }, { type: 'rules:agent', project, idea },
 // { type: 'rules:shorten', key }, { type: 'rules:remove', list, rule, project }, { type: 'rules:ask', rule, project }, { type: 'rules:keep' | 'rules:check', rule, project }
 // or { type: 'rules:undo', id }, never a path.
 (function () {
@@ -14,7 +14,7 @@
     ['hooks', 'Hooks', 'Commands that Claude Code runs by itself at certain moments. Some can stop an action.', 'terminal'],
     ['agents', 'Agents', 'Helpers that Claude can hand a job to. Each has its own instructions and can use its own model.', 'accounts'],
   ];
-  // ideas: the sides whose hook ideas were opened, { a, p }; a side without hooks always shows them.
+  // ideas: the sides whose ideas for a hook or an agent were opened, { a, p }; a side without any always shows them.
   // team: a change to a rule in the project's shared settings.json, waiting for a yes, { act, list, rule }.
   // adding: the open form, { at: 'a:deny' (the account's or the project's list), kind, text }.
   // copy: the pop-up that copies to other accounts, { kind: 'rules' | 'docs', lists, to }.
@@ -28,13 +28,21 @@
     ['site', 'Open a website', 'github.com', 'Only this address. Write *.github.com for the ones below it.'],
     ['own', 'Write the rule', 'Bash(npm run *)', "In Claude Code's own form, as in its /permissions menu."],
   ];
-  /** [id (HOOK_IDEAS in src/rules-section.js), name, what it does, which side offers it] */
-  const IDEAS = [
-    ['notify', 'Tell me when Claude needs me', 'A notification with a sound when Claude waits for your answer or finishes.', 'a'],
-    ['protect', 'Protect files with secrets', 'Stops Claude before it opens or changes files such as .env.', 'ap'],
-    ['format', 'Tidy up changed files', "Runs the project's own formatter after Claude changes a file.", 'p'],
-    ['own', 'Custom hook', 'Describe it in your own words, and Claude makes the hook.', 'ap'],
-  ];
+  /** By tab: [id (HOOK_IDEAS and AGENT_IDEAS in src/rules-section.js), name, what it does, which side offers it] */
+  const IDEAS = {
+    hook: [
+      ['notify', 'Tell me when Claude needs me', 'A notification with a sound when Claude waits for your answer or finishes.', 'a'],
+      ['protect', 'Protect files with secrets', 'Stops Claude before it opens or changes files such as .env.', 'ap'],
+      ['format', 'Tidy up changed files', "Runs the project's own formatter after Claude changes a file.", 'p'],
+      ['own', 'Custom hook', 'Describe it in your own words, and Claude makes the hook.', 'ap'],
+    ],
+    agent: [
+      ['review', 'Review my changes', 'Looks for mistakes in your changes and reports them. Changes nothing.', 'ap'],
+      ['bug', 'Find the cause of a bug', 'Follows an error to its cause and explains it. Changes nothing.', 'a'],
+      ['tests', 'Write tests', "Writes and runs tests in the project's own style.", 'p'],
+      ['own', 'Custom agent', 'Describe its job in your own words, and Claude makes the agent.', 'ap'],
+    ],
+  };
   const RISK = { wide: 'Too wide', harm: 'Can do harm' };
   let view = null;
 
@@ -153,28 +161,28 @@
   }
 
   // ---------- Hooks and agents ----------
-  function ideas(d, side, project, v) {
-    // A new hook wouldn't run, or the file can't be changed.
-    if (d.hooksOff === 'org' || (!project && d.failed)) return '';
+  function ideas(kind, has, project, v) {
     const s = project ? 'p' : 'a';
-    if (side.hooks.length && !ui.ideas[s]) return `<div class="ri-more"><button type="button" class="link cs-add" data-act="ri-ideas" data-id="${s}">${v.icon('add', 'xs')}Add a hook</button></div>`;
-    return IDEAS.filter((x) => x[3].includes(s)).map(([id, name, text]) => row(`idea-${id}`, name, about(text), `<button type="button" class="btn ghost" data-act="ri-hook" data-id="${s}:${id}" aria-label="Create with Claude: ${name}" data-tip="Opens a Claude chat with the request filled in. Nothing is sent or changed yet." data-tip-wide>Create with Claude</button>`)).join('');
+    if (has && !ui.ideas[s]) return `<div class="ri-more"><button type="button" class="link cs-add" data-act="ri-ideas" data-id="${s}">${v.icon('add', 'xs')}Add ${kind === 'hook' ? 'a hook' : 'an agent'}</button></div>`;
+    return IDEAS[kind].filter((x) => x[3].includes(s)).map(([id, name, text]) => row(`idea-${id}`, name, about(text), `<button type="button" class="btn ghost" data-act="ri-${kind}" data-id="${s}:${id}" aria-label="Create with Claude: ${name}" data-tip="Opens a Claude chat with the request filled in. Nothing is sent or changed yet." data-tip-wide>Create with Claude</button>`)).join('');
   }
   function hooks(d, side, project, v) {
     const { esc } = v;
-    const more = ideas(d, side, project, v);
+    // Not when a new hook wouldn't run, or the file can't be changed.
+    const more = d.hooksOff === 'org' || (!project && d.failed) ? '' : ideas('hook', side.hooks.length, project, v);
     if (!side.hooks.length) return nothing('No hooks yet', `${project ? 'This project runs nothing by itself.' : 'This account runs nothing by itself.'}${more ? ' Pick one to start with. Claude shows you the hook before it adds it.' : ''}`) + more;
     return side.hooks.map((h, i) => row(`hook-${i}`, `${esc(h.when)}${h.org ? tag('Set by your organization') : ''}`, about(esc(`${h.only ? `For ${h.only}. ` : ''}${h.runs}`)) + about(h.canStop ? 'Can stop it.' : ''), openButton(h.key, 'the file with this hook', v, 'Open file'))).join('') + more;
   }
   function agents(side, project, v) {
     const { esc } = v;
-    if (!side.agents.length) return nothing('No agents', project ? 'This project adds none.' : 'This account has none of its own. Ask Claude in a chat to make one.');
+    const more = ideas('agent', side.agents.length, project, v);
+    if (!side.agents.length) return nothing('No agents yet', `${project ? 'This project adds none.' : 'This account has none of its own.'} Pick one to start with. Claude shows you the agent before it adds it.`) + more;
     return side.agents.map((a, i) => {
       const model = !a.model || a.model === 'inherit' ? 'Same model as the chat' : `Model: ${/^[a-z]+$/.test(a.model) ? a.model[0].toUpperCase() + a.model.slice(1) : a.model}`;
       const tools = a.tools.length ? `Tools: ${a.tools.slice(0, 6).join(', ')}${a.tools.length > 6 ? ` and ${a.tools.length - 6} more` : ''}` : 'All tools';
       const bad = a.skipped || (a.off ? 'Off: a rule under Never blocks it.' : a.hidden ? 'Not used here: another agent with this name comes first.' : '');
       return row(`agent-${i}`, `${esc(a.name)}${a.org ? tag('Set by your organization') : ''}`, about(esc(a.about)) + (a.skipped ? '' : about(esc(`${model} · ${tools}`))) + about(esc(bad), true), openButton(a.key, a.name, v));
-    }).join('');
+    }).join('') + more;
   }
 
   const FOOT = {
@@ -262,9 +270,10 @@
         return view.post({ type: 'rules:shorten', key: id });
       case 'ideas':
         ui.ideas[id] = true;
-        return update(at('hook', `${id}:${IDEAS.find((x) => x[3].includes(id))[0]}`));
+        return update(`[data-act="ri-${ui.tab === 'hooks' ? 'hook' : 'agent'}"][data-id^="${id}:"]`);
       case 'hook':
-        return view.post({ type: 'rules:hook', project: id[0] === 'p', idea: id.slice(2) });
+      case 'agent':
+        return view.post({ type: `rules:${act}`, project: id[0] === 'p', idea: id.slice(2) });
       case 'audit':
         return view.post({ type: 'rules:audit', project: id === 'project' });
       case 'create':
