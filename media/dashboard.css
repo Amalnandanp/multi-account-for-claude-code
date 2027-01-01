@@ -1149,9 +1149,8 @@ button.cs-setup-btn { cursor: pointer; }
 .ri-tab .info { margin-top: -2px; }
 .float-tip p { margin: 0; }
 .float-tip p + p { margin-top: 6px; }
-/* A triangle and the number's colour: words here looked like one more tab. */
+/* Only a triangle: words here looked like one more tab. */
 .ri-warn { display: inline-flex; color: var(--full-warm); }
-.sk-tab .sk-tab-count.ri-tocheck { color: var(--full-warm); }
 .ri-fail { margin: 0; padding: 12px 24px; font-size: 12px; line-height: 18px; }
 div.cs-card-head h3 { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; margin: 0; font: inherit; }
 .ri-pick { display: grid; gap: 6px; }
