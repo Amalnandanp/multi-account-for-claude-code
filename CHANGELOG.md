@@ -2,7 +2,7 @@
 
 All notable changes to Account Hub for Claude Code (formerly Account Hub for Claude, and Account Switcher for Claude). Each release groups its changes under **New features**, **Design and usability**, **Fixes**, **Security and privacy** and **Under the hood**.
 
-## 2.26.0 — 2027-01-01
+## 2.26.0 — 2027-01-02
 
 ### New features
 - **Rules & instructions**: a new page in the dashboard for what tells Claude how to work. Each of its four tabs has two groups that open and close, one for your account and one for the open project. When one of them has nothing yet, a dashed box says so and has the button to create or add it. Filter by account, project or what to check, and click a row for its details and buttons:
