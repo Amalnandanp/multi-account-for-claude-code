@@ -276,7 +276,7 @@
     const d = v.data;
     const messages = `${note(d.note, v)}${d.unread ? `<div class="cn-says">${callout(v, "Some of this account's plugin files couldn't be read, so the list may not be complete. Use /plugin in Claude Code to see everything.")}</div>` : ''}`;
     const s = d.sync;
-    const sync = !s || s.at || (s.tried && !s.busy) ? '' : s.busy ? `<p class="dc-wait" role="status"><span class="spin">${icon('spinner', 'xs')}</span>Downloading your claude.ai plugins…</p>` : `<p class="dc-wait">Your claude.ai plugins aren't on this computer yet. <button type="button" class="link" data-act="plugins-sync">Get them now</button></p>`;
+    const sync = !s || s.at || (s.tried && !s.busy) ? '' : s.busy ? `<p class="dc-wait pg-sync" role="status"><span class="spin">${icon('spinner', 'xs')}</span>Downloading your claude.ai plugins…</p>` : `<p class="dc-wait pg-sync">Your claude.ai plugins aren't on this computer yet. <button type="button" class="link" data-act="plugins-sync">Get them now</button></p>`;
     // Another section asked to show one: once, then the page is the person's.
     const open = d.found && d.found.open;
     if (open && open.n !== ui.opened) Object.assign(ui, { opened: open.n, tab: 'discover', find: d.found.q, found: open.id });

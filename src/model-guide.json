@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2027-01-01",
+  "updated": "2027-01-02",
   "advice": [
     {
       "id": "holiday-2x-2026-12",
@@ -17,6 +17,22 @@
       "until": "2027-01-06",
       "text": "It turns off on January 5, 2027 for Claude subscriptions. The Claude docs suggest choosing one strong main model instead.",
       "url": "https://code.claude.com/docs/en/advisor"
+    },
+    {
+      "id": "effort-5-6-2026-12",
+      "title": "Set your effort again",
+      "from": "2026-12-21",
+      "until": "2027-01-18",
+      "text": "An effort level you saved for Opus 5.5 or Sonnet 5.5 doesn't carry over to 5.6, which starts at medium. Pick your setup again in Quick setup, or type /effort in Claude Code.",
+      "url": "https://code.claude.com/docs/en/model-config#adjust-effort-level"
+    },
+    {
+      "id": "auto-mode-update-2027-02",
+      "title": "Auto mode needs an update",
+      "from": "2026-12-18",
+      "until": "2027-02-17",
+      "text": "Update Claude Code to 2.1.345 or later before February 16, 2027 to keep using auto mode. If you connect through a gateway or proxy, check that it passes Claude's safety checks through.",
+      "url": "https://code.claude.com/docs/en/permission-modes#eliminate-prompts-with-auto-mode"
     },
     {
       "id": "prompt-audit-2026-12",

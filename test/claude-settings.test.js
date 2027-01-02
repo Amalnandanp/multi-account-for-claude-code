@@ -79,7 +79,7 @@ const listAnswer = (ids = Object.keys(VERSIONS), main = 'opus') => ({ code: 0, s
   const packaged = require('../src/model-guide.json');
   const good0 = check(packaged);
   assert.deepStrictEqual([good0.setups.length, good0.models.length, good0.advice.length], [packaged.setups.length, packaged.models.length, packaged.advice.length], 'the packaged guide passes its own check');
-  assert.deepStrictEqual(['2026-12-15', '2026-12-26', '2027-02-16'].map((d) => adviceOn(good0, d).length > 0), [false, true, false], 'advice goes away by itself');
+  assert.deepStrictEqual(['2026-12-15', '2026-12-26', '2099-01-01'].map((d) => adviceOn(good0, d).length > 0), [false, true, false], 'advice goes away by itself');
   assert.deepStrictEqual(adviceOn(good0, '2026-12-26', good0.advice.map((a) => a.id)), []);
   const feed = { advice: ['2026-12-01', '2026-12-20', '2026-12-10', '2026-12-30'].map((from, i) => ({ id: `t${i}`, from, until: '2027-02-01' })) };
   assert.deepStrictEqual(adviceOn(feed, '2026-12-26', []).map((a) => a.id), ['t1', 't2', 't0'], 'newest first, none before its day');

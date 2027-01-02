@@ -2,6 +2,14 @@
 
 All notable changes to Account Hub for Claude Code (formerly Account Hub for Claude, and Account Switcher for Claude). Each release groups its changes under **New features**, **Design and usability**, **Fixes**, **Security and privacy** and **Under the hood**.
 
+## 2.26.1 — 2027-01-02
+
+### New features
+- Two new **Claude tips**: set your effort again after the move to Opus 5.6 or Sonnet 5.6, and update Claude Code before February 16, 2027 to keep using auto mode.
+
+### Fixes
+- **Plugins**: the line about your claude.ai plugins now lines up with the rest of the page.
+
 ## 2.26.0 — 2027-01-02
 
 ### New features
