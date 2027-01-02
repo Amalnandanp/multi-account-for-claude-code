@@ -1123,6 +1123,7 @@ button.cs-setup-btn { cursor: pointer; }
 .ri-cell .ri-blank { visibility: hidden; }
 .ri-cell .ri-bin { position: relative; z-index: 1; flex: none; color: var(--error); }
 .ri-table td.ri-wide { padding: 0; text-align: left; }
+.ri-table td.ri-about { padding: 8px 24px 8px 46px; text-align: left; }
 .ri-table .ri-missing td { padding: 8px 24px 8px 46px; text-align: left; }
 .ri-gap { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 14px 16px; border: 1px dashed color-mix(in srgb, var(--ink) 35%, transparent); border-radius: 8px; }
 .ri-gap b { font-size: 13px; font-weight: 600; }

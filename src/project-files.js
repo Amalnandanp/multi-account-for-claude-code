@@ -273,19 +273,50 @@ const AGENT_MODE = { default: 'manual', manual: 'manual' };
 const connectorNames = (v) => (Array.isArray(v) ? v.flatMap((x) => (isObject(x) ? Object.keys(x) : [x])) : isObject(v) ? Object.keys(v) : []).map((x) => line(String(x), 60)).filter(Boolean);
 /** The agents in a folder. One without a name or a description is `skipped`, as Claude Code does. */
 async function agentsIn(dir, more) {
-  const out = [];
-  for (const file of await mdFiles(dir)) {
-    const text = await readFile(file);
-    if (text === null) continue;
-    const { fields, raw, error } = parseFrontmatter(text);
-    // A note without a header beside the agents isn't one.
-    if (!error && !Object.keys(raw).length) continue;
-    const name = line(fields.name, 256);
-    const skipped = error ? "Claude Code can't read its header, so it isn't used." : !name ? "It has no name, so Claude Code doesn't use it." : !fields.description ? "It has no description, so Claude Code doesn't use it." : '';
-    out.push({ file, name: name || path.basename(file), about: line(fields.description, 300), model: line(fields.model, 60), tools: toolList(raw.tools), without: toolList(raw.disallowedTools), mode: AGENT_MODE[line(raw.permissionMode, 40)] || line(raw.permissionMode, 40), connectors: connectorNames(raw.mcpServers), hasHooks: isObject(raw.hooks) && Object.keys(raw.hooks).length > 0, skipped, ...more });
-  }
-  return out;
+  return (await Promise.all((await mdFiles(dir)).map((file) => agentIn(file, more)))).filter(Boolean);
 }
+/** One agent's file, or null for a note without a header. `named(name)` makes the name it goes by. */
+async function agentIn(file, more, named = (name) => name) {
+  const text = await readFile(file);
+  if (text === null) return null;
+  const { fields, raw, error } = parseFrontmatter(text);
+  // A note without a header beside the agents isn't one.
+  if (!error && !Object.keys(raw).length) return null;
+  const name = named(line(fields.name, 256));
+  const skipped = error ? "Claude Code can't read its header, so it isn't used." : !name ? "It has no name, so Claude Code doesn't use it." : !fields.description ? "It has no description, so Claude Code doesn't use it." : '';
+  return { file, name: name || path.basename(file), about: line(fields.description, 300), model: line(fields.model, 60), tools: toolList(raw.tools), without: toolList(raw.disallowedTools), mode: AGENT_MODE[line(raw.permissionMode, 40)] || line(raw.permissionMode, 40), connectors: connectorNames(raw.mcpServers), hasHooks: isObject(raw.hooks) && Object.keys(raw.hooks).length > 0, skipped, ...more };
+}
+/**
+ * The agents a plugin brings, named `plugin:name` with the subfolders in between. The plugin's `agents` key replaces its
+ * agents folder; a file listed there has no subfolder in its name. Claude Code ignores a mode, hooks and connectors here.
+ */
+async function pluginAgents({ name, label, installPath }) {
+  const text = (await readFile(path.join(installPath, '.claude-plugin', 'plugin.json'))) || (await readFile(path.join(installPath, 'plugin.json'))) || '{}';
+  let listed;
+  try {
+    listed = JSON.parse(text).agents;
+  } catch {}
+  const inside = (p) => p === path.resolve(installPath) || p.startsWith(path.resolve(installPath) + path.sep);
+  const places = (typeof listed === 'string' ? [listed] : Array.isArray(listed) ? listed.filter((x) => typeof x === 'string') : ['agents']).map((x) => path.resolve(installPath, x)).filter(inside);
+  const files = (await Promise.all(places.map(async (p) => (/\.md$/i.test(p) ? [[p, []]] : (await mdFiles(p)).map((f) => [f, path.relative(p, path.dirname(f)).split(path.sep).filter(Boolean)]))))).flat();
+  const found = await Promise.all(files.map(([file, folders]) => agentIn(file, { mode: '', hasHooks: false, connectors: [], plugin: line(label || name, 60) }, (own) => [name, ...folders, own || path.basename(file).replace(/\.md$/i, '')].join(':'))));
+  return found.filter((a) => a && !a.skipped);
+}
+/**
+ * The agents that are part of Claude Code itself (code.claude.com/docs/en/sub-agents). They have no file. `when` Claude
+ * uses it, `ask`: something to type that leads to it. `fixed`: the model
+ * for helpers in Claude settings doesn't change it unless it is for every helper.
+ */
+const NO_EDITS = ['Edit', 'Write', 'NotebookEdit'];
+const BUILT_IN = [
+  { name: 'Explore', about: "Searches your code and reports what it found. It doesn't edit files.", when: 'When Claude has to find or understand something in your code without changing it. It searches in its own space, so your chat stays short.', ask: 'Use Explore to find where the login is handled.', model: '', tools: [], without: NO_EDITS, fixed: true },
+  { name: 'Plan', about: "Looks into your code to prepare a plan, in Plan mode. It doesn't edit files.", when: 'In Plan mode, when Claude needs to know your code before it suggests the steps.', ask: 'Use the Plan agent to plan a dark mode.', model: '', tools: [], without: NO_EDITS, fixed: true },
+  { name: 'general-purpose', about: 'Takes bigger jobs with several steps, such as research followed by changes.', when: 'When a job needs both searching and changing, or has several steps that depend on each other.', ask: 'Use the general-purpose agent to find all old date formats and update them.', model: '', tools: [], without: [] },
+  { name: 'claude', about: 'Takes a job that fits no other agent.', when: 'When no other agent fits the job. Background sessions also start with it.', model: '', tools: [], without: [] },
+  { name: 'claude-code-guide', about: 'Answers questions about Claude Code.', when: 'When you ask how something in Claude Code works.', ask: 'How do hooks work in Claude Code?', model: 'haiku', tools: [], without: [], fixed: true, toolsUnknown: true },
+  { name: 'web-fetch', about: 'Reads web pages for Claude. Only some chats use it.', when: 'When Claude reads a web page, in chats that use this agent.', model: 'haiku', tools: [], without: [], fixed: true, toolsUnknown: true },
+  { name: 'statusline-setup', about: 'Sets up the status line in the terminal.', when: 'When you type /statusline to choose what the line in the terminal shows.', ask: '/statusline show the model and the folder', model: 'sonnet', tools: [], without: [], fixed: true, toolsUnknown: true },
+];
 /** Marks the agents another one with the same name replaces: lists go from the one that wins to the one that loses. */
 function markSame(lists) {
   const seen = new Set();
@@ -298,4 +329,4 @@ function markSame(lists) {
   }
 }
 
-module.exports = { LONG, accountInstructions, projectInstructions, hooksOf, withoutHook, takeHook, withHook, agentsIn, markSame, above };
+module.exports = { LONG, accountInstructions, projectInstructions, hooksOf, withoutHook, takeHook, withHook, agentsIn, pluginAgents, BUILT_IN, markSame, above };

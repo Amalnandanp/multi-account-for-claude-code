@@ -3283,6 +3283,7 @@ function activate(context) {
       projectFolder: () => openFolders()[0] || '',
       panelStart: () => (modeSetting() || {}).globalValue || '',
       accounts: () => dashboard.accounts(),
+      plugins: async (acc) => (await accountPlugins({ account: { id: acc.id, configDir: acc.configDir || '', accountUuid: acc.accountUuid || '' }, workspaceFolders: openFolders() })).plugins,
       trash: (file) => vscode.workspace.fs.delete(vscode.Uri.file(file), { useTrash: true }),
       reveal: (file) => vscode.commands.executeCommand('revealFileInOS', vscode.Uri.file(file)),
       claudeVersion: () => ((vscode.extensions.getExtension(CLAUDE_EXT_ID) || {}).packageJSON || {}).version || '',

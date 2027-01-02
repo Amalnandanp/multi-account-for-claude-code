@@ -153,7 +153,7 @@ function startOf(org, theirs, value) {
   return p ? { mode: p, by: 'project' } : { mode: of(value), by: of(value) ? 'account' : '' };
 }
 
-/** host: { panelStart?(): string (VS Code's setting for the Claude Code panel), claudeVersion(): string (of the Claude Code extension, '' when unknown), projectFolder(): string, accounts(): [{ id, label, folder }], openFile(file), openChat(text), changed(), state: { get, update }, home, managedDir? } */
+/** host: { panelStart?(): string (VS Code's setting for the Claude Code panel), claudeVersion(): string (of the Claude Code extension, '' when unknown), projectFolder(): string, accounts(): [{ id, label, folder }], plugins?(acc): [{ name, label, installPath, enabled }], openFile(file), openChat(text), changed(), state: { get, update }, home, managedDir? } */
 function createRulesSection({ host, watchMs = 2000 }) {
   const fileOf = (acc) => path.join(acc.folder, 'settings.json');
   const edits = createSettingsEdits({ fileOf });
@@ -267,6 +267,13 @@ function createRulesSection({ host, watchMs = 2000 }) {
     });
   }
 
+  /** The agents of the account's plugins that are on. A plugin that can't be read has none to show. */
+  async function pluginAgents(acc) {
+    if (!host.plugins) return [];
+    const list = await Promise.resolve(host.plugins(acc)).catch(() => []);
+    return (await Promise.all(list.filter((p) => p.enabled).map((p) => pf.pluginAgents(p).catch(() => [])))).flat();
+  }
+
   /** Everything the page shows. */
   async function read(acc) {
     files = new Map();
@@ -286,11 +293,12 @@ function createRulesSection({ host, watchMs = 2000 }) {
     const org = managed ? await quiet(path.join(managed, 'managed-settings.json')) : {};
     const paused = pausedIn(await quiet(pausedFile));
     const agentDirs = { account: path.join(acc.folder, 'agents'), project: project ? project.chain.map((d) => path.join(d, '.claude', 'agents')) : [] };
-    const [docs, theirDocs, orgAgents, agents, ...theirAgents] = await Promise.all([
+    const [docs, theirDocs, orgAgents, agents, fromPlugins, ...theirAgents] = await Promise.all([
       pf.accountInstructions(acc.folder, homes),
       project ? pf.projectInstructions(project.folder, homes) : [],
       managed ? pf.agentsIn(path.join(managed, '.claude', 'agents'), { org: true }) : [],
       pf.agentsIn(agentDirs.account),
+      pluginAgents(acc),
       ...agentDirs.project.map((d) => pf.agentsIn(d)),
     ]);
     // The organization's agents win, then the project's (the nearest folder first), then the account's.
@@ -315,11 +323,20 @@ function createRulesSection({ host, watchMs = 2000 }) {
       const key = keyOf(file);
       const can = !a.org && !a.skipped && AGENT_NAME.test(a.name);
       if (!a.org) agentsAt.set(key, { file, name: a.name, project: own, can, copy: !a.skipped });
-      return { ...a, key, canOff: can, canOn: can && mine(own).includes(`Agent(${a.name})`), ...agentState(a) };
+      const replaces = !a.skipped && !a.hidden && pf.BUILT_IN.some((b) => b.name === a.name);
+      return { ...a, key, ...(replaces && { replaces }), canOff: can, canOn: can && mine(own).includes(`Agent(${a.name})`), ...agentState(a) };
     };
     const agentState = (a) => ({ off: denied.some((r) => /^(Agent|Task)$/.test(r.trim()) || r.trim() === `Agent(${a.name})`) });
+    // Agents without a file of the person's own: only shown. One of their own with the same name replaces a built-in one.
+    const own = new Set([...orgAgents, ...theirAgents.flat(), ...agents].filter((a) => !a.skipped).map((a) => a.name));
+    const envs = [org, value, ...theirs.map((t) => t.value)].map((v) => v.env || {});
+    const noExplore = envs.some((e) => /^(1|true|yes|on)$/i.test(String(e.CLAUDE_CODE_DISABLE_EXPLORE_PLAN_AGENTS || '')));
+    const extra = [
+      ...fromPlugins.map(({ file, ...a }) => ({ ...a, key: keyOf(file), ...agentState(a) })),
+      ...pf.BUILT_IN.map((a) => ({ ...a, key: `built-in:${a.name}`, builtIn: true, ...(own.has(a.name) && { hidden: true }), ...agentState(a), ...(noExplore && /^(Explore|Plan)$/.test(a.name) && { off: true, offBy: 'env' }) })),
+    ];
     const off = [org, ...theirs.map((t) => t.value), value].map((v) => v.disableAllHooks).find((x) => typeof x === 'boolean');
-    watch([settingsFile, pausedFile, path.join(acc.folder, 'CLAUDE.md'), path.join(acc.folder, 'rules'), agentDirs.account, ...agentDirs.project, ...(project ? [path.join(project.folder, 'CLAUDE.md'), path.join(project.folder, 'CLAUDE.local.md'), path.join(project.folder, 'AGENTS.md'), path.join(project.folder, '.claude', 'rules')] : []), ...theirs.map((t) => t.file), ...files.values(), ...docs.map((d) => d.file), ...theirDocs.map((d) => d.file), ...agents.map((a) => a.file), ...theirAgents.flat().map((a) => a.file)]);
+    watch([settingsFile, pausedFile, path.join(acc.folder, 'CLAUDE.md'), path.join(acc.folder, 'rules'), agentDirs.account, ...agentDirs.project, ...(project ? [path.join(project.folder, 'CLAUDE.md'), path.join(project.folder, 'CLAUDE.local.md'), path.join(project.folder, 'AGENTS.md'), path.join(project.folder, '.claude', 'rules')] : []), ...theirs.map((t) => t.file), ...files.values(), ...docs.map((d) => d.file), ...theirDocs.map((d) => d.file), ...agents.map((a) => a.file), ...fromPlugins.map((a) => a.file), path.join(acc.folder, 'plugins', 'installed_plugins.json'), ...theirAgents.flat().map((a) => a.file)]);
     const orgHooksOnly = org.allowManagedHooksOnly === true;
     return {
       failed,
@@ -329,6 +346,8 @@ function createRulesSection({ host, watchMs = 2000 }) {
       excludes: [org, value, ...theirs.map((t) => t.value)].some((v) => Array.isArray(v.claudeMdExcludes) && v.claudeMdExcludes.length),
       homeOpen: !project && !!host.projectFolder() && path.resolve(host.projectFolder()) === path.resolve(host.home),
       helperModel: !!(value.env && value.env.CLAUDE_CODE_SUBAGENT_MODEL),
+      helperEvery: !!(value.env && value.env.CLAUDE_CODE_SUBAGENT_MODEL && /^(1|true|yes|on)$/i.test(String(value.env.CLAUDE_CODE_SUBAGENT_MODEL_FORCE || ''))),
+      extraAgents: extra,
       canTrash: typeof host.trash === 'function',
       canShow: typeof host.reveal === 'function',
       hooksOff: orgHooksOnly ? 'org' : off === true ? 'off' : '',
