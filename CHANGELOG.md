@@ -2,6 +2,11 @@
 
 All notable changes to Account Hub for Claude Code (formerly Account Hub for Claude, and Account Switcher for Claude). Each release groups its changes under **New features**, **Design and usability**, **Fixes**, **Security and privacy** and **Under the hood**.
 
+## 2.27.1 — 2027-01-02
+
+### Design and usability
+- **Rules & instructions › Agents**: the list of agents from plugins and Claude Code is easier to read. A row says something only when an agent is from a plugin, is off, or is replaced, and a replaced one names your own agent that is used instead.
+
 ## 2.27.0 — 2027-01-02
 
 ### New features
