@@ -2,6 +2,11 @@
 
 All notable changes to Account Hub for Claude Code (formerly Account Hub for Claude, and Account Switcher for Claude). Each release groups its changes under **New features**, **Design and usability**, **Fixes**, **Security and privacy** and **Under the hood**.
 
+## 2.27.0 — 2027-01-02
+
+### New features
+- **Rules & instructions › Agents** now also lists the agents that come with Claude Code, such as Explore and Plan, and the ones from your plugins, for every account. Click one to read what it does and its model. For most you also see their tools and what to type to use them, and for Claude Code's own, when Claude uses them. If you have your own agent with the same name, the built-in one is marked **Replaced**.
+
 ## 2.26.1 — 2027-01-02
 
 ### New features

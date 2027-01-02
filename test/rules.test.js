@@ -88,6 +88,53 @@ const put = (rel, data) => {
   put('home/work/shop/.claude/agents/reviewer.md', '---\nname: reviewer\ndescription: Checks this project\ntools:\n  - Bash\n---\n');
   const agents = await pf.agentsIn(path.join(tmp, 'acc', 'agents'));
   assert.deepStrictEqual(agents.map((a) => [a.name, a.model, a.tools, !!a.skipped]), [['reviewer', 'opus', ['Read', 'Grep'], false], ['noname.md', '', [], true]]);
+  {
+    const at = (rel) => path.join(tmp, 'plug', rel);
+    put('plug/one/.claude-plugin/plugin.json', { name: 'one' });
+    put('plug/one/agents/fix.md', '---\nname: fixer\ndescription: Fixes\npermissionMode: bypassPermissions\nhooks:\n  Stop: []\n---\n');
+    put('plug/one/agents/review/security.md', '---\ndescription: Looks for holes\n---\n');
+    put('plug/one/agents/notes.md', '# Not an agent\n');
+    assert.deepStrictEqual((await pf.pluginAgents({ name: 'one', label: 'One', installPath: at('one') })).agents.map((a) => [a.name, a.mode, a.hasHooks, a.plugin]), [['one:fixer', '', false, 'One'], ['one:review:security', '', false, 'One']], 'a plugin agent has its plugin and subfolders in its name, and no powers');
+    put('plug/two/.claude-plugin/plugin.json', { name: 'two', agents: ['./custom/deep/a.md', '../one/agents/fix.md'] });
+    put('plug/two/custom/deep/a.md', '---\ndescription: A\n---\n');
+    put('plug/two/agents/b.md', '---\ndescription: B\n---\n');
+    assert.deepStrictEqual((await pf.pluginAgents({ name: 'two', installPath: at('two') })).agents.map((a) => a.name), ['two:a'], 'its own list replaces the folder, and never leads outside the plugin');
+    assert.deepStrictEqual(await pf.pluginAgents({ name: 'gone', installPath: at('gone') }), { agents: [], unread: 0 });
+    put('plug/three/.claude-plugin/plugin.json', { name: 'three', agents: './missing.md' });
+    fs.mkdirSync(at('three/agents'), { recursive: true });
+    assert.deepStrictEqual(await pf.pluginAgents({ name: 'three', installPath: at('three') }), { agents: [], unread: 1 }, 'a listed file that is missing is not "no agents"');
+    if (process.platform !== 'win32') {
+      put('plug/four/.claude-plugin/plugin.json', { name: 'four' });
+      fs.mkdirSync(at('four/agents'), { recursive: true });
+      fs.symlinkSync(at('one/agents/fix.md'), at('four/agents/out.md'));
+      assert.deepStrictEqual((await pf.pluginAgents({ name: 'four', installPath: at('four') })).agents, [], 'a link out of the plugin is not followed');
+    }
+
+    // The section: every account has the built-in ones; an own agent with the same name takes its place.
+    for (const id of ['mine', 'plain']) fs.mkdirSync(path.join(tmp, 'extra', id), { recursive: true });
+    put('extra/mine/agents/Explore.md', '---\nname: Explore\ndescription: Mine\nmodel: haiku\n---\n');
+    put('extra/mine/settings.json', { permissions: { deny: ['Agent(Plan)', 'Agent(one:fixer)'] } });
+    put('extra/plain/settings.json', { env: { CLAUDE_CODE_DISABLE_EXPLORE_PLAN_AGENTS: '1' } });
+    const accounts = ['mine', 'plain'].map((id) => ({ id, label: id, folder: path.join(tmp, 'extra', id) }));
+    const plugins = async (acc) => {
+      if (acc.id === 'plain') throw new Error('unreadable');
+      return { plugins: [{ name: 'one', label: 'One', installPath: at('one'), enabled: true }, { name: 'two', label: 'Two', installPath: at('two'), enabled: false }], unread: 0 };
+    };
+    let panel = {};
+    const extra = createRulesSection({ host: { home: path.join(tmp, 'extra'), managedDir: '', projectFolder: () => '', accounts: () => accounts, plugins, panelEnv: () => panel, openFile: () => {}, openChat: () => {}, changed: () => {}, state: { get: () => undefined, update: () => {} } } });
+    const mine = await extra.load(accounts[0], {});
+    const of = (d) => Object.fromEntries(d.extraAgents.map((a) => [a.name, a]));
+    const state = (a) => [!!a.builtIn, !!a.hidden, !!a.off];
+    assert.deepStrictEqual([state(of(mine).Explore), state(of(mine).Plan), state(of(mine)['general-purpose']), state(of(mine)['one:fixer']), of(mine)['two:a']], [[true, true, false], [true, false, true], [true, false, false], [false, false, true], undefined]);
+    assert.deepStrictEqual([mine.account.agents[0].replaces, mine.pluginsUnread], [true, false]);
+    panel = { CLAUDE_CODE_DISABLE_EXPLORE_PLAN_AGENTS: 'true' };
+    assert.strictEqual(of(await extra.load(accounts[0], {})).Plan.offBy, 'env', 'the variable set for the panel counts too');
+    panel = {};
+    assert(!JSON.stringify(mine.extraAgents).includes(tmp), 'no path reaches the page');
+    const other = await extra.load(accounts[1], {});
+    assert.strictEqual(other.pluginsUnread, true, "plugins that can't be read are not \"no plugins\"");
+    assert.deepStrictEqual([other.account.agents, other.extraAgents.length, of(other).Explore.offBy, state(of(other).claude)], [[], pf.BUILT_IN.length, 'env', [true, false, false]], 'an account without agents shows them too, also when its plugins can\'t be read');
+  }
   console.log('PASS reads instructions, hooks and agents as Claude Code does');
 
   // ---------- the section ----------
@@ -749,6 +796,35 @@ const put = (rel, data) => {
     click('gone-yes');
     click('agent-on', key);
     assert.deepStrictEqual(posted.splice(0), [{ type: 'rules:agent-remove', key }, { type: 'rules:agent-on', key }]);
+  }
+  {
+    const extraAgents = [
+      { key: 'pl', name: 'one:<b>', about: 'x', model: '', tools: [], plugin: 'One<b>' },
+      { key: 'built-in:Explore', name: 'Explore', about: 'Searches', model: '', tools: [], without: ['Edit'], builtIn: true, fixed: true, hidden: true },
+      { key: 'built-in:claude', name: 'claude', about: 'Any job', model: '', tools: [], without: [], builtIn: true },
+    ];
+    const d = { ...good, canTrash: true, helperModel: true, others: [{ id: 'b', label: 'B' }], extraAgents, account: { ...good.account, agents: [] } };
+    html = draw(d);
+    assert(/From plugins and Claude Code/.test(html) && /No agents of your own yet/.test(html) && /Built in</.test(html) && />Plugin</.test(html) && /Replaced</.test(html) && !/one:<b>/.test(html));
+    html = open(d, 'Explore');
+    assert(/Your own agent with this name is used instead/.test(html) && /<dt>Model<\/dt><dd>Same as the chat/.test(html) && /<dd>Claude Code<\/dd>/.test(html));
+    assert(!/ri-agent-(off|on|remove)" data-id="built-in/.test(html) && !/data-act="ri-open" data-id="built-in/.test(html), 'a built-in agent can only be looked at');
+    extraAgents[1].hidden = false;
+    Object.assign(extraAgents[1], { when: 'To find <b>', ask: 'Use Explore.' });
+    html = open(d, 'Explore');
+    assert(/<dt>When it's used<\/dt><dd>To find &#60;b&#62;/.test(html) && /Ask in a chat: "Use Explore\."/.test(html) && /Helpers you already have/.test(html) && !/couldn't be read/.test(html));
+    assert(/Some plugin files couldn't be read/.test(draw({ ...d, pluginsUnread: true })));
+    assert(pf.BUILT_IN.every((x) => x.about && x.when));
+    html = open(d, 'claude');
+    assert(/The one for helpers in Claude settings/.test(html));
+    click('pick', 'c:agents:0');
+    assert(/data-act="ri-open" data-id="pl"/.test(draw(d)) && !/data-act="ri-copy" data-id="pl"/.test(draw(d)));
+    click('group', 'c');
+    assert(!/Any job/.test(draw(d)));
+    click('group', 'c');
+    click('from', 'p');
+    assert(!/From plugins and Claude Code/.test(draw(d)));
+    click('from', 'all');
   }
   {
     const each = names(good).map((n) => open(good, n)).join('');

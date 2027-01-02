@@ -16,7 +16,7 @@
     ['docs', 'Instructions', ['Your notes for Claude: how to run the tests, how you like the code, what to leave alone. Claude reads them before it starts, so you don\'t have to repeat yourself.', 'They guide Claude, but they block nothing. To stop Claude from doing something, use Permissions.'], 'book'],
     ['rules', 'Permissions', ['What Claude may do without asking, what it must ask about first, and what it may never do. Claude Code enforces these.', 'The account\'s and the project\'s rules count together: Never beats Always ask, and both beat Always allowed. Anything without a rule follows the mode a chat starts in, which you set in Claude settings.', 'Only common risks are marked, so a rule without a mark can still be risky.'], 'shield'],
     ['hooks', 'Hooks', ['Commands that Claude Code runs by itself at certain moments, such as formatting a file after each edit. Some can stop an action.', 'Hooks from plugins and skills aren\'t listed here, and neither are Git\'s own hooks.'], 'terminal'],
-    ['agents', 'Agents', ['Helpers that Claude can hand a job to, such as reviewing code. Each has its own instructions and can use its own model. To use one, ask Claude for it by name.', 'When two have the same name, the project\'s is used. Claude Code\'s own agents and agents from plugins aren\'t listed here.'], 'accounts'],
+    ['agents', 'Agents', ['Helpers that Claude can hand a job to, such as reviewing code. Each has its own instructions and can use its own model. To use one, ask Claude for it by name.', 'When two have the same name, the project\'s is used. Under those are the agents from your plugins and the ones that come with Claude Code. An agent of your own named like one of Claude Code\'s, such as Explore, replaces it.'], 'accounts'],
   ];
   // from: whose entries show, 'all' | 'a' (the account) | 'p' (the project) | 'check'. selected: the picked entry's key.
   // closed: the lists of rules that are folded. where: the side something new is for, 'a' | 'p', or '' to follow the filter.
@@ -65,7 +65,8 @@
   const openRisks = (side) => (side ? side.lists[0].rules.filter((r) => r.risk && !r.kept).length : 0);
   /** Rules to look at: the open marks, and the ones that do nothing. */
   const toCheck = (side) => openRisks(side) + (side ? side.lists.reduce((n, l) => n + l.rules.filter((r) => r.instead && !r.org).length, 0) : 0);
-  const count = (d, tab) => [d.account, d.project].reduce((n, s) => n + (!s ? 0 : tab === 'rules' ? ruleCount(s) : s[tab].length), 0);
+  const extras = (d) => d.extraAgents || [];
+  const count = (d, tab) => [d.account, d.project].reduce((n, s) => n + (!s ? 0 : tab === 'rules' ? ruleCount(s) : s[tab].length), tab === 'agents' ? extras(d).length : 0);
   const plural = (n, word) => `${n.toLocaleString('en-US')} ${word}${n === 1 ? '' : 's'}`;
 
   const info = (label, says, v) => `<span class="info" tabindex="0" role="img" aria-label="${label}: ${says.join(' ')}">${v.icon('info', 'xs')}<span class="tipbox">${says.map((p) => `<p>${p}</p>`).join('')}</span></span>`;
@@ -184,25 +185,40 @@
     const mode = { acceptEdits: 'In a Manual chat it edits files without asking.', auto: 'In a Manual chat it works in Auto: a safety check decides, and it seldom asks.', dontAsk: 'It never asks: what would need a question is refused.', plan: 'It only reads and plans.', bypassPermissions: 'It asks nothing when the chat is in Bypass permissions.', manual: '' }[a.mode];
     return [mode === undefined && a.mode ? `Its own mode: ${a.mode}.` : mode, a.hasHooks ? 'It runs its own hooks.' : '', a.connectors && a.connectors.length ? `It uses its own connectors: ${a.connectors.slice(0, 4).join(', ')}${a.connectors.length > 4 ? ' and more' : ''}.` : ''].filter(Boolean).join(' ');
   }
+  /** What a model is called; `fixed` agents don't follow the model for helpers unless it is for every helper. */
+  const modelOf = (a, d) => ((!a.model && d.helperModel && !a.fixed) || (d.helperEvery && (a.fixed || a.model)) ? 'The one for helpers in Claude settings' : !a.model || a.model === 'inherit' ? `Same as the chat${a.onFable ? `, or ${a.onFable} when the chat runs on Fable` : ''}` : /^[a-z]+$/.test(a.model) ? a.model[0].toUpperCase() + a.model.slice(1) : a.model);
+  function toolsOf(a) {
+    const tools = a.tools.length ? `${a.tools.slice(0, 6).join(', ')}${a.tools.length > 6 ? ` and ${a.tools.length - 6} more` : ''}` : 'All tools';
+    return `${tools}${a.without && a.without.length ? ` except ${a.without.slice(0, 6).join(', ')}` : ''}`;
+  }
+  const askFor = (a, v) => `Ask in a chat: "${v.esc(a.ask || `Use the ${a.name} agent.`)}"`;
+  const agentMark = (a, v) => (a.skipped ? markOf('Not loaded', 'harm', v) : a.off ? markOf('Off', '', v) : a.hidden ? markOf(a.builtIn ? 'Replaced' : 'Not used', '', v) : '');
   function agentItems(d, v) {
     const { esc } = v;
-    return sidesOf(d).flatMap(([s, side, project]) => side.agents.map((a, i) => {
-      const model = !a.model && d.helperModel ? 'The one for helpers in Claude settings' : !a.model || a.model === 'inherit' ? 'Same as the chat' : /^[a-z]+$/.test(a.model) ? a.model[0].toUpperCase() + a.model.slice(1) : a.model;
-      const tools = a.tools.length ? `${a.tools.slice(0, 6).join(', ')}${a.tools.length > 6 ? ` and ${a.tools.length - 6} more` : ''}` : 'All tools';
-      const not = a.without && a.without.length ? ` except ${a.without.slice(0, 6).join(', ')}` : '';
+    const own = sidesOf(d).flatMap(([s, side, project]) => side.agents.map((a, i) => {
       const power = a.canOn ? `<button type="button" class="btn" data-act="ri-agent-on" data-id="${esc(a.key)}">Turn on</button>` : a.canOff && !a.off && !a.hidden ? `<button type="button" class="btn ghost" data-act="ri-agent-off" data-id="${esc(a.key)}" data-tip="Claude stops using it in new chats. The file stays." data-tip-wide>Turn off</button>` : '';
       const del = d.canTrash && !a.org ? `<button type="button" class="btn ghost sk-delete" data-act="ri-agent-remove" data-id="${esc(a.key)}" aria-label="Delete ${esc(a.name)}">${v.icon('trash', 'xs')}Delete</button>` : '';
       const bad = a.skipped || (a.off ? 'Off: a rule under Never blocks it.' : a.hidden ? 'Not used here: another agent with this name comes first.' : '');
       return {
         id: `${s}:agents:${i}`, key: a.key, copyId: a.key, side: s, org: a.org, name: a.name, sub: a.about,
         col: a.skipped || a.off || a.hidden ? '' : 'On',
-        mark: a.skipped ? markOf('Not loaded', 'harm', v) : a.off ? markOf('Off', '', v) : a.hidden ? markOf('Not used', '', v) : '',
+        mark: agentMark(a, v),
         text: esc(a.about),
-        says: callout(esc(bad), v, 'warn') + (a.skipped ? '' : callout(esc(agentPowers(a)), v, /^(acceptEdits|auto|bypassPermissions)$/.test(a.mode) || a.hasHooks ? 'warn' : '')),
-        facts: [['Model', a.skipped ? '' : esc(model)], ['Tools', a.skipped ? '' : esc(`${tools}${not}`)], ['Used in', a.org ? 'Every project' : usedIn(d, project, v)]],
+        says: callout(esc(bad), v, 'warn') + callout(a.replaces && !a.off ? `Claude uses it instead of its own ${esc(a.name)}.` : '', v) + (a.skipped ? '' : callout(esc(agentPowers(a)), v, /^(acceptEdits|auto|bypassPermissions)$/.test(a.mode) || a.hasHooks ? 'warn' : '')),
+        facts: [['To use it', a.skipped || a.off || a.hidden ? '' : askFor(a, v)], ['Model', a.skipped ? '' : esc(modelOf(a, d))], ['Tools', a.skipped ? '' : esc(toolsOf(a))], ['Used in', a.org ? 'Every project' : usedIn(d, project, v)]],
         btns: [openButton(a.key, a.name, v), power, del],
       };
     }));
+    return [...own, ...extras(d).map((a, i) => ({
+      id: `c:agents:${i}`, key: a.key, side: 'c', name: a.name, sub: a.about,
+      col: a.off || a.hidden ? '' : 'On',
+      mark: agentMark(a, v),
+      tag: a.builtIn ? 'Built in' : 'Plugin',
+      text: esc(a.about),
+      says: callout(a.offBy === 'env' ? 'Off: a setting (CLAUDE_CODE_DISABLE_EXPLORE_PLAN_AGENTS) turns it off.' : a.off ? 'Off: a rule under Never blocks it.' : a.hidden ? 'Your own agent with this name is used instead.' : '', v, a.off ? 'warn' : ''),
+      facts: [["When it's used", esc(a.when || '')], ['To use it', a.off || a.hidden || (a.builtIn && !a.ask) ? '' : askFor(a, v)], ['Model', esc(modelOf(a, d))], ['Tools', a.toolsUnknown ? '' : esc(toolsOf(a))], ['Comes from', a.builtIn ? 'Claude Code' : `The plugin ${esc(a.plugin)}`]],
+      btns: [a.builtIn ? '' : openButton(a.key, a.name, v)],
+    }))];
   }
   function itemsOf(d, v) {
     const can = new Set(copies(d, ui.tab).map(([id]) => id));
@@ -393,7 +409,7 @@
     const on = x.key === ui.selected;
     // For hooks and agents the mark is their state, so it stands at the end of the row instead of by the name.
     const state = ui.tab === 'hooks' || ui.tab === 'agents';
-    const marks = `${state ? '' : x.mark || ''}${x.org ? markOf('Organization', '', v) : x.team ? markOf('Team', '', v) : ''}`;
+    const marks = `${state ? '' : x.mark || ''}${x.org ? markOf('Organization', '', v) : x.team ? markOf('Team', '', v) : x.tag ? markOf(x.tag, '', v) : ''}`;
     // A row without the copy button keeps its place free, so what stands before it lines up.
     const copy = x.copy ? `<button type="button" class="icon-btn ri-copy" data-act="ri-copy" data-id="${esc(x.copy)}" data-tip="Copy to other accounts" aria-label="Copy to other accounts: ${esc(x.name)}">${v.icon('copy', 'xs')}</button>` : x.gap ? `<span class="ri-bin-gap${ui.tab === 'docs' ? ' ri-blank' : ''}"></span>` : '';
     return `<tr class="sk-row${on ? ' on' : ''}" data-key="${esc(x.key)}" aria-selected="${on}">
@@ -404,8 +420,9 @@
     docs: ['No instruction files yet', 'Nothing tells Claude how to work here.', 'Nothing tells Claude how this project works.', ''],
     rules: ['No rules yet', 'Claude follows the mode of the chat, in every project.', 'This project adds nothing to your account\'s rules.', 'Add a rule'],
     hooks: ['No hooks yet', 'Nothing runs by itself with this account.', 'Nothing runs by itself for this project only.', 'Add a hook'],
-    agents: ['No agents yet', 'Claude uses only its built-in agents and those from plugins.', 'This project has no helpers of its own.', 'Add an agent'],
+    agents: ['No agents of your own yet', 'Claude uses the ones from plugins and its own, listed below.', 'This project has no helpers of its own.', 'Add an agent'],
   };
+  const groupHead = (s, name, n, right, v) => `<tr><th class="sk-group-head" scope="rowgroup"><div class="ri-group"><button type="button" class="sk-group-btn" data-act="ri-group" data-id="${s}" aria-expanded="${isOpen(s)}"><span>${v.icon('chevron-right', 'xs')}</span><span>${v.esc(name)}</span><span class="sk-chip-n">${n}</span></button>${right}</div></th></tr>`;
   function list(d, items, v) {
     const { esc, icon } = v;
     const tab = ui.tab;
@@ -422,9 +439,12 @@
       // In the dashed box while there is nothing, else on the group's line.
       const nothing = !rows.length && !bad;
       const empty = nothing ? missing(`none-${s}`, none, project ? forProject : forAccount, adds) : '';
-      return `<tbody data-key="g-${s}"><tr><th class="sk-group-head" scope="rowgroup"><div class="ri-group"><button type="button" class="sk-group-btn" data-act="ri-group" data-id="${s}" aria-expanded="${open}"><span>${icon('chevron-right', 'xs')}</span><span>${esc(name)}</span><span class="sk-chip-n">${rows.filter((x) => !x.button).length}</span></button>${nothing ? '' : adds}</div></th></tr>${open ? (bad ? wide(bad) : '') + rows.map((x) => item(x, v)).join('') + empty + (ui.from === 'check' ? '' : suggested(s, name, d, v)) : ''}</tbody>`;
+      return `<tbody data-key="g-${s}">${groupHead(s, name, rows.filter((x) => !x.button).length, nothing ? '' : adds, v)}${open ? (bad ? wide(bad) : '') + rows.map((x) => item(x, v)).join('') + empty + (ui.from === 'check' ? '' : suggested(s, name, d, v)) : ''}</tbody>`;
     };
-    return `<table class="sk-table ri-table" aria-label="${TABS.find(([id]) => id === tab)[1]}">${sidesOf(d).map(group).join('')}</table>`;
+    // What the person didn't make: only to look at, so without buttons to add something.
+    const rest = items.filter((x) => x.side === 'c');
+    const more = rest.length ? `<tbody data-key="g-c">${groupHead('c', 'From plugins and Claude Code', rest.length, '', v)}${isOpen('c') ? '<tr><td class="ri-about"><p class="cs-hint">Helpers you already have. Each does a job in its own space and reports back to your chat. Claude starts them by itself when one fits; click one to read more.</p>' + (d.pluginsUnread ? callout('Some plugin files couldn\'t be read, so agents from plugins may be missing here.', v, 'warn') : '') + '</td></tr>' + rest.map((x) => item(x, v)).join('') : ''}</tbody>` : '';
+    return `<table class="sk-table ri-table" aria-label="${TABS.find(([id]) => id === tab)[1]}">${sidesOf(d).map(group).join('')}${more}</table>`;
   }
   function details(x, v) {
     const { esc, icon } = v;
