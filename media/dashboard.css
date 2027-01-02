@@ -120,6 +120,34 @@ body.vscode-high-contrast .nav-help, body.vscode-high-contrast-light .nav-help {
 
 /* ---------- section ---------- */
 .dash-body { flex: 1; min-width: 0; }
+/* Shapes while a page is read (media/skeleton.js). They come in after a moment, so a page that is ready at once shows none. */
+.dash-load > * { animation: ld-in 0.2s 0.15s both; }
+.dash-load.now > * { animation: none; }
+.ld i { display: block; height: 10px; border-radius: 5px; background: color-mix(in srgb, var(--ink) 12%, transparent); animation: ld-pulse 1.6s ease-in-out infinite; }
+.dash-nav.ld > i { width: 96px; margin: 9px 10px; }
+.dash-nav.ld > i:first-child { width: 120px; height: 14px; margin: 4px 8px 20px; }
+.ld i.ld-title { width: 180px; height: 16px; margin: 4px 0; border-radius: 6px; }
+.ld-tabs { display: flex; gap: 28px; padding: 12px 24px; border-bottom: 1px solid var(--line); }
+.ld-tabs > i { width: 72px; }
+.ld-chips { display: flex; gap: 8px; padding: 16px 24px; }
+.ld-chips > i { width: 76px; height: 24px; border-radius: 12px; }
+.ld-rows > div { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 13px 24px; border-bottom: 1px solid var(--line); }
+.ld-rows i:first-child { width: 34%; }
+.ld-rows > :nth-child(even) i:first-child { width: 24%; }
+.ld-rows > :nth-child(3n) i:first-child { width: 42%; }
+.ld-rows i:last-child { flex: none; width: 64px; }
+.ld-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 12px 24px; }
+.ld-cards > div { display: grid; align-content: start; gap: 14px; min-height: 120px; padding: 18px; border: 1px solid var(--line); border-radius: 10px; }
+.ld-cards > :first-child { grid-column: 1 / -1; min-height: 150px; }
+.ld-cards i { width: 70%; }
+.ld-cards i:first-child { width: 130px; height: 12px; }
+.ld-cards i:last-child { width: 45%; }
+.dash-load > .ld-slow { margin: 0; padding: 16px 24px; color: var(--muted); font-size: 12px; animation: ld-in 0.3s 1.5s both; }
+@keyframes ld-in { from { opacity: 0; } }
+@keyframes ld-pulse { 50% { opacity: 0.45; } }
+@media (max-width: 700px) { .ld-cards { grid-template-columns: 1fr; } .ld-chips { padding-right: 16px; padding-left: 16px; } }
+@media (prefers-reduced-motion: reduce) { .ld i { animation: none; } }
+@media (forced-colors: active) { .ld i { border: 1px solid; } }
 .dash-empty { display: grid; justify-items: center; gap: 10px; padding: 72px 24px; color: var(--muted); text-align: center; }
 .dash-empty p { margin: 0; font-size: 12px; }
 .dash-empty-icon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; background: var(--lilac-fill); color: var(--lilac-text); }
@@ -1059,6 +1087,98 @@ button.cs-setup-btn { cursor: pointer; }
   .cs-tiles { grid-template-columns: minmax(0, 1fr); }
   .cs-row { flex-wrap: wrap; }
   .cs-foot { padding: 0 16px 16px; }
+}
+
+/* ---------- Rules & instructions (media/rules.js), in the cards and rows of Claude settings ---------- */
+.ri { --side: max(300px, 24vw); }
+.ri .no-details > .sk-side { display: none; }
+.ri-top { display: grid; gap: 4px; padding: 0 24px; }
+.ri .ri-off { margin: 0; }
+.ri .sk-note-bar { padding: 0 24px; }
+.ri .sk-toolbar .btn { white-space: nowrap; }
+.ri-warm, .sk-chip.on .ri-warm { color: var(--full-warm); }
+.sk-table.ri-table th.sk-group-head { width: auto; padding: 0; }
+.ri-group { display: flex; align-items: center; background: color-mix(in srgb, var(--soft) 45%, transparent); }
+.ri-group:hover { background: var(--active-card); }
+.ri-group .sk-group-btn { flex: 1; min-width: 0; background: none; }
+.ri-group > .btn { flex: none; margin: 4px 24px 4px 0; padding-top: 2px; padding-bottom: 2px; white-space: nowrap; }
+.ri-table .sk-group-btn { padding: 6px 24px; }
+.ri-table .sk-c-name, .ri-table .sk-row td.sk-c-name { padding: 6px 10px 6px 24px; }
+.ri-table .sk-row td.sk-c-name { padding-right: 24px; padding-left: 46px; text-align: left; }
+.ri-table .sk-name { font-family: inherit; }
+.ri-cell { display: flex; align-items: center; gap: 10px; min-height: 20px; }
+.ri-cell .btn { position: relative; z-index: 1; flex: none; white-space: nowrap; }
+.ri-end { display: flex; flex: none; align-items: center; gap: 10px; margin-left: auto; color: var(--muted); font-size: 11px; }
+.ri-kind { --list: color-mix(in srgb, var(--ok-bg) 55%, var(--ok-fg)); display: inline-flex; align-items: center; box-sizing: border-box; width: 126px; color: var(--ink); white-space: nowrap; }
+.ri-kind.ask { --list: var(--full-warm); }
+.ri-kind.deny { --list: var(--full-max); }
+.ri-kind .sk-select, .ri-kind.org { height: 24px; border: 1px solid color-mix(in srgb, var(--list) 65%, transparent); border-radius: 6px; background-color: color-mix(in srgb, var(--list) 24%, var(--bg)); color: var(--ink); font-size: 11px; }
+.ri-kind .sk-select { position: relative; z-index: 1; width: 100%; }
+.ri-kind .sk-select:hover { border-color: var(--list); }
+.ri-kind.org { padding: 0 8px; }
+.ri-cell .ri-copy { position: relative; z-index: 1; flex: none; }
+.ri-pick-head { display: flex; align-items: center; justify-content: space-between; }
+.ri-bin-gap { flex: none; width: 22px; }
+.ri-cell .ri-blank { visibility: hidden; }
+.ri-cell .ri-bin { position: relative; z-index: 1; flex: none; color: var(--error); }
+.ri-table td.ri-wide { padding: 0; text-align: left; }
+.ri-table .ri-missing td { padding: 8px 24px 8px 46px; text-align: left; }
+.ri-gap { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 14px 16px; border: 1px dashed color-mix(in srgb, var(--ink) 35%, transparent); border-radius: 8px; }
+.ri-gap b { font-size: 13px; font-weight: 600; }
+.ri-gap .ri-text { flex-basis: 200px; }
+.ri-gap .sk-desc { white-space: normal; }
+.ri-gap .btn { flex: none; white-space: nowrap; }
+.ri-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.ri-head.ri-head h2 { flex: 1; min-width: 0; font-family: inherit; font-size: 15px; line-height: 20px; }
+.ri-head .icon-btn { flex: none; margin: -2px -6px 0 0; }
+.ri-marks { display: flex; flex-wrap: wrap; gap: 6px; }
+.ri .sk-dl { grid-template-columns: 74px minmax(0, 1fr); }
+.ri .sk-dl code { font-family: var(--vscode-editor-font-family, monospace); font-size: 11px; }
+.ri-text { flex: 1; min-width: 0; }
+.ri-text h4 { margin: 0; font-size: 12px; font-weight: 500; line-height: 18px; overflow-wrap: anywhere; }
+.ri-text p { margin: 0; overflow-wrap: anywhere; }
+.ri .ri-row { gap: 12px; padding: 8px 0; }
+.ri-ideas .ri-where { margin: 4px 0; }
+.ri-table .ri-tips td { padding: 0; text-align: left; }
+.ri-tips-btn { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 24px 8px 46px; border: 0; background: transparent; color: var(--lilac-text); font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+.ri-tips-btn:hover { background: var(--lilac-fill); }
+.ri-tips-btn:focus-visible { outline: 1px solid var(--vscode-focusBorder, var(--lilac)); outline-offset: -1px; }
+.ri-tips-arrow { display: inline-flex; color: var(--muted); }
+.ri-tips-btn[aria-expanded="true"] .ri-tips-arrow { transform: rotate(90deg); }
+.ri-tips-list { padding: 0 24px 8px 66px; }
+.ri-foot { display: grid; gap: 6px; padding: 12px 24px 16px; color: var(--muted); font-size: 11px; line-height: 16px; }
+.ri-foot p { margin: 0; }
+.ri-mark { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 0 7px; border: 1px solid color-mix(in srgb, currentColor 60%, transparent); border-radius: 8px; color: var(--muted); font-size: 10px; font-weight: 500; line-height: 15px; white-space: nowrap; }
+.ri-mark.harm { color: var(--full-warm); }
+.ri-mark.wide { color: var(--full-max); }
+.ri-tab { display: inline-flex; align-items: center; gap: 5px; }
+.ri-tab .info { margin-top: -2px; }
+.float-tip p { margin: 0; }
+.float-tip p + p { margin-top: 6px; }
+/* Only a triangle: words here looked like one more tab. */
+.ri-warn { display: inline-flex; color: var(--full-warm); }
+.ri-fail { margin: 0; padding: 12px 24px; font-size: 12px; line-height: 18px; }
+div.cs-card-head h3 { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; margin: 0; font: inherit; }
+.ri-pick { display: grid; gap: 6px; }
+.ri-tick { flex: 1; min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
+.sk-cf-row.off { color: var(--muted); cursor: default; }
+@media (max-width: 560px) {
+  .ri-top, .ri .sk-note-bar, .ri-foot { padding-right: 16px; padding-left: 16px; }
+  .ri .sk-tabs { flex-wrap: wrap; row-gap: 0; }
+  .ri-tab:has(.sk-tab:not(.on)) .info { display: none; }
+  .ri .sk-filters { margin-left: 0; }
+  .ri-group > .btn { margin-right: 16px; }
+  .ri-cell .ri-blank { display: none; }
+  .ri-table .sk-group-btn { padding: 6px 16px; }
+  .ri-table .sk-c-name, .ri-table .sk-row td.sk-c-name { padding-left: 16px; }
+  .ri-table .sk-row td.sk-c-name { padding-right: 16px; padding-left: 36px; }
+  .ri-table .ri-missing td { padding: 8px 16px; }
+  .ri-tips-btn { padding: 8px 16px 8px 36px; }
+  .ri-tips-list { padding: 0 16px 8px 36px; }
+  .ri-cell { flex-wrap: wrap; gap: 4px 8px; }
+  .ri-cell .ri-end { flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+  .ri-cell .ri-end .btn { padding-left: 9px; padding-right: 9px; }
+  .ri-cell .ri-text { flex-basis: 110px; }
 }
 
 /* ---------- Extension settings (media/settings-pages.js), in the cards and rows of Claude settings ---------- */

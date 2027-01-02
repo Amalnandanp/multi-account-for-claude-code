@@ -79,7 +79,7 @@ const listAnswer = (ids = Object.keys(VERSIONS), main = 'opus') => ({ code: 0, s
   const packaged = require('../src/model-guide.json');
   const good0 = check(packaged);
   assert.deepStrictEqual([good0.setups.length, good0.models.length, good0.advice.length], [packaged.setups.length, packaged.models.length, packaged.advice.length], 'the packaged guide passes its own check');
-  assert.deepStrictEqual(['2026-12-20', '2026-12-26', '2027-01-06'].map((d) => adviceOn(good0, d).length > 0), [false, true, false], 'advice goes away by itself');
+  assert.deepStrictEqual(['2026-12-15', '2026-12-26', '2027-02-16'].map((d) => adviceOn(good0, d).length > 0), [false, true, false], 'advice goes away by itself');
   assert.deepStrictEqual(adviceOn(good0, '2026-12-26', good0.advice.map((a) => a.id)), []);
   const feed = { advice: ['2026-12-01', '2026-12-20', '2026-12-10', '2026-12-30'].map((from, i) => ({ id: `t${i}`, from, until: '2027-02-01' })) };
   assert.deepStrictEqual(adviceOn(feed, '2026-12-26', []).map((a) => a.id), ['t1', 't2', 't0'], 'newest first, none before its day');
@@ -186,18 +186,20 @@ const listAnswer = (ids = Object.keys(VERSIONS), main = 'opus') => ({ code: 0, s
   await say({ type: 'settings:undo', id: n });
   assert.deepStrictEqual([saved().attribution, last.note.tone], [{ commit: 'Mine' }, 'error'], 'a newer change is never undone');
   const before = fs.readFileSync(file, 'utf8');
-  for (const m of [{ type: 'settings:set', id: 'memory', value: 'on' }, { type: 'settings:set', id: 'style', value: 'made-up' }, { type: 'settings:set', id: 'nope', value: 'on' }, { type: 'settings:set', id: 'style' }, { type: 'settings:set', id: 'rules', value: 'x' }, { type: 'settings:rule-add', list: 'defaultMode', kind: 'command', text: 'x' }, { type: 'settings:rule-remove', list: 'deny', rule: 'x' }, { type: 'evil' }]) await say(m);
+  for (const m of [{ type: 'settings:set', id: 'memory', value: 'on' }, { type: 'settings:set', id: 'style', value: 'made-up' }, { type: 'settings:set', id: 'nope', value: 'on' }, { type: 'settings:set', id: 'style' }, { type: 'settings:set', id: 'rules', value: 'x' }, { type: 'settings:rule-add', list: 'deny', kind: 'command', text: 'x' }, { type: 'evil' }]) await say(m);
   assert.strictEqual(fs.readFileSync(file, 'utf8'), before, 'locked, unknown and bad messages change nothing');
 
-  await say({ type: 'settings:rule-add', list: 'deny', kind: 'command', text: 'rm -rf *' });
-  assert.deepStrictEqual(saved().permissions, { allow: ['Bash(npm test)'], deny: ['Bash(rm -rf *)'] });
-  assert.deepStrictEqual(row('rules').lists[2].rules, [{ rule: 'Bash(rm -rf *)', text: 'Run rm -rf *' }]);
-  await say({ type: 'settings:rule-add', list: 'deny', kind: 'command', text: 'rm -rf *' });
-  assert(/already/.test(last.note.text));
-  await say({ type: 'settings:rule-add', list: 'allow', kind: 'site', text: 'no site' });
-  assert.strictEqual(last.note.tone, 'error');
-  await say({ type: 'settings:rule-remove', list: 'deny', rule: 'Bash(rm -rf *)' });
-  assert.deepStrictEqual(saved().permissions, { allow: ['Bash(npm test)'] });
+  // The rules themselves are on the Rules & instructions page; the row says how many there are and how many to check.
+  const calm = fs.readFileSync(file, 'utf8');
+  fs.writeFileSync(file, JSON.stringify({ ...saved(), permissions: { allow: ['Bash(npm test)', 'Bash(git push *)', 'Bash(python *)'], deny: ['Read(.env)'] } }));
+  await dash.load();
+  assert.deepStrictEqual([row('rules').count, row('rules').check, row('rules').lists], [4, 2, undefined]);
+  mem.set('rules.kept', { w: ['Bash(python *)'] });
+  await dash.load();
+  assert.strictEqual(row('rules').check, 1, 'a rule the person kept is not counted');
+  mem.delete('rules.kept');
+  fs.writeFileSync(file, calm);
+  await dash.load();
 
   fs.writeFileSync(file, JSON.stringify({ ...saved(), advisorModel: 'opus' }));
   await dash.load();
@@ -513,16 +515,8 @@ const listAnswer = (ids = Object.keys(VERSIONS), main = 'opus') => ({ code: 0, s
   change('set', 'keep', '7');
   click('ask-yes', 'keep');
   assert.deepStrictEqual(posted.splice(0), [{ type: 'settings:set', id: 'keep', value: '7' }]);
-  click('rules');
-  click('add', 'deny');
-  handlers.input({ target: { value: 'rm -rf *', dataset: { act: 'cs-rule', id: 'deny' } } });
-  click('add-yes', 'deny');
-  assert.deepStrictEqual(posted.splice(0), [{ type: 'settings:rule-add', list: 'deny', kind: 'command', text: 'rm -rf *' }]);
-  assert(/value="rm -rf \*"/.test(draw({ ...good, note: { id: 98, tone: 'error', text: 'No' } })), 'a refused rule stays in the form');
-  click('add-yes', 'deny');
-  assert(!/class="cs-form"/.test(draw({ ...good, note: { id: 99, tone: 'ok', text: 'Added' } })));
-  click('rule-remove', 'allow:0');
-  assert.deepStrictEqual(posted.pop(), { type: 'settings:rule-remove', list: 'allow', rule: 'Bash(npm test)' });
+  const ruled = (count, check) => draw({ ...good, groups: good.groups.map((g) => ({ ...g, rows: g.rows.map((x) => (x.kind === 'rules' ? { ...x, count, check } : x)) })) });
+  assert(/7 rules<\/span><span class="ri-mark harm">2 to check<[^]*data-act="nav" data-id="rules">Open Rules &amp; instructions</.test(ruled(7, 2)) && !/to check/.test(ruled(1, 0)) && />1 rule</.test(ruled(1, 0)), 'the rules row leads to their page');
   handlers.input({ target: { value: 'vim', dataset: { act: 'cs-search' } } });
   html = draw(good);
   assert(/Vim keys/.test(html) && !/Output style/.test(html));
@@ -533,7 +527,7 @@ const listAnswer = (ids = Object.keys(VERSIONS), main = 'opus') => ({ code: 0, s
   assert(/data-act="cs-reset-all">Reset to default</.test(top(good)) && !/"cs-reset-all"/.test(html), 'Reset to default is on the title line, not in the page');
   const plain = { ...good, groups: good.groups.map((g) => ({ ...g, rows: g.rows.map((x) => ({ ...x, changed: false })) })) };
   assert(/ disabled>/.test(top(plain)) && / disabled>/.test(top(null)), 'nothing to reset, nothing to click');
-  const bare = { ...plain, groups: plain.groups.map((g) => ({ ...g, rows: g.rows.map((x) => (x.lists ? { ...x, lists: x.lists.map((l) => ({ ...l, rules: [] })) } : x)) })) };
+  const bare = { ...plain, groups: plain.groups.map((g) => ({ ...g, rows: g.rows.map((x) => (x.kind === 'rules' ? { ...x, count: 0 } : x)) })) };
   const empty = draw(bare);
   assert(/class="dc-art"/.test(empty) && />Nothing changed yet</.test(empty) && />Changed by you</.test(empty) && !/cs-foot|cs-search/.test(empty), 'a picture instead of the search and the bottom line; the tab stays');
   assert(/class="cs-foot"/.test(draw(good)) && !/dc-art/.test(draw(good)), 'with a change, the page is as before');

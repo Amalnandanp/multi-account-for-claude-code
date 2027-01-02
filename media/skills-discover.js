@@ -308,7 +308,7 @@
     view = v;
     const { esc, icon } = v;
     const d = v.data.discover;
-    if (!d) return `<div class="dash-empty" aria-busy="true"><span class="spin">${icon('spinner')}</span><p>Opening Discover skills…</p></div>`;
+    if (!d) return window.Skeleton.html('rows', 'Opening Discover skills…');
     // A new page starts with the last search's word, unless that search found nothing. After that the box is the person's.
     if (ui.q === null) {
       ui.q = d.q;

@@ -189,7 +189,7 @@ async function signedOut() {
 
 const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 function viewOf(file, id) {
-  const win = { ICONS: {}, matchMedia: () => ({ matches: false }) };
+  const win = { ICONS: {}, Skeleton: { html: (shape, text) => text }, matchMedia: () => ({ matches: false }) };
   vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'media', file), 'utf8'), { window: win, document: { addEventListener() {}, querySelector: () => null, querySelectorAll: () => [] }, CSS: { escape: (x) => x }, setTimeout: () => 0, clearTimeout() {} });
   return (data) => win.DashboardSections[id].render({ data, loading: !data, error: '', account: { id: 'w', label: 'Work' }, esc, icon: () => '', post() {}, nudge() {} });
 }
@@ -231,7 +231,12 @@ async function loading() {
   const w1 = cache.watch(opts, async () => (seen = (await cache.get(opts)).skills.length));
   const w2 = sk.createWatcher(sk.pluginTargets(opts.account), () => plugins++);
   const bucket = '22222222-2222-2222-2222-222222222222_11111111-1111-1111-1111-111111111111';
+  // The system starts watching a moment after it is asked, and misses what is made before that.
+  await sleep(500);
   for (const k of ['skills', 'plugins']) fs.mkdirSync(path.join(dir, k, 'synced', bucket), { recursive: true });
+  // A slow machine reports the new folders late: wait until both are watched, then until the watching has started.
+  const watches = (w, k) => w.watched().includes(path.join(dir, k, 'synced', bucket));
+  await until(() => watches(w1, 'skills') && watches(w2, 'plugins'), 'the new folders are watched');
   await sleep(900);
   const early = plugins;
   for (const n of ['a', 'b', 'c']) {

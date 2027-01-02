@@ -237,7 +237,7 @@
     };
     function html(v) {
       specs = {};
-      if (!v.data) return v.error ? `<div class="dash-empty"><p>${esc(v.error)}</p></div>` : `<div class="dash-empty"><span class="dash-empty-icon">${v.icon('spinner', 'sm spin')}</span><p>Adding up this account's sessions. The first time can take a few seconds.</p></div>`;
+      if (!v.data) return v.error ? `<div class="dash-empty"><p>${esc(v.error)}</p></div>` : window.Skeleton.html('cards', "Adding up this account's sessions…", "Adding up this account's sessions. The first time can take a few seconds.");
       if (!v.data.rows.length && !v.data.weeks.length) return `<div class="dash-empty"><span class="dash-empty-icon">${v.icon('usage', '')}</span><p>Nothing used yet. Charts show here after the first chat with this account.</p></div>`;
       return `<div class="ub" id="ub-${id}">${view(v.data, ui, chart)}</div>`;
     }

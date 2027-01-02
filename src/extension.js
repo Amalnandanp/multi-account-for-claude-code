@@ -11,6 +11,7 @@ const crypto = require('crypto');
 const { execFile, spawn } = require('child_process');
 const history = require('./history');
 const usageStats = require('./usage-stats');
+const { projectName } = require('./project-name');
 const { readOwners, belongs, entryOf, DESKTOP_ENTRY } = require('./desktop-chats');
 const look = require('./look');
 const { Dashboard, serializer: dashboardSerializer, VIEW_TYPE: DASHBOARD_VIEW } = require('./dashboard');
@@ -19,6 +20,7 @@ const { createConnectorsSection } = require('./connectors-section');
 const { pluginIcons, accountPlugins, createWatcher, pluginTargets } = require('./skills');
 const { createPluginsSection } = require('./plugins-section');
 const { createClaudeSettingsSection } = require('./claude-settings-section');
+const { createRulesSection } = require('./rules-section');
 const { createModelGuide } = require('./model-guide');
 const { createPanelMode } = require('./panel-mode');
 const { createPlugins } = require('./plugins');
@@ -3221,7 +3223,7 @@ function activate(context) {
       },
       watch: (acc, onChange) => createWatcher(pluginTargets(acc), onChange),
       accountPlugins: (acc) => accountPlugins({ account: { id: acc.id, configDir: acc.configDir || '', accountUuid: acc.accountUuid || '' }, workspaceFolders: openFolders() }),
-      project: () => (openFolders().length ? { label: path.basename(openFolders()[0]), base: openFolders()[0] } : null),
+      project: () => (openFolders().length ? { label: projectName(openFolders()[0]), base: openFolders()[0] } : null),
       trusted: () => vscode.workspace.isTrusted === true,
       webOn: () => context.globalState.get(WEB_KEY) !== false,
       openUrl: (url) => safeUrl(url) && vscode.env.openExternal(vscode.Uri.parse(url, true)),
@@ -3274,6 +3276,25 @@ function activate(context) {
       },
     },
   });
+  // Rules & instructions section: CLAUDE.md files, permission rules, hooks and agents of the picked account and the open project.
+  const rulesSection = createRulesSection({
+    host: {
+      home: HOME,
+      projectFolder: () => openFolders()[0] || '',
+      panelStart: () => (modeSetting() || {}).globalValue || '',
+      accounts: () => dashboard.accounts(),
+      trash: (file) => vscode.workspace.fs.delete(vscode.Uri.file(file), { useTrash: true }),
+      reveal: (file) => vscode.commands.executeCommand('revealFileInOS', vscode.Uri.file(file)),
+      claudeVersion: () => ((vscode.extensions.getExtension(CLAUDE_EXT_ID) || {}).packageJSON || {}).version || '',
+      state: context.globalState,
+      openFile: (file) => vscode.commands.executeCommand('vscode.open', vscode.Uri.file(file)),
+      openChat: openClaudeChat,
+      changed: () => {
+        if (dashboard.section === 'rules') dashboard.load('rules');
+      },
+    },
+  });
+  context.subscriptions.push(rulesSection, dashboard.registerSection('rules', rulesSection, 'rules.js'));
   showTips = async () => {
     claudeSettingsSection.showTips();
     await vscode.commands.executeCommand('claudeMultiAccount.openDashboard', 'claude');

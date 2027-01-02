@@ -17,6 +17,7 @@ const SECTIONS = [
   { id: 'skills', label: 'Skills', icon: 'sparkle' },
   { id: 'connectors', label: 'Connectors', icon: 'plug' },
   { id: 'plugins', label: 'Plugins', icon: 'package' },
+  { id: 'rules', label: 'Rules & instructions', icon: 'book' },
   { id: 'claude', label: 'Claude settings', icon: 'toggles' },
   // At the bottom of the menu, for the extension itself: no account picker, and they show without an account too.
   { id: 'extension', label: 'Extension settings', icon: 'settings', foot: true },
@@ -26,6 +27,12 @@ const forAll = (id) => SECTIONS.some((s) => s.id === id && s.foot);
 /** What the links under the menu may open. */
 const HELP = ['readme', 'changelog', 'issue', 'rate', 'github', 'coffee'];
 const DEFAULT_SECTION = 'skills';
+
+/**
+ * The page until its scripts run: the menu and the title as grey shapes (media/skeleton.js draws the rest). Only empty boxes:
+ * before the styles are in they show nothing, where a picture would fill the whole tab.
+ */
+const FIRST = `<div class="dash dash-load" aria-busy="true" aria-label="Loading"><div class="dash-nav ld">${'<i></i>'.repeat(7)}</div><div class="dash-main"><div class="dash-head ld"><i class="ld-title"></i></div></div></div>`;
 
 /** Two letters: the first letters of the first two words, or the first two letters of a single word (as in the sidebar). */
 function initials(label) {
@@ -255,12 +262,13 @@ class Dashboard {
 <title>Account Hub</title>
 </head>
 <body class="dashboard">
-<div id="app"><div class="dash-empty" aria-busy="true"><span class="spin"><span class="i sm" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none"><path opacity="0.3" d="M8 2a6 6 0 1 0 0 12A6 6 0 0 0 8 2Z" stroke="currentColor" stroke-width="1.5"/><path d="M8 2a6 6 0 0 1 6 6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span></span><p>Opening the dashboard…</p></div></div>
+<div id="app">${FIRST}</div>
 ${script('look.js')}
 ${script('icons.js')}
 ${script('tooltips.js')}
 ${script('dropdown.js')}
 ${script('popup.js')}
+${script('skeleton.js')}
 ${script('dashboard.js')}
 ${this.scripts.map(script).join('\n')}
 </body>

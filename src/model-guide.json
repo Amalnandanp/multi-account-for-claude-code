@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-12-28",
+  "updated": "2027-01-01",
   "advice": [
     {
       "id": "holiday-2x-2026-12",
@@ -17,6 +17,22 @@
       "until": "2027-01-06",
       "text": "It turns off on January 5, 2027 for Claude subscriptions. The Claude docs suggest choosing one strong main model instead.",
       "url": "https://code.claude.com/docs/en/advisor"
+    },
+    {
+      "id": "prompt-audit-2026-12",
+      "title": "Check your old instructions",
+      "from": "2026-12-16",
+      "until": "2027-02-16",
+      "text": "Type /doctor prompt-audit in Claude Code. It looks for instructions written for older models, files that don't exist, and files that contradict each other. Nothing changes until you ask for it.",
+      "url": "https://code.claude.com/docs/en/memory#audit-your-instruction-files"
+    },
+    {
+      "id": "old-allow-rules-2026-12",
+      "title": "Clean up old allow rules",
+      "from": "2026-12-16",
+      "until": "2027-02-16",
+      "text": "A rule such as Bash(git *) allows every git command, also the ones that are hard to undo. Look through your rules with /permissions in a terminal and remove those you don't need.",
+      "url": "https://code.claude.com/docs/en/permissions#wildcard-patterns"
     }
   ],
   "models": [

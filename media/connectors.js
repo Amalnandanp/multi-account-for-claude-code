@@ -85,11 +85,13 @@
     const { esc, icon } = v;
     const rows = rowsOf(d);
     const chip = (id, label) => `<button type="button" class="sk-chip${ui.source === id ? ' on' : ''}" data-act="connectors-source" data-id="${esc(id)}" aria-pressed="${ui.source === id}">${esc(label)}</button>`;
+    // With one source its filter would show the same list as All sources.
+    const from = d.groups.filter((g) => g.rows.some(usable));
     const states = STATES.filter(([id]) => ui.state === id || rows.some((r) => r.state === id));
     return `
       <div class="sk-toolbar">
         <span class="sk-search-box">${icon('search', 'xs')}<input type="search" class="sk-search" data-act="connectors-search" placeholder="Search connectors" aria-label="Search connectors" value="${esc(ui.q)}" spellcheck="false"></span>
-        <div class="sk-chips" role="group" aria-label="Source">${chip('all', 'All sources')}${d.groups.filter((g) => g.rows.some(usable)).map((g) => chip(g.id, SOURCES[g.id][0])).join('')}</div>
+        ${from.length > 1 ? `<div class="sk-chips" role="group" aria-label="Source">${chip('all', 'All sources')}${from.map((g) => chip(g.id, SOURCES[g.id][0])).join('')}</div>` : ''}
         <div class="sk-filters"><select class="sk-select" data-act="connectors-state" aria-label="Status"><option value="all">All statuses</option>${states.map(([id, label]) => `<option value="${esc(id)}"${ui.state === id ? ' selected' : ''}>${esc(label)}</option>`).join('')}</select></div>
       </div>`;
   }
@@ -331,7 +333,7 @@
     const { esc, icon } = v;
     if (ui.account !== v.account.id) Object.assign(ui, { account: v.account.id, confirm: '', q: '', source: 'all', state: 'all', selected: '', find: null, found: '', adding: '' });
     if (v.error) return `<div class="dash-empty cn-empty"><p class="err-text">${esc(v.error)}</p><button type="button" class="btn ghost" data-act="refresh">${icon('refresh', 'xs')}Try again</button></div>`;
-    if (!v.data) return `<div class="dash-empty" aria-busy="true"><span class="spin">${icon('spinner')}</span><p>Checking connectors… This can take a few seconds.</p></div>`;
+    if (!v.data) return window.Skeleton.html('list', 'Checking connectors…', 'Claude Code checks each connector. This can take a few seconds.');
     const d = v.data;
     const rows = rowsOf(d);
     const callout = (text) => `<p class="sk-callout">${icon('info', 'xs')}<span>${text}</span></p>`;

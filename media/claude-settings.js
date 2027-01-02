@@ -3,25 +3,16 @@
 // (cards). Every control saves at once. Data comes from src/claude-settings-section.js; controls send
 // { type: 'settings:set', id, value }, { type: 'settings:reset', id }, { type: 'settings:undo', id },
 // { type: 'settings:setup' | 'settings:setup-remove' | 'settings:advice-open', id }, { type: 'settings:tips-fold', folded }, { type: 'settings:tips-read', ids },
-// { type: 'settings:reset-all', scope }, { type: 'settings:setup-save', title }, { type: 'settings:rule-add', list, kind, text } or
-// { type: 'settings:rule-remove', list, rule }, never a path.
+// { type: 'settings:reset-all', scope }, { type: 'settings:setup-save', title }, never a path.
 // Keeping old chats for a shorter time deletes chats, so that one asks first.
 (function () {
   'use strict';
-  const START = { q: '', ask: null, rules: false, adding: null, sent: false, before: 0, naming: null, resetting: false, going: null };
+  const START = { q: '', ask: null, naming: null, resetting: false, going: null };
   const ui = { ...START, tab: 'everyday', account: '', closedNote: 0 };
   /** The choices a row of buttons keeps when there isn't room for all of them; the rest are then under More. */
   const SHOW = { model: ['default', 'opus', 'sonnet', 'haiku'], helpers: ['default', 'opus', 'sonnet', 'haiku'], advisor: ['default', 'sonnet', 'opus', 'fable'], effort: ['default', 'low', 'medium', 'high'], mode: ['default', 'plan', 'auto'], style: ['default', 'Concise', 'Learning'] };
   const ROLES = ['model', 'planner', 'helpers', 'advisor'];
   const LEFT = ['model', 'answers', 'permissions'];
-  const LIST_ABOUT = { allow: 'Claude does these without asking.', ask: 'Claude asks each time.', deny: "Claude can't do these." };
-  const KINDS = [
-    ['command', 'Run a command', 'npm test', 'Only this exact command. End it with a space and * to include anything after it, such as npm test *'],
-    ['read', 'Read a file', '.env', 'A file or folder in the project, or a full path. ** means everything inside, such as docs/**'],
-    ['edit', 'Edit a file', 'docs/**', 'A file or folder in the project, or a full path. ** means everything inside, such as docs/**'],
-    ['site', 'Open a website', 'github.com', 'Only this address. Write *.github.com for the ones below it.'],
-    ['own', 'Write the rule', 'Bash(npm run *)', "In Claude Code's own form, as in its /permissions menu."],
-  ];
   const DAYS = (id) => (id === 'default' ? 30 : Number(id));
   const keptDays = (r) => (r.value === 'other' ? parseInt(r.other, 10) || Infinity : DAYS(r.value));
   let view = null;
@@ -45,11 +36,10 @@
     const tab = (id, label, n) => `<button type="button" class="sk-tab${ui.tab === id ? ' on' : ''}" role="tab" data-act="cs-tab" data-id="${id}" aria-selected="${ui.tab === id}">${label}${n ? `<span class="sk-tab-count">${n}</span>` : ''}</button>`;
     return `<div class="sk-tabs" role="tablist" aria-label="Claude settings views">${tab('everyday', 'Everyday')}${tab('all', 'All settings', rows.length)}${tab('changed', 'Changed by you', rows.filter(isChanged).length)}</div>`;
   }
-  const ruleCount = (r) => r.lists.reduce((n, l) => n + l.rules.length, 0);
-  const isChanged = (r) => (r.kind === 'rules' ? ruleCount(r) > 0 : r.changed);
+  const isChanged = (r) => (r.kind === 'rules' ? r.count > 0 : r.changed);
   function shown(d) {
     const q = ui.q.trim().toLowerCase();
-    const words = (r) => [r.label, r.about, r.warn, r.other, ...(r.options || []).map((o) => o.label), ...(r.lists || []).flatMap((l) => [l.title, ...l.rules.map((x) => x.text)])].join(' ').toLowerCase();
+    const words = (r) => [r.label, r.about, r.warn, r.other, ...(r.options || []).map((o) => o.label), r.kind === 'rules' ? 'permission allow ask never deny' : ''].join(' ').toLowerCase();
     const fits = (r) => (ui.tab === 'all' || isChanged(r)) && (!q || words(r).includes(q));
     return d.groups.map((g) => ({ ...g, rows: g.rows.filter(fits) })).filter((g) => g.rows.length);
   }
@@ -76,27 +66,11 @@
       <div class="btns sk-dialog-btns"><button type="button" class="btn ghost" data-act="cs-ask-no" data-id="${r.id}" data-cancel>Cancel</button><button type="button" class="btn remove" data-act="cs-ask-yes" data-id="${r.id}">Keep ${label}</button></div></dialog>`;
   }
 
+  /** The permission rules are on the Rules & instructions page; this row says how many there are and opens it. */
   function rules(r, v) {
-    const { esc, icon } = v;
-    const n = (id) => r.lists.find((l) => l.id === id).rules.length;
-    const sum = ruleCount(r) ? `${n('allow')} always allowed · ${n('ask')} always asked · ${n('deny')} never` : 'What Claude may always do, must ask about, or may never do.';
-    const form = (l) => {
-      const a = ui.adding;
-      if (!a || a.list !== l.id) return `<button type="button" class="link cs-add" data-act="cs-add" data-id="${l.id}">${icon('add', 'xs')}Add a rule</button>`;
-      const [, , eg, hint] = KINDS.find(([k]) => k === a.kind);
-      return `<div class="cs-form">
-        <select class="sk-select" data-act="cs-kind" data-id="${l.id}" aria-label="What the rule is about">${KINDS.map(([k, label]) => `<option value="${k}"${k === a.kind ? ' selected' : ''}>${label}</option>`).join('')}</select>
-        <input type="text" class="cs-input" data-act="cs-rule" data-id="${l.id}" placeholder="${esc(eg)}" aria-label="Rule" maxlength="500" spellcheck="false" autocomplete="off" value="${esc(a.text)}">
-        <p class="cs-hint">${esc(hint)}</p>
-        <div class="btns"><button type="button" class="btn" data-act="cs-add-yes" data-id="${l.id}"${a.text.trim() ? '' : ' disabled'}>Add</button><button type="button" class="btn ghost" data-act="cs-add-no" data-id="${l.id}">Cancel</button></div></div>`;
-    };
-    const list = (l) => `<section class="cs-rules-list" data-key="${l.id}"><h3>${l.title}<span class="cn-n">${l.rules.length}</span></h3><p class="cs-hint">${LIST_ABOUT[l.id]}</p>
-      ${l.rules.length ? `<ul>${l.rules.map((x, i) => `<li data-key="${esc(x.rule)}"><span${x.text === x.rule ? '' : ` data-tip="${esc(x.rule)}"`}>${esc(x.text)}</span><button type="button" class="icon-btn" data-act="cs-rule-remove" data-id="${l.id}:${i}" aria-label="Remove: ${esc(x.text)}">${icon('close', 'xs')}</button></li>`).join('')}</ul>` : ''}
-      ${form(l)}</section>`;
-    return `
-      <div class="cs-row" data-key="rules"><h3 class="cs-name">${esc(r.label)}</h3><span class="cs-hint">${sum}</span>
-        <div class="cs-control"><button type="button" class="btn ghost" data-act="cs-rules" aria-expanded="${ui.rules}">${ui.rules ? 'Close' : 'Edit rules'}</button></div></div>
-      ${ui.rules ? `<div class="cs-under cs-rules">${r.lists.map(list).join('')}</div>` : ''}`;
+    const sum = r.count ? `${r.count} ${r.count === 1 ? 'rule' : 'rules'}` : 'What Claude may always do, must ask about, or may never do.';
+    return `<div class="cs-row" data-key="rules"><h3 class="cs-name">${v.esc(r.label)}</h3><span class="cs-hint">${sum}</span>${r.check ? `<span class="ri-mark harm">${v.icon('alert', 'xs')}${r.check} to check</span>` : ''}
+        <div class="cs-control"><button type="button" class="btn ghost" data-act="nav" data-id="rules">Open Rules &amp; instructions</button></div></div>`;
   }
 
   const tagsOf = (r, v) => [r.changed ? '<span class="cs-tag">Changed</span>' : '', r.locked ? '<span class="cs-tag">Set by your organization</span>' : ''].join('');
@@ -317,18 +291,13 @@
     const { esc, icon } = v;
     if (ui.account !== v.account.id) Object.assign(ui, START, { account: v.account.id });
     if (v.error) return `<div class="dash-empty cn-empty"><p class="err-text">${esc(v.error)}</p><button type="button" class="btn ghost" data-act="refresh">${icon('refresh', 'xs')}Try again</button></div>`;
-    if (!v.data) return `<div class="dash-empty" aria-busy="true"><span class="spin">${icon('spinner')}</span><p>Reading settings…</p></div>`;
+    if (!v.data) return window.Skeleton.html('cards', 'Reading settings…');
     const d = v.data;
     if (tipsOpen === null) tipsOpen = !d.tipsFolded;
     if (d.showTips && d.showTips !== tipsAsked) {
       tipsAsked = d.showTips;
       tipsOpen = true;
       ui.tab = 'everyday';
-    }
-    // The form closes once its rule is in; when it was refused, what was typed stays.
-    if (ui.sent && d.note && d.note.id !== ui.before) {
-      if (d.note.tone !== 'error') ui.adding = null;
-      ui.sent = false;
     }
     const file = `<button type="button" class="link" data-act="cs-open">Open the settings file</button>`;
     if (d.failed) return `<div class="sk cn cs">${note(d.note, v)}<div class="cn-says"><p class="sk-callout error">${icon('alert', 'xs')}<span>${esc(d.failed)} ${file}</span></p></div></div>`;
@@ -355,14 +324,6 @@
     if (el) el.focus();
   }
   const at = (act, id) => `[data-act="cs-${act}"]${id ? `[data-id="${id}"]` : ''}`;
-  function addRule() {
-    const a = ui.adding;
-    if (!a || !a.text.trim()) return;
-    ui.before = view.data.note ? view.data.note.id : 0;
-    ui.sent = true;
-    view.post({ type: 'settings:rule-add', list: a.list, kind: a.kind, text: a.text });
-  }
-
   function saveSetup() {
     const title = (ui.naming || '').trim();
     if (!title || taken(view.data)) return;
@@ -435,23 +396,6 @@
       case 'ask-no':
         ui.ask = null;
         return update(at('set', id));
-      case 'rules':
-        ui.rules = !ui.rules;
-        ui.adding = null;
-        return update();
-      case 'add':
-        ui.adding = { list: id, kind: 'command', text: '' };
-        return update(at('rule', id));
-      case 'add-yes':
-        return addRule();
-      case 'add-no':
-        ui.adding = null;
-        return update(at('add', id));
-      case 'rule-remove': {
-        const [list, i] = id.split(':');
-        const x = rowOf('rules').lists.find((l) => l.id === list).rules[Number(i)];
-        return x && view.post({ type: 'settings:rule-remove', list, rule: x.rule });
-      }
       case 'undo':
         return view.post({ type: 'settings:undo', id: Number(id) });
       case 'note-close':
@@ -481,10 +425,6 @@
     const { act, id } = (e.target && e.target.dataset) || {};
     if (!view || !view.data || !act) return;
     const value = e.target.value;
-    if (act === 'cs-kind') {
-      ui.adding = { ...ui.adding, kind: value };
-      return update(at('rule', id));
-    }
     if (act === 'cs-check') return view.post({ type: 'settings:set', id, value: e.target.checked ? 'on' : 'off' });
     if (act === 'cs-set' && value && value !== 'other') return id === 'keep' ? keep(value) : view.post({ type: 'settings:set', id, value });
   });
@@ -497,9 +437,6 @@
     } else if (act === 'cs-title' && ui.naming !== null) {
       ui.naming = e.target.value;
       update();
-    } else if (act === 'cs-rule' && ui.adding) {
-      ui.adding.text = e.target.value;
-      update();
     }
   });
   document.addEventListener('keydown', (e) => {
@@ -510,13 +447,6 @@
         ui.naming = null;
         update(at('name'));
       }
-      return;
-    }
-    if (act !== 'cs-rule' || e.isComposing) return;
-    if (e.key === 'Enter') addRule();
-    else if (e.key === 'Escape') {
-      ui.adding = null;
-      update(at('add', e.target.dataset.id));
     }
   });
 

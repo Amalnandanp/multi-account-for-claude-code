@@ -586,17 +586,23 @@
     return `<td class="sk-used"><span class="sk-used-n${u.uses ? '' : ' faint'}" data-tip="${esc(tip)}" data-tip-wide>${u.uses ? count(u.uses) : 'No runs'}</span><span class="sk-used-when">${esc(when)}</span></td>`;
   }
 
+  const num = (d, id) => d.skills.filter((s) => id === 'all' || (id === 'command' ? s.kind === 'command' : groupOf(s) === id)).length;
+  /** The source filters that show something else than the whole list; with none of them there is no row of filters. */
+  function filtersOf(d) {
+    const some = [...d.sources, ...(d.hasCommands ? ['command'] : [])].filter((id) => num(d, id) < d.skills.length);
+    return some.length ? ['all', ...some] : [];
+  }
+
   function toolbar(d, esc, icon) {
-    const num = (id) => d.skills.filter((s) => id === 'all' || (id === 'command' ? s.kind === 'command' : groupOf(s) === id)).length;
     const chip = (id, label) =>
-      `<button type="button" class="sk-chip${ui.source === id ? ' on' : ''}" data-act="skills-source" data-id="${esc(id)}" aria-pressed="${ui.source === id}">${esc(label)} <span class="sk-chip-n">${count(num(id))}</span></button>`;
-    const chips = [chip('all', 'All sources'), ...d.sources.map((k) => chip(k, k === 'plugin' ? 'Plugins' : SOURCE[k][0])), d.hasCommands ? chip('command', 'Commands') : ''].join('');
+      `<button type="button" class="sk-chip${ui.source === id ? ' on' : ''}" data-act="skills-source" data-id="${esc(id)}" aria-pressed="${ui.source === id}">${esc(label)} <span class="sk-chip-n">${count(num(d, id))}</span></button>`;
+    const chips = filtersOf(d).map((k) => chip(k, { all: 'All sources', plugin: 'Plugins', command: 'Commands' }[k] || SOURCE[k][0])).join('');
     const states = ['all', 'on', 'name-only', 'user-only', 'off', ...(d.summary.hidden ? ['hidden'] : [])];
     const opt = (v, label, cur) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(label)}</option>`;
     return `
       <div class="sk-toolbar">
         <span class="sk-search-box">${icon('search', 'xs')}<input type="search" class="sk-search" data-act="skills-search" placeholder="Search skills" aria-label="Search skills by name or description" value="${esc(ui.q)}" spellcheck="false"></span>
-        <div class="sk-chips" role="group" aria-label="Source">${chips}</div>
+        ${chips && `<div class="sk-chips" role="group" aria-label="Source">${chips}</div>`}
         <div class="sk-filters"><select class="sk-select" data-act="skills-state" aria-label="State">${states.map((v) => opt(v, v === 'all' ? 'All states' : STATE[v][0], ui.state)).join('')}</select>
         <select class="sk-select" data-act="skills-sort" aria-label="Sort by">${Object.entries(SORTS).map(([v, l]) => opt(v, `Sort: ${l}`, ui.sort)).join('')}</select></div>
       </div>`;
@@ -815,7 +821,7 @@
       </dialog>`;
     if (u.problems.length) {
       return block('Fix this before you upload', `${u.problems.map((p) => warn(p.label, p.text)).join('')}
-        <div class="btns sk-dialog-btns">${close('Cancel')}<button type="button" class="btn ghost" data-act="skills-open" data-id="${esc(s.key)}">${icon('open-external', 'xs')}Open SKILL.md</button>${s.review ? `<button type="button" class="btn" data-act="skills-review" data-id="${esc(s.key)}">${icon('book', 'xs')}Review</button>` : ''}</div>`);
+        <div class="btns sk-dialog-btns">${close('Cancel')}<button type="button" class="btn ghost" data-act="skills-open" data-id="${esc(s.key)}" aria-label="Open SKILL.md">Open</button>${s.review ? `<button type="button" class="btn" data-act="skills-review" data-id="${esc(s.key)}">${icon('book', 'xs')}Review</button>` : ''}</div>`);
     }
     if (u.zip) {
       return block(`${u.zip} is ready`, `<p>It's in ${esc(u.folder)}. On claude.ai, signed in as ${esc(view.account.label)}, choose ${steps} and pick it.</p>
@@ -866,7 +872,7 @@
     }
     const problems = (s.problems || []).map((p) => `<p class="sk-callout ${esc(p.level)}">${icon(LEVEL_ICON[p.level], 'xs')}<span><b>${esc(p.label)}.</b> ${esc(p.text)}</span></p>`).join('');
     const safety = (s.safety || []).map((x) => `<div class="sk-safety${x.off ? ' off' : ''}"><p class="sk-safety-h">${icon('alert', 'xs')}${esc(x.label)}</p><p>${esc(x.text)}</p></div>`).join('');
-    const file = s.kind === 'command' ? 'Open file' : 'Open SKILL.md';
+    const file = s.kind === 'command' ? 'the file' : 'SKILL.md';
     return `
       <aside class="sk-details" aria-label="Details for /${esc(s.name)}">
         <div class="cn-head sk-head"><h2>/${esc(s.name)}</h2><button type="button" class="icon-btn" data-act="skills-close" aria-label="Close details">${icon('close', 'xs')}</button></div>
@@ -874,8 +880,8 @@
         ${s.whenToUse ? `<p class="sk-when"><b>When to use:</b> ${esc(s.whenToUse)}</p>` : ''}
         <div class="btns sk-top">
           <span data-tip="${esc(s.chatBlock || (s.chatOn ? `Chats run on ${s.chatOn}. If it doesn't have this skill, you can copy it there or switch accounts.` : '') || `Opens a Claude chat with /${s.name} typed in. Nothing is sent until you send it.`)}" data-tip-wide><button type="button" class="btn" data-act="skills-use" data-id="${esc(s.key)}"${s.chatBlock ? ' disabled' : ''}>${icon('sparkle', 'xs')}Use in chat</button></span>
-          ${s.review ? `<span data-tip="${esc(`Opens a Claude chat that reviews this skill: problems, what's missing and what can go. ${s.review === 'edit' ? 'It changes only what you pick.' : ''} Nothing is sent until you send it.`.replace('  ', ' '))}" data-tip-wide><button type="button" class="btn ghost" data-act="skills-review" data-id="${esc(s.key)}">${icon('book', 'xs')}Review</button></span>` : ''}
-          <button type="button" class="btn ghost" data-act="skills-open" data-id="${esc(s.key)}">${icon('open-external', 'xs')}${esc(file)}</button>
+          ${s.review ? `<span data-tip="${esc(`Opens a Claude chat that reviews this skill: problems, what's missing and what can go. ${s.review === 'edit' ? 'It changes only what you pick.' : ''} Nothing is sent until you send it.`.replace('  ', ' '))}" data-tip-wide><button type="button" class="btn line" data-act="skills-review" data-id="${esc(s.key)}">${icon('book', 'xs')}Review</button></span>` : ''}
+          <button type="button" class="btn ghost" data-act="skills-open" data-id="${esc(s.key)}" data-tip="Opens ${file} in the editor." aria-label="Open ${file}">Open</button>
         </div>
         ${useBlock(s, d, esc, icon)}
         <dl class="sk-dl">
@@ -956,7 +962,7 @@
     view = v;
     const { esc, icon } = v;
     if (v.error) return `<div class="dash-empty"><p class="err-text">${esc(v.error)}</p><button type="button" class="btn ghost" data-act="refresh">${icon('refresh', 'xs')}Try again</button></div>`;
-    if (!v.data) return `<div class="dash-empty" aria-busy="true"><span class="spin">${icon('spinner')}</span><p>Reading skills…</p></div>`;
+    if (!v.data) return window.Skeleton.html('list', 'Reading skills…');
     const d = v.data;
     // Another account may not have the plugin whose filter is on.
 
@@ -979,6 +985,7 @@
     const can = new Set(d.skills.filter(canSet).map((s) => s.key));
     for (const k of [...ui.checked]) if (!can.has(k)) ui.checked.delete(k);
     if (!d.skills.length) return `<div class="sk sk-no-skills">${tabs(d, esc)}${noteBar(esc, icon)}${pluginsOff(d, esc)}${empty(d, v)}${newDialog(d, esc, icon)}</div>`;
+    if (!filtersOf(d).includes(ui.source)) ui.source = 'all';
     const parts = listAndDetails(v);
     const problems = d.errorCount
       ? `<p class="sk-problems" data-tip="${esc(d.errors.join('; '))}" data-tip-wide>${icon('alert', 'xs')}${count(d.errorCount)} file${d.errorCount === 1 ? '' : 's'} could not be read</p>`
@@ -1275,7 +1282,7 @@
       ui.source = key;
       ui.state = 'all';
       ui.tab = 'all';
-      return redrawAll(`[data-act="skills-source"][data-id="${key}"]`);
+      return redrawAll(view.data && filtersOf(view.data).includes(key) ? `[data-act="skills-source"][data-id="${key}"]` : '.sk-search');
     }
     if (act === 'skills-new-cancel') return closeNew();
     if (act === 'skills-new-go') {

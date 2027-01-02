@@ -200,7 +200,7 @@ const SETTINGS = [
     choices: [['ask', 'Manual', 'Asks before edits and most commands.', 'default'], ['acceptEdits', 'Accept edits', 'Edits files without asking, asks for the rest.'], ['plan', 'Plan', 'Only reads and plans until you say go.'], ['auto', 'Auto', 'Works on its own; a safety check stops risky steps.']],
     other: (v) => ({ manual: 'Manual', dontAsk: "Don't ask", bypassPermissions: 'Bypass permissions' })[v],
   }),
-  { id: 'rules', group: 'permissions', key: 'permissions', label: 'Rules', kind: 'rules' },
+  { id: 'rules', group: 'permissions', key: 'permissions', label: 'Permission rules', kind: 'rules' },
 
   // ---------- Memory and long chats ----------
   toggle({ id: 'memory', group: 'memory', key: 'autoMemoryEnabled', on: true, label: 'Auto memory', about: 'Claude remembers useful things about your projects between chats.' }),
@@ -340,6 +340,8 @@ function ruleText(rule) {
     const [, tool, what] = m;
     const all = what === undefined || what === '*' || what === '';
     if (tool === 'Bash' || tool === 'PowerShell') return all ? 'Run any command' : /^[a-z_]+:/.test(what) && !what.endsWith(':*') && !/\s/.test(what.split(':')[0]) ? rule : `Run ${what.replace(/:\*$/, ' *')}`;
+    // One slash in front is a place next to the settings file, not a full path: shown as written.
+    if ((tool === 'Read' || tool === 'Edit') && /^\/(?!\/)/.test(what || '')) return rule;
     if (tool === 'Read' || tool === 'Edit') return all ? `${tool} any file` : `${tool} ${what.replace(/^\/\//, '/')}`;
     if (tool === 'Write' && all) return 'Write any file';
     if (tool === 'WebSearch') return 'Search the web';
