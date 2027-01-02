@@ -153,7 +153,7 @@ function startOf(org, theirs, value) {
   return p ? { mode: p, by: 'project' } : { mode: of(value), by: of(value) ? 'account' : '' };
 }
 
-/** host: { panelStart?(): string (VS Code's setting for the Claude Code panel), claudeVersion(): string (of the Claude Code extension, '' when unknown), projectFolder(): string, accounts(): [{ id, label, folder }], plugins?(acc): [{ name, label, installPath, enabled }], openFile(file), openChat(text), changed(), state: { get, update }, home, managedDir? } */
+/** host: { panelStart?(): string (VS Code's setting for the Claude Code panel), claudeVersion(): string (of the Claude Code extension, '' when unknown), projectFolder(): string, accounts(): [{ id, label, folder }], plugins?(acc): { plugins: [{ name, label, installPath, enabled }], unread }, panelEnv?(): the variables set for the Claude Code panel, openFile(file), openChat(text), changed(), state: { get, update }, home, managedDir? } */
 function createRulesSection({ host, watchMs = 2000 }) {
   const fileOf = (acc) => path.join(acc.folder, 'settings.json');
   const edits = createSettingsEdits({ fileOf });
@@ -267,11 +267,16 @@ function createRulesSection({ host, watchMs = 2000 }) {
     });
   }
 
-  /** The agents of the account's plugins that are on. A plugin that can't be read has none to show. */
+  /** The agents of the account's plugins that are on: { agents, unread: something couldn't be read, so some may be missing }. */
   async function pluginAgents(acc) {
-    if (!host.plugins) return [];
-    const list = await Promise.resolve(host.plugins(acc)).catch(() => []);
-    return (await Promise.all(list.filter((p) => p.enabled).map((p) => pf.pluginAgents(p).catch(() => [])))).flat();
+    if (!host.plugins) return { agents: [], unread: false };
+    try {
+      const { plugins, unread } = await host.plugins(acc);
+      const all = await Promise.all(plugins.filter((p) => p.enabled).map((p) => pf.pluginAgents(p).catch(() => ({ agents: [], unread: 1 }))));
+      return { agents: all.flatMap((x) => x.agents), unread: !!unread || all.some((x) => x.unread > 0) };
+    } catch {
+      return { agents: [], unread: true };
+    }
   }
 
   /** Everything the page shows. */
@@ -293,7 +298,7 @@ function createRulesSection({ host, watchMs = 2000 }) {
     const org = managed ? await quiet(path.join(managed, 'managed-settings.json')) : {};
     const paused = pausedIn(await quiet(pausedFile));
     const agentDirs = { account: path.join(acc.folder, 'agents'), project: project ? project.chain.map((d) => path.join(d, '.claude', 'agents')) : [] };
-    const [docs, theirDocs, orgAgents, agents, fromPlugins, ...theirAgents] = await Promise.all([
+    const [docs, theirDocs, orgAgents, agents, { agents: fromPlugins, unread: pluginsUnread }, ...theirAgents] = await Promise.all([
       pf.accountInstructions(acc.folder, homes),
       project ? pf.projectInstructions(project.folder, homes) : [],
       managed ? pf.agentsIn(path.join(managed, '.claude', 'agents'), { org: true }) : [],
@@ -329,7 +334,7 @@ function createRulesSection({ host, watchMs = 2000 }) {
     const agentState = (a) => ({ off: denied.some((r) => /^(Agent|Task)$/.test(r.trim()) || r.trim() === `Agent(${a.name})`) });
     // Agents without a file of the person's own: only shown. One of their own with the same name replaces a built-in one.
     const own = new Set([...orgAgents, ...theirAgents.flat(), ...agents].filter((a) => !a.skipped).map((a) => a.name));
-    const envs = [org, value, ...theirs.map((t) => t.value)].map((v) => v.env || {});
+    const envs = [host.panelEnv ? host.panelEnv() : {}, ...[org, value, ...theirs.map((t) => t.value)].map((v) => v.env || {})];
     const noExplore = envs.some((e) => /^(1|true|yes|on)$/i.test(String(e.CLAUDE_CODE_DISABLE_EXPLORE_PLAN_AGENTS || '')));
     const extra = [
       ...fromPlugins.map(({ file, ...a }) => ({ ...a, key: keyOf(file), ...agentState(a) })),
@@ -348,6 +353,7 @@ function createRulesSection({ host, watchMs = 2000 }) {
       helperModel: !!(value.env && value.env.CLAUDE_CODE_SUBAGENT_MODEL),
       helperEvery: !!(value.env && value.env.CLAUDE_CODE_SUBAGENT_MODEL && /^(1|true|yes|on)$/i.test(String(value.env.CLAUDE_CODE_SUBAGENT_MODEL_FORCE || ''))),
       extraAgents: extra,
+      pluginsUnread,
       canTrash: typeof host.trash === 'function',
       canShow: typeof host.reveal === 'function',
       hooksOff: orgHooksOnly ? 'org' : off === true ? 'off' : '',

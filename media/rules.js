@@ -186,7 +186,7 @@
     return [mode === undefined && a.mode ? `Its own mode: ${a.mode}.` : mode, a.hasHooks ? 'It runs its own hooks.' : '', a.connectors && a.connectors.length ? `It uses its own connectors: ${a.connectors.slice(0, 4).join(', ')}${a.connectors.length > 4 ? ' and more' : ''}.` : ''].filter(Boolean).join(' ');
   }
   /** What a model is called; `fixed` agents don't follow the model for helpers unless it is for every helper. */
-  const modelOf = (a, d) => ((!a.model && d.helperModel && !a.fixed) || (d.helperEvery && (a.fixed || a.model)) ? 'The one for helpers in Claude settings' : !a.model || a.model === 'inherit' ? 'Same as the chat' : /^[a-z]+$/.test(a.model) ? a.model[0].toUpperCase() + a.model.slice(1) : a.model);
+  const modelOf = (a, d) => ((!a.model && d.helperModel && !a.fixed) || (d.helperEvery && (a.fixed || a.model)) ? 'The one for helpers in Claude settings' : !a.model || a.model === 'inherit' ? `Same as the chat${a.onFable ? `, or ${a.onFable} when the chat runs on Fable` : ''}` : /^[a-z]+$/.test(a.model) ? a.model[0].toUpperCase() + a.model.slice(1) : a.model);
   function toolsOf(a) {
     const tools = a.tools.length ? `${a.tools.slice(0, 6).join(', ')}${a.tools.length > 6 ? ` and ${a.tools.length - 6} more` : ''}` : 'All tools';
     return `${tools}${a.without && a.without.length ? ` except ${a.without.slice(0, 6).join(', ')}` : ''}`;
@@ -443,7 +443,7 @@
     };
     // What the person didn't make: only to look at, so without buttons to add something.
     const rest = items.filter((x) => x.side === 'c');
-    const more = rest.length ? `<tbody data-key="g-c">${groupHead('c', 'From plugins and Claude Code', rest.length, '', v)}${isOpen('c') ? '<tr><td class="ri-about"><p class="cs-hint">Helpers you already have. Each does a job in its own space and reports back to your chat. Claude starts them by itself when one fits; click one to see when.</p></td></tr>' + rest.map((x) => item(x, v)).join('') : ''}</tbody>` : '';
+    const more = rest.length ? `<tbody data-key="g-c">${groupHead('c', 'From plugins and Claude Code', rest.length, '', v)}${isOpen('c') ? '<tr><td class="ri-about"><p class="cs-hint">Helpers you already have. Each does a job in its own space and reports back to your chat. Claude starts them by itself when one fits; click one to read more.</p>' + (d.pluginsUnread ? callout('Some plugin files couldn\'t be read, so agents from plugins may be missing here.', v, 'warn') : '') + '</td></tr>' + rest.map((x) => item(x, v)).join('') : ''}</tbody>` : '';
     return `<table class="sk-table ri-table" aria-label="${TABS.find(([id]) => id === tab)[1]}">${sidesOf(d).map(group).join('')}${more}</table>`;
   }
   function details(x, v) {

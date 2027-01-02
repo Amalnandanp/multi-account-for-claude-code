@@ -288,7 +288,8 @@ async function agentIn(file, more, named = (name) => name) {
 }
 /**
  * The agents a plugin brings, named `plugin:name` with the subfolders in between. The plugin's `agents` key replaces its
- * agents folder; a file listed there has no subfolder in its name. Claude Code ignores a mode, hooks and connectors here.
+ * agents folder; a file listed there has no subfolder in its name. Returns { agents, unread: files that can't be read }. A file
+ * that leads out of the plugin through a link is left out. Claude Code ignores a mode, hooks and connectors here.
  */
 async function pluginAgents({ name, label, installPath }) {
   const text = (await readFile(path.join(installPath, '.claude-plugin', 'plugin.json'))) || (await readFile(path.join(installPath, 'plugin.json'))) || '{}';
@@ -299,17 +300,28 @@ async function pluginAgents({ name, label, installPath }) {
   const inside = (p) => p === path.resolve(installPath) || p.startsWith(path.resolve(installPath) + path.sep);
   const places = (typeof listed === 'string' ? [listed] : Array.isArray(listed) ? listed.filter((x) => typeof x === 'string') : ['agents']).map((x) => path.resolve(installPath, x)).filter(inside);
   const files = (await Promise.all(places.map(async (p) => (/\.md$/i.test(p) ? [[p, []]] : (await mdFiles(p)).map((f) => [f, path.relative(p, path.dirname(f)).split(path.sep).filter(Boolean)]))))).flat();
-  const found = await Promise.all(files.map(([file, folders]) => agentIn(file, { mode: '', hasHooks: false, connectors: [], plugin: line(label || name, 60) }, (own) => [name, ...folders, own || path.basename(file).replace(/\.md$/i, '')].join(':'))));
-  return found.filter((a) => a && !a.skipped);
+  const root = await fsp.realpath(installPath).catch(() => null);
+  let unread = 0;
+  const found = await Promise.all(files.map(async ([file, folders]) => {
+    const real = await fsp.realpath(file).catch(() => null);
+    if (real && root && !real.startsWith(root + path.sep)) return null;
+    if (!real || (await readFile(file)) === null) {
+      unread++;
+      return null;
+    }
+    return agentIn(file, { mode: '', hasHooks: false, connectors: [], plugin: line(label || name, 60) }, (own) => [name, ...folders, own || path.basename(file).replace(/\.md$/i, '')].join(':'));
+  }));
+  return { agents: found.filter((a) => a && !a.skipped), unread };
 }
 /**
  * The agents that are part of Claude Code itself (code.claude.com/docs/en/sub-agents). They have no file. `when` Claude
  * uses it, `ask`: something to type that leads to it. `fixed`: the model
  * for helpers in Claude settings doesn't change it unless it is for every helper.
+ * `onFable`: the model it uses when the chat runs on Fable.
  */
 const NO_EDITS = ['Edit', 'Write', 'NotebookEdit'];
 const BUILT_IN = [
-  { name: 'Explore', about: "Searches your code and reports what it found. It doesn't edit files.", when: 'When Claude has to find or understand something in your code without changing it. It searches in its own space, so your chat stays short.', ask: 'Use Explore to find where the login is handled.', model: '', tools: [], without: NO_EDITS, fixed: true },
+  { name: 'Explore', onFable: 'Opus', about: "Searches your code and reports what it found. It doesn't edit files.", when: 'When Claude has to find or understand something in your code without changing it. It searches in its own space, so your chat stays short.', ask: 'Use Explore to find where the login is handled.', model: '', tools: [], without: NO_EDITS, fixed: true },
   { name: 'Plan', about: "Looks into your code to prepare a plan, in Plan mode. It doesn't edit files.", when: 'In Plan mode, when Claude needs to know your code before it suggests the steps.', ask: 'Use the Plan agent to plan a dark mode.', model: '', tools: [], without: NO_EDITS, fixed: true },
   { name: 'general-purpose', about: 'Takes bigger jobs with several steps, such as research followed by changes.', when: 'When a job needs both searching and changing, or has several steps that depend on each other.', ask: 'Use the general-purpose agent to find all old date formats and update them.', model: '', tools: [], without: [] },
   { name: 'claude', about: 'Takes a job that fits no other agent.', when: 'When no other agent fits the job. Background sessions also start with it.', model: '', tools: [], without: [] },
