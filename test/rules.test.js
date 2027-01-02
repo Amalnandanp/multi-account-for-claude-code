@@ -805,10 +805,14 @@ const put = (rel, data) => {
     ];
     const d = { ...good, canTrash: true, helperModel: true, others: [{ id: 'b', label: 'B' }], extraAgents, account: { ...good.account, agents: [] } };
     html = draw(d);
-    assert(/From plugins and Claude Code/.test(html) && /No agents of your own yet/.test(html) && /Built in</.test(html) && />Plugin</.test(html) && /Replaced</.test(html) && !/one:<b>/.test(html));
+    assert(/From plugins and Claude Code/.test(html) && /No agents of your own yet/.test(html) && !/Built in</.test(html) && />Plugin</.test(html) && /Replaced</.test(html) && /Your own Explore is used instead\./.test(html) && !/one:<b>/.test(html));
     html = open(d, 'Explore');
     assert(/Your own agent with this name is used instead/.test(html) && /<dt>Model<\/dt><dd>Same as the chat/.test(html) && /<dd>Claude Code<\/dd>/.test(html));
     assert(!/ri-agent-(off|on|remove)" data-id="built-in/.test(html) && !/data-act="ri-open" data-id="built-in/.test(html), 'a built-in agent can only be looked at');
+    extraAgents[1].off = true;
+    html = draw(d);
+    assert(/>Off</.test(html) && !/is used instead/.test(html), 'a rule that blocks the name blocks your own agent too');
+    extraAgents[1].off = false;
     extraAgents[1].hidden = false;
     Object.assign(extraAgents[1], { when: 'To find <b>', ask: 'Use Explore.' });
     html = open(d, 'Explore');

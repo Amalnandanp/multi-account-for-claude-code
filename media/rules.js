@@ -210,10 +210,10 @@
       };
     }));
     return [...own, ...extras(d).map((a, i) => ({
-      id: `c:agents:${i}`, key: a.key, side: 'c', name: a.name, sub: a.about,
-      col: a.off || a.hidden ? '' : 'On',
+      id: `c:agents:${i}`, key: a.key, side: 'c', name: a.name, sub: a.hidden && !a.off ? `Your own ${a.name} is used instead.` : a.about,
+      // No "On": these can't be switched here, so a row only says when one is off or replaced.
       mark: agentMark(a, v),
-      tag: a.builtIn ? 'Built in' : 'Plugin',
+      tag: a.builtIn ? '' : 'Plugin',
       text: esc(a.about),
       says: callout(a.offBy === 'env' ? 'Off: a setting (CLAUDE_CODE_DISABLE_EXPLORE_PLAN_AGENTS) turns it off.' : a.off ? 'Off: a rule under Never blocks it.' : a.hidden ? 'Your own agent with this name is used instead.' : '', v, a.off ? 'warn' : ''),
       facts: [["When it's used", esc(a.when || '')], ['To use it', a.off || a.hidden || (a.builtIn && !a.ask) ? '' : askFor(a, v)], ['Model', esc(modelOf(a, d))], ['Tools', a.toolsUnknown ? '' : esc(toolsOf(a))], ['Comes from', a.builtIn ? 'Claude Code' : `The plugin ${esc(a.plugin)}`]],
